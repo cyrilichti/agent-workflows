@@ -38,5 +38,5 @@ Otherwise ask only for the missing revision context.
 
 ### 3. Author the Item
 
-Read and follow [Write Execute](execute.md) with `mode: update`, the returned `provider` and
-official `item`, and the revision as `intention`.
+Read and follow [Write Execute](execute.md) with `mode: update`, the returned
+`provider` and official `item`, and the revision as `intention`.

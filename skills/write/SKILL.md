@@ -26,8 +26,8 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 | `intention` | Available request to create or reformulate one item. |
 
 Infer `create` for a new item and `update` for an existing item when the
-intention makes the mode clear. For a bare `/write` or a genuinely ambiguous
-request, ask with `../../templates/select-option.md`:
+intention makes the mode clear. For a bare `/write` or `$write`, or a genuinely
+ambiguous request, ask with `../../templates/select-option.md`:
 
 ```text
 question: What do you want to write?
@@ -47,5 +47,5 @@ Select exactly one branch:
 | `create` | [Create](references/create.md) |
 | `update` | [Reformulate](references/update.md) |
 
-Pass the initial intention when available. Read the selected procedure completely and
-follow it.
+Pass the initial intention when available. Read the selected procedure
+completely and follow it.

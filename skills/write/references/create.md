@@ -35,5 +35,5 @@ free-form description.
 
 ### 3. Author the Item
 
-Read and follow [Write Execute](execute.md) with the returned `provider` and selected
-`destination`, `mode: create`, and the need as `intention`.
+Read and follow [Write Execute](execute.md) with the returned `provider` and
+selected `destination`, `mode: create`, and the need as `intention`.
