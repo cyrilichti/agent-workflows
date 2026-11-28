@@ -18,7 +18,7 @@ From this file's directory, read only the files below that are not already
 active. Omit active paths from the `cat` command; skip it when none remain:
 
 ```sh
-cat ../agents/item-writer.md ../templates/authoring-context.md ../templates/item-understanding.md ../templates/item.md
+cat ../../../agents/item-writer.md ../../../templates/authoring-context.md ../../../templates/item-understanding.md ../../../templates/item.md
 ```
 
 Build the `authoring-context` from `intention` and, for `update`, the official
@@ -35,7 +35,7 @@ qualify the context. Follow its returned phase:
 - For a focused question, collect one answer or source, update the context,
   and repeat this step.
 - For a `to-spec` suggestion, present the reason and ask with
-  `../templates/select-option.md`:
+  `../../../templates/select-option.md`:
 
   ```text
   question: Do you want to use the suggested specification format?
@@ -54,7 +54,7 @@ as an open question. Honor an active Skill's terminal-turn rule.
 ### 3. Draft and Present
 
 Ask `item-writer` to return exactly one proposed item following
-`../templates/item.md`. Present its title and free-form Markdown body as:
+`../../../templates/item.md`. Present its title and free-form Markdown body as:
 
 ```markdown
 ### <item title>
@@ -67,7 +67,7 @@ Keep Skill announcements outside the preview.
 
 ### 4. Save or Adjust
 
-Ask with `../templates/select-option.md`:
+Ask with `../../../templates/select-option.md`:
 
 ```text
 question: What do you want to do with this item?
@@ -93,7 +93,7 @@ Run from this file's directory with the confirmed title and Markdown body.
 For `create`, pass the selected destination:
 
 ```sh
-node ../commands/save-item.ts <<'JSON'
+node ../../../commands/save-item.ts <<'JSON'
 {"mode":"create","title":"<confirmed title>","body":"<confirmed Markdown body>","destination":<selected destination JSON>}
 JSON
 ```
@@ -101,7 +101,7 @@ JSON
 For `update`, pass the official item ID:
 
 ```sh
-node ../commands/save-item.ts <<'JSON'
+node ../../../commands/save-item.ts <<'JSON'
 {"mode":"update","title":"<confirmed title>","body":"<confirmed Markdown body>","item_id":"<official item ID>"}
 JSON
 ```
@@ -110,7 +110,7 @@ On failure, report `stage` and `reason`, then stop without reporting a
 successful save. On `saved`, run:
 
 ```sh
-node ../commands/apply-item-label.ts <<'JSON'
+node ../../../commands/apply-item-label.ts <<'JSON'
 {"item_id":"<saved item ID>","label":"agent-shaped"}
 JSON
 ```

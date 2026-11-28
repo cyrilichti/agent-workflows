@@ -14,17 +14,17 @@
 Run from this file's directory. For an ID or native URL:
 
 ```sh
-node ../commands/resolve-existing-item.ts "<item>"
+node ../../../commands/resolve-existing-item.ts "<item>"
 ```
 
 For a title or search phrase:
 
 ```sh
-node ../commands/resolve-existing-item.ts --query "<item>"
+node ../../../commands/resolve-existing-item.ts --query "<item>"
 ```
 
 On `not_found`, ask for a better reference or search phrase and repeat. On
-`ambiguous`, ask with `../templates/select-option.md` using each candidate's
+`ambiguous`, ask with `../../../templates/select-option.md` using each candidate's
 title, status, and destination as its label and `item_id` as its value. Rerun
 the command with the selected ID as the positional `item`. On failure, report
 `stage` and `reason`, then stop. Use only the final `resolved` item as official
@@ -38,5 +38,5 @@ Otherwise ask only for the missing revision context.
 
 ### 3. Author the Item
 
-Follow `./write-execute.md` with `mode: update`, the returned `provider` and
-official `item`, and the revision as `intention`.
+Read and follow [Write Execute](execute.md) with `mode: update`, the returned
+`provider` and official `item`, and the revision as `intention`.

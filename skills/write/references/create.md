@@ -16,13 +16,13 @@ Run from this file's directory with the explicit destination reference or
 current project name, if available. Omit `reference` when neither exists:
 
 ```sh
-node ../commands/resolve-item-destination.ts <<'JSON'
+node ../../../commands/resolve-item-destination.ts <<'JSON'
 {"reference":"<destination reference or current project name>"}
 JSON
 ```
 
 On `needs_reference` or `not_found`, ask for a more precise destination and
-repeat. On `ambiguous`, ask with `../templates/select-option.md` using each
+repeat. On `ambiguous`, ask with `../../../templates/select-option.md` using each
 returned candidate's readable `label` and internal `value`; include `Refine
 destination reference` when all matches are only `possible`. On refinement,
 repeat with the new reference. On failure, report `stage` and `reason`, then
@@ -35,5 +35,5 @@ free-form description.
 
 ### 3. Author the Item
 
-Follow `./write-execute.md` with the returned `provider` and selected
-`destination`, `mode: create`, and the need as `intention`.
+Read and follow [Write Execute](execute.md) with the returned `provider` and
+selected `destination`, `mode: create`, and the need as `intention`.
