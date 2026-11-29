@@ -1,0 +1,85 @@
+---
+title: /pick
+description: Select one unplanned agent-shaped item, approve its plan, and start autonomous delivery.
+---
+
+`/pick` plans an unplanned, shaped work item when you want to start its
+delivery. After you approve the plan, it hands the item to `/work` for
+autonomous implementation and review.
+
+## How `/pick` routes the item
+
+<div class="write-flow pick-flow" role="group" aria-label="The pick skill resolves and summarizes one unplanned agent-shaped item, sends it to planning, then either starts autonomous work after human plan approval or asks the human whether to refine an item that contains multiple delivery units.">
+  <div class="write-flow__step write-flow__step--assisted">
+    <small>01 · Assisted</small>
+    <strong>Pick item</strong>
+    <span>Resolve and show one open item labeled <code>agent-shaped</code> without <code>agent-planned</code>.</span>
+  </div>
+
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+
+  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/plan/">
+    <small>Skill</small>
+    <strong>/plan</strong>
+    <span>Return an approved plan or <code>needs-refinement</code>.</span>
+  </a>
+
+  <div class="pick-flow__fork">
+    <section class="pick-flow__path pick-flow__path--delivery">
+      <small class="pick-flow__path-label">Approved plan</small>
+      <div class="write-flow__step write-flow__step--human">
+        <small>Human</small>
+        <strong>Start delivery</strong>
+        <span>Approval authorizes the autonomous delivery loop.</span>
+      </div>
+      <span class="write-flow__connector" aria-hidden="true">↓</span>
+      <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/skills/work/">
+        <small>Skill</small>
+        <strong>/work</strong>
+        <span>Receive the approved plan and official item context, then own delivery activation.</span>
+      </a>
+    </section>
+
+    <section class="pick-flow__path pick-flow__path--refine">
+      <small class="pick-flow__path-label">Needs refinement</small>
+      <div class="write-flow__step write-flow__step--human">
+        <small>Human</small>
+        <strong>Refine or stop</strong>
+        <span>Choose refinement or leave the item unchanged.</span>
+      </div>
+      <span class="write-flow__connector" aria-hidden="true">↓</span>
+      <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/refine/">
+        <small>Skill</small>
+        <strong>/refine</strong>
+        <span>Split the item into confirmed delivery units, then stop `/pick`.</span>
+      </a>
+    </section>
+  </div>
+</div>
+
+## What `/pick` does
+
+<table class="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Pick</th>
+      <td>Resolve one official item, require it to be open once for every entry mode, then present it when its labels include <code>agent-shaped</code> but not <code>agent-planned</code>. Stop before presentation when it is closed and before planning when it is already planned.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Plan</th>
+      <td>Run <code>/plan</code>; an approved plan is published on the item and marked <code>agent-planned</code>, while oversized work returns concise <code>needs-refinement</code> findings.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Route</th>
+      <td>On refinement, ask the human to run <code>/refine</code> or stop; otherwise continue with the approved plan.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Start</th>
+      <td>Hand the approved plan and official item context directly to <code>/work</code>.</td>
+    </tr>
+  </tbody>
+</table>

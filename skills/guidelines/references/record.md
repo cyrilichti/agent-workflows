@@ -14,3 +14,7 @@ convention.
 Surface a contradiction unless the user explicitly supersedes the earlier
 convention. Verify that the entry resolves and describes when the updated rule
 applies.
+
+Report the topic file that changed or the clarification needed. If the
+convention was given during another workflow, carry it into the relevant
+remaining work.

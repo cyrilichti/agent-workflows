@@ -26,14 +26,12 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
   Agent Workflows sources:
 
   ```text
-  agents
   commands
   goals
   providers
   rules
   skills
   templates
-  workflows
   ```
 
 - Replace every fully managed source on installation and update. Do not merge
@@ -84,7 +82,7 @@ For every fully managed directory listed in Rules:
 
 Create the consuming project's root `AGENTS.md` from the downloaded file.
 Prefix `.agents/` to each backtick-quoted path under a managed directory:
-`workflows/work.md` becomes `.agents/workflows/work.md`, and
+`skills/work/SKILL.md` becomes `.agents/skills/work/SKILL.md`, and
 `templates/select-option.md` becomes `.agents/templates/select-option.md`.
 Keep all other text unchanged. Require at least one replacement, verify each
 source and installed path exists, then replace the target file atomically.
@@ -121,6 +119,7 @@ producing the current equivalent of:
 !.agents/skills/ready/
 !.agents/skills/inspect/
 !.agents/skills/done/
+!.agents/skills/specialist/
 !.agents/skills/guidelines/
 ```
 

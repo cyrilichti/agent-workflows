@@ -30,5 +30,8 @@ read-only.
 
 ## Other Modes
 
+For these modes, follow `../../rules/skill-activation.md` for the announcement,
+then read the selected procedure.
+
 - For a durable convention, read and follow [Record](references/record.md).
 - On a request to reorganize the catalog, read and follow [Curate](references/curate.md).

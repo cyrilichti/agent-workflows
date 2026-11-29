@@ -9,3 +9,5 @@ index links resolve and their conditions still find the appropriate topics.
 When two conventions conflict, preserve both positions and present their
 scope and sources for a user decision. Continue with independent catalog
 changes when possible.
+
+Report the catalog changes and any contradictions that require a user decision.
