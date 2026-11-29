@@ -1,8 +1,6 @@
 ---
 name: write
-description: >-
-  Create or reformulate one confirmed, provider-backed ticket from a
-  natural-language request or an invocation of `/write` or `$write`.
+description: Create or reformulate one item.
 disable-model-invocation: true
 ---
 
