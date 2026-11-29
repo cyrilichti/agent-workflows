@@ -97,6 +97,10 @@ If the project has no `memory/adr/index.md`, create it with the heading
 `# Architecture decision records`. Treat `memory/adr/` as project-owned
 and skip ADR setup when the index already exists.
 
+Treat `memory/guidelines/` as project-owned. If `memory/guidelines/index.md`
+is absent, create it with only the heading `# Project guidelines`. Preserve
+any existing index and all other files in the guidelines directory.
+
 Do not copy the repository metadata, documentation site, build output,
 dependencies, or unrelated root files.
 
@@ -232,6 +236,8 @@ Before reporting success, verify:
   `.agents/skills`;
 - `.agents/plans` still contains every pre-existing consuming-project plan;
 - `memory/adr/index.md` exists and any pre-existing index is preserved;
+- `memory/guidelines/index.md` exists and any pre-existing guidelines files
+  are preserved unchanged;
 - the root `.gitignore` contains exactly one derived block and preserves every
   project-owned line in order;
 - the project lock uses the downloaded version, contains every downloaded
