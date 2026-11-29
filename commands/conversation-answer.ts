@@ -3,7 +3,7 @@ import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { identifier, pathKey, writeAtomic } from './conversation-files.ts';
+import { eventMarker, hasEventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import type { ConversationEvent, QueuedMessage } from './conversation-queue.ts';
 
 type ReplyConfig = { providerUrl: string; botUserId: string; botToken: string };
@@ -22,11 +22,6 @@ export type ConversationPublisher = (
   fetchImpl?: typeof fetch,
 ) => Promise<void>;
 
-export function historyPath(root: string, event: ConversationEvent) {
-  return join(root, identifier(event.platform), pathKey(event.workspace_id), pathKey(event.conversation_id),
-    pathKey(event.thread_id), pathKey(event.user_id) + '.md');
-}
-
 function recentHistory(path: string) {
   if (!existsSync(path)) return '';
   const fd = openSync(path, 'r');
@@ -41,9 +36,9 @@ function recentHistory(path: string) {
 }
 
 function recordTurn(path: string, event: ConversationEvent, answer: string) {
-  const marker = `<!-- event:${event.event_id} -->`;
-  const previous = existsSync(path) ? readFileSync(path, 'utf8') : '';
-  if (previous.split(/\r?\n/).includes(marker)) return;
+  const marker = eventMarker(event.event_id);
+  const previous = readHistory(path);
+  if (hasEventMarker(previous, event.event_id)) return;
   const question = event.text.replaceAll('<!--', '&lt;!--');
   const reply = answer.replaceAll('<!--', '&lt;!--');
   writeAtomic(path, `${previous}${marker}\n\n### User\n\n${question}\n\n### Agent\n\n${reply}\n\n`);

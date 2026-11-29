@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
-import { answerMessage, historyPath, type ConversationPublisher } from './conversation-answer.ts';
+import { answerMessage, type ConversationPublisher } from './conversation-answer.ts';
 import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
 import { admitMessage, drainMessages, type ConversationEvent, type QueueKey } from './conversation-queue.ts';
 import { processingWebhook, wakeConversationQueue } from './resume-conversation-messages.ts';
@@ -53,8 +53,7 @@ if (import.meta.main) {
       if (!incoming) process.stdout.write('{"status":"ignored"}\n');
       else {
         const { event, requiresExistingThread } = incoming;
-        const history = requiresExistingThread ? historyPath(conversationDirectory, event) : undefined;
-        const status = await admitMessage(conversationQueueDirectory, event, history);
+        const status = await admitMessage(conversationQueueDirectory, conversationDirectory, event, requiresExistingThread);
         const { platform, workspace_id, user_id } = event;
         const started = (status === 'queued' || status === 'pending') && await wakeConversationQueue(webhook, { platform, workspace_id, user_id });
         process.stdout.write(JSON.stringify({ status, started }) + '\n');

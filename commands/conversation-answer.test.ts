@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
-import { answerMessage, historyPath } from './conversation-answer.ts';
-import { writeAtomic } from './conversation-files.ts';
-import { admitMessage, drainMessages } from './conversation-queue.ts';
+import { answerMessage } from './conversation-answer.ts';
+import { historyPath, pendingFiles, writeAtomic } from './conversation-files.ts';
+import { admitMessage, drainMessages, userDirectory } from './conversation-queue.ts';
 
 test('reuses existing history and reconciles an uncertain reply without another model call', async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-answer-'));
@@ -23,8 +23,8 @@ test('reuses existing history and reconciles an uncertain reply without another 
   const history = historyPath(config.historyDirectory, message);
   const queueDirectory = join(config.historyDirectory, 'queue');
   writeAtomic(history, 'Previous answer\n');
-  await admitMessage(queueDirectory, message);
-  await admitMessage(queueDirectory, { ...message, event_id: 'A2', text: 'Follow-up' });
+  await admitMessage(queueDirectory, config.historyDirectory, message);
+  await admitMessage(queueDirectory, config.historyDirectory, { ...message, event_id: 'A2', text: 'Follow-up' });
 
   const prompts: { history: string; text: string }[] = [];
   type Reply = { _id: string; rid: string; tmid: string; msg: string };
@@ -53,6 +53,9 @@ test('reuses existing history and reconciles an uncertain reply without another 
 
   await assert.rejects(drain(), /Lost connection/);
   assert.equal(await drain(), 2);
+  assert.deepEqual(pendingFiles(userDirectory(queueDirectory, 'pending', message)), []);
+  assert.deepEqual(pendingFiles(userDirectory(queueDirectory, 'completed', message)), []);
+  assert.equal(await admitMessage(queueDirectory, config.historyDirectory, message), 'completed');
   assert.deepEqual(prompts.map(prompt => prompt.text), ['First question', 'Follow-up']);
   assert.match(prompts[0]?.history ?? '', /Previous answer/);
   assert.match(prompts[1]?.history ?? '', /Answer to First question/);

@@ -2,9 +2,32 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
+import type { ConversationEvent } from './conversation-queue.ts';
 
 export const conversationDirectory = join(PROJECT_ROOT, 'memory', 'conversations');
 export const conversationQueueDirectory = join(conversationDirectory, 'queue');
+
+export function historyPath(root: string, event: ConversationEvent) {
+  return join(root, identifier(event.platform), pathKey(event.workspace_id), pathKey(event.conversation_id),
+    pathKey(event.thread_id), pathKey(event.user_id) + '.md');
+}
+
+export function eventMarker(eventId: string) {
+  return `<!-- event:${identifier(eventId)} -->`;
+}
+
+export function hasEventMarker(history: string, eventId: string) {
+  return history.split(/\r?\n/).includes(eventMarker(eventId));
+}
+
+export function readHistory(path: string) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (fileError(error, 'ENOENT')) return '';
+    throw error;
+  }
+}
 
 export function identifier(value: unknown): string {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw new Error('Invalid conversation identifier.');

@@ -1,8 +1,8 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadEnvFile } from 'node:process';
-import { conversationQueueDirectory, pathKey } from './conversation-files.ts';
-import type { QueueKey } from './conversation-queue.ts';
+import { conversationDirectory, conversationQueueDirectory, pathKey } from './conversation-files.ts';
+import { cleanCompletedMessages, type QueueKey } from './conversation-queue.ts';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
 
 type RecoveryConfig = { provider: string; queueDirectory: string; workspaceId: string; kestraWebhook: string };
@@ -66,6 +66,7 @@ if (import.meta.main) {
         kestraWebhook: processingWebhook(KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000', SECRET_CONVERSATION_WEBHOOK_KEY),
       })
       : { resumed: 0, failed: 0 };
+    cleanCompletedMessages(conversationQueueDirectory, conversationDirectory);
     process.stdout.write(JSON.stringify(result) + '\n');
     if (result.failed) process.exitCode = 1;
   } catch {

@@ -75,7 +75,7 @@ user. The `resume-message` schedule uses a separate command through
     <tr>
       <td>4</td>
       <th scope="row">Post and confirm the reply</th>
-      <td>The configured bot posts the answer in the channel and thread identified by the incoming message. If confirmation was interrupted, the worker checks the stable reply ID before attempting publication again.</td>
+      <td>The configured bot posts the answer in the original channel and thread. After Rocket.Chat confirms publication, the worker removes the queue file. The Markdown history retains the event ID to deduplicate retries. If confirmation was interrupted, the worker checks the stable reply ID before trying again.</td>
     </tr>
     <tr>
       <td>5</td>
