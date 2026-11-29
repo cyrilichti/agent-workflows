@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import type { ItemComment, WorkItem } from '../../commands/read-item.ts';
 
+export function matchItemUrl(url: URL): RegExpExecArray | null {
+  return url.hostname === 'linear.app' ? /\/issue\/([^/]+)(?:\/|$)/.exec(url.pathname) : null;
+}
+
 export function readItem(reference: string, includeRelations = false): Omit<WorkItem, 'request_backlinks'> {
   const context = JSON.parse(
     execFileSync('linear', ['api', '--variable', `id=${reference}`, '--no-input'], {
@@ -88,4 +92,8 @@ export function readItem(reference: string, includeRelations = false): Omit<Work
     linked_resources: Array.isArray(view.documents) ? view.documents : null,
     ...(relations ? { relations } : {}),
   };
+}
+
+export function extraItemFields(): Record<string, never> {
+  return {};
 }

@@ -13,6 +13,11 @@ export function readJson(args: string[]): unknown {
   return JSON.parse(output.slice(start));
 }
 
+export function matchItemUrl(url: URL): RegExpExecArray | null {
+  return url.hostname === 'app.clickup.com' || url.hostname === 'clickup.com'
+    ? /^\/t\/([^/]+)\/?$/.exec(url.pathname) : null;
+}
+
 export function readItem(reference: string): Omit<WorkItem, 'request_backlinks'> {
   const tasks = readJson(['task', 'get', reference, '--markdown', '--output', 'json']) as Array<{
     id: string;
@@ -105,4 +110,9 @@ export function readItem(reference: string): Omit<WorkItem, 'request_backlinks'>
     attachments: Array.isArray(task.attachments) ? task.attachments : null,
     linked_resources: Array.isArray(task.linked_tasks) ? task.linked_tasks : null,
   };
+}
+
+export function extraItemFields(item: Omit<WorkItem, 'request_backlinks'>,
+  includeRelations: boolean): { relations?: unknown[] | null } {
+  return includeRelations ? { relations: item.linked_resources ?? null } : {};
 }

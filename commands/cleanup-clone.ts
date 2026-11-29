@@ -1,3 +1,5 @@
+import { sameRepository as github } from '../providers/github/resolve-version-repository.ts';
+import { sameRepository as gitlab } from '../providers/gitlab/resolve-version-repository.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -18,15 +20,16 @@ export function runGit(path: string, args: string[], missingStatus?: number): st
   return result.stdout.trimEnd();
 }
 
+const adapters = { github, gitlab };
+
 function matchesRemote(value: string, delivery: CleanupRepository): boolean {
   const scp = /^(?:[^@/:]+@)?([^:/]+):([^/].*)$/.exec(value);
   const url = scp ? new URL(`ssh://${scp[1]}/${scp[2]}`) : URL.canParse(value) ? new URL(value) : null;
   if (!url || !['https:', 'ssh:'].includes(url.protocol) || url.search || url.hash) return false;
   const host = url.protocol === 'ssh:' ? url.hostname : url.host;
   const repository = url.pathname.replace(/^\//, '').replace(/\/$/, '').replace(/\.git$/, '');
-  const expected = delivery.repository;
   return host.toLowerCase() === delivery.host.toLowerCase() &&
-    (delivery.provider === 'github' ? repository.toLowerCase() === expected.toLowerCase() : repository === expected);
+    adapters[delivery.provider](repository, delivery.repository);
 }
 
 export function discoverLocalRepositories(paths?: string[]): string[] {

@@ -1,9 +1,11 @@
+import { childItemDestination as linear } from '../providers/linear/create-child-item.ts';
+import { childItemDestination as clickup } from '../providers/clickup/create-child-item.ts';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { resolveItemProvider } from './resolve-item-provider.ts';
 import { saveItem } from './save-item.ts';
 
-type ParentItem = {
+export type ParentItem = {
   id: string;
   destination: {
     team?: { id: string };
@@ -14,26 +16,17 @@ type ParentItem = {
 type Input = { parent_item: ParentItem; child: { title: string; body: string } };
 type Run = (program: string, args: string[], input?: string) => string;
 
+const adapters = { linear, clickup };
+
 export function createChildItem(provider: 'linear' | 'clickup', input: Input,
   run?: Run) {
   const parent = input.parent_item;
   if (!parent?.id?.trim() || !parent.destination || !input.child) {
     throw new Error('Official parent and confirmed child are required.');
   }
-  if (provider === 'linear') {
-    const team = parent.destination.team?.id;
-    const project = parent.destination.project?.id;
-    if (!team?.trim() || (parent.destination.project && !project?.trim())) {
-      throw new Error('Official parent team and project are required.');
-    }
-    return saveItem(provider, { mode: 'create', title: input.child.title,
-      body: input.child.body, parent_item_id: parent.id,
-      destination: { team, ...(project ? { project } : {}) } }, run);
-  }
-  const list = parent.destination.list?.id;
-  if (!list?.trim()) throw new Error('Official parent List is required.');
+  const destination = adapters[provider](parent);
   return saveItem(provider, { mode: 'create', title: input.child.title,
-    body: input.child.body, parent_item_id: parent.id, destination: list }, run);
+    body: input.child.body, parent_item_id: parent.id, destination }, run);
 }
 
 if (import.meta.main) {

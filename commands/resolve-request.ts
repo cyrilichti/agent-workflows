@@ -1,35 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { readRequest as readGitHubRequest } from '../providers/github/read-request.ts';
-import { readRequest as readGitLabRequest } from '../providers/gitlab/read-request.ts';
+import * as github from '../providers/github/read-request.ts';
+import * as gitlab from '../providers/gitlab/read-request.ts';
 import { resolveConfiguredProvider } from './resolve-item-provider.ts';
 import { resolveVersionRepository } from './resolve-version-repository.ts';
 import type { GitHubRepository, GitLabRepository } from './resolve-version-repository.ts';
-import type { ReadFields } from '../providers/github/read-request.ts';
+export type ReadFields = 'review_snapshot' | 'delivery_state';
 
-function githubBacklinkId(value: string, repository: GitHubRepository): number | undefined {
-  const url = new URL(value);
-  const path = url.pathname.split('/').filter(Boolean);
-  if (url.host === repository.host && path.length === 4 &&
-      path[0] === repository.owner && path[1] === repository.repo && path[2] === 'pull' &&
-      /^\d+$/.test(path[3]!)) {
-    return Number(path[3]);
-  }
-  return undefined;
-}
-
-function gitlabBacklinkId(value: string, repository: GitLabRepository): number | undefined {
-  const url = new URL(value);
-  const path = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  const segments = repository.path.split('/');
-  if (url.host === repository.host && path.length === segments.length + 3 &&
-      segments.every((part, index) => path[index] === part) &&
-      path[segments.length] === '-' && path[segments.length + 1] === 'merge_requests' &&
-      /^\d+$/.test(path[segments.length + 2]!)) {
-    return Number(path[segments.length + 2]);
-  }
-  return undefined;
+export function readVersionRequest(
+  provider: 'github' | 'gitlab',
+  repository: GitHubRepository | GitLabRepository,
+  id: number,
+  fields?: ReadFields,
+) {
+  return provider === 'github'
+    ? github.readRequest(repository as GitHubRepository, id, fields)
+    : gitlab.readRequest(repository as GitLabRepository, id, fields);
 }
 
 export function resolveRequest(
@@ -48,8 +35,8 @@ export function resolveRequest(
     for (const backlink of backlinks) {
       try {
         const id = provider === 'github'
-          ? githubBacklinkId(backlink, repository as GitHubRepository)
-          : gitlabBacklinkId(backlink, repository as GitLabRepository);
+          ? github.backlinkRequestId(backlink, repository as GitHubRepository)
+          : gitlab.backlinkRequestId(backlink, repository as GitLabRepository);
         if (id !== undefined) {
           ids.add(id);
         }
@@ -62,9 +49,7 @@ export function resolveRequest(
     throw new Error('Supply the exact pull request number or merge request IID.');
   }
   const id = [...ids][0]!;
-  const request = provider === 'github'
-    ? readGitHubRequest(repository as GitHubRepository, id, fields)
-    : readGitLabRequest(repository as GitLabRepository, id, fields);
+  const request = readVersionRequest(provider, repository, id, fields);
   if (!allowedStates.includes(request.state)) {
     throw new Error(`Request ${id} is ${request.state}.`);
   }

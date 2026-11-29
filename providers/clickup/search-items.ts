@@ -39,3 +39,9 @@ export function searchItems(query: string): ItemMatch[] {
       };
     });
 }
+
+export const noMatchesMessage = 'No item matches on the first page of ClickUp search.';
+
+export function findMatches(phrase: string) {
+  return searchItems(phrase);
+}

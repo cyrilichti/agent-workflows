@@ -1,3 +1,5 @@
+import { publishItemComment as linear } from '../providers/linear/publish-item-comment.ts';
+import { publishItemComment as clickup } from '../providers/clickup/publish-item-comment.ts';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { resolveItemProvider } from './resolve-item-provider.ts';
@@ -14,33 +16,10 @@ function parseJson(output: string): unknown {
   return JSON.parse(output.slice(start));
 }
 
-export function publishItemComment(provider: ItemProvider, itemId: string, comment: string, run: Run = runCli) {
-  if (provider === 'linear') {
-    const response = parseJson(run('linear', ['--no-input', 'api', '--variables-json',
-      JSON.stringify({ itemId: itemId })],
-    'query PlanItemReference($itemId: String!) { issue(id: $itemId) { identifier } }')) as
-      { data?: { issue?: { identifier?: string } | null }; errors?: unknown[] };
-    const identifier = response.data?.issue?.identifier;
-    if (response.errors?.length || !identifier?.trim()) {
-      throw new Error('Linear item identifier is unavailable.');
-    }
-    const output = run('linear', ['issue', 'comment', 'add', identifier,
-      '--body-file', '-', '--yes', '--no-input'], comment);
-    const url = output.match(/https:\/\/\S+#comment-[\w-]+/)?.[0];
-    if (!url || !/Added comment to issue/.test(output)) {
-      throw new Error('Linear did not identify the created comment.');
-    }
-    return { status: 'published' as const, published: true, comment_url: url };
-  }
+const adapters = { linear, clickup };
 
-  const response = parseJson(run('clickup-cli', ['comment', 'create', '--task',
-    itemId, '--text', comment, '--markdown', '--output', 'json'])) as
-    { id?: string; success?: boolean } | Array<{ id?: string; success?: boolean }>;
-  const record = Array.isArray(response) ? response.length === 1 ? response[0] : null : response;
-  if (!record?.id || record.success === false) {
-    throw new Error('ClickUp did not identify the created comment.');
-  }
-  return { status: 'published' as const, published: true, comment_id: record.id };
+export function publishItemComment(provider: ItemProvider, itemId: string, comment: string, run: Run = runCli) {
+  return adapters[provider](itemId, comment, run, parseJson);
 }
 
 if (import.meta.main) {

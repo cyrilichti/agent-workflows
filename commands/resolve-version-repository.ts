@@ -1,5 +1,9 @@
+import { buildRepository as github } from '../providers/github/resolve-version-repository.ts';
+import { buildRepository as gitlab } from '../providers/gitlab/resolve-version-repository.ts';
 export type GitHubRepository = { host: string; owner: string; repo: string };
 export type GitLabRepository = { host: string; path: string; url: string };
+
+const adapters = { github, gitlab };
 
 export function resolveVersionRepository(remote: string, provider: 'github'): GitHubRepository;
 export function resolveVersionRepository(remote: string, provider: 'gitlab'): GitLabRepository;
@@ -19,9 +23,5 @@ export function resolveVersionRepository(remote: string, provider: 'github' | 'g
     pathname = url.pathname.replace(/^\//, '');
   }
   const parts = pathname.replace(/\.git$/, '').split('/').map(decodeURIComponent);
-  if (provider === 'github') {
-    return { host, owner: parts[0]!, repo: parts[1]! };
-  }
-  const path = parts.join('/');
-  return { host, path, url: `https://${host}/${parts.map(encodeURIComponent).join('/')}` };
+  return adapters[provider](host, parts);
 }

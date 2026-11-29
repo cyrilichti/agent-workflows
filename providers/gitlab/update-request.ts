@@ -14,3 +14,22 @@ export function markReady(repository: GitLabRepository, requestId: number,
   if (title !== undefined) args.push('--title', title);
   execFileSync('glab', args, { encoding: 'utf8' });
 }
+
+function repositoryFromRequest(requestUrl: string, requestId: number): GitLabRepository {
+  const url = new URL(requestUrl);
+  const marker = '/-/merge_requests/';
+  const index = url.pathname.indexOf(marker);
+  if (index < 0 || Number(url.pathname.slice(index + marker.length)) !== requestId) {
+    throw new Error('Invalid merge request identity.');
+  }
+  return { host: url.host, path: decodeURIComponent(url.pathname.slice(1, index)),
+    url: requestUrl.slice(0, requestUrl.indexOf(marker)) };
+}
+
+export function bindRequest(requestUrl: string, requestId: number) {
+  const repository = repositoryFromRequest(requestUrl, requestId);
+  return {
+    replaceDescription: (body: string) => replaceDescription(repository, requestId, body),
+    markReady: (title: string | undefined) => markReady(repository, requestId, title),
+  };
+}

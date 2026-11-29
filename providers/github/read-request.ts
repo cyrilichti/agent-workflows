@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import type { ReadFields } from '../../commands/resolve-request.ts';
+export type { ReadFields } from '../../commands/resolve-request.ts';
 import type { GitHubRepository } from '../../commands/resolve-version-repository.ts';
 
 type Pull = {
@@ -14,8 +16,6 @@ type Pull = {
   mergeable?: boolean | null;
   mergeable_state?: string;
 };
-
-export type ReadFields = 'review_snapshot' | 'delivery_state';
 
 function api(repository: GitHubRepository, path: string, paginated = false): unknown {
   const args = ['api', '--hostname', repository.host];
@@ -72,4 +72,15 @@ export function readRequest(repository: GitHubRepository, requestId: number, fie
     comparison: { base_sha: pull.base.sha, head_sha: pull.head.sha },
     review_activity: { comments, reviews, issue_comments },
   };
+}
+
+export function backlinkRequestId(value: string, repository: GitHubRepository): number | undefined {
+  const url = new URL(value);
+  const path = url.pathname.split('/').filter(Boolean);
+  if (url.host === repository.host && path.length === 4 &&
+      path[0] === repository.owner && path[1] === repository.repo && path[2] === 'pull' &&
+      /^\d+$/.test(path[3]!)) {
+    return Number(path[3]);
+  }
+  return undefined;
 }

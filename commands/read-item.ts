@@ -1,5 +1,7 @@
-import { readItem as readLinearItem } from '../providers/linear/read-item.ts';
-import { readItem as readClickUpItem } from '../providers/clickup/read-item.ts';
+import * as linear from '../providers/linear/read-item.ts';
+import * as clickup from '../providers/clickup/read-item.ts';
+
+const adapters = { linear, clickup };
 
 export type ItemProvider = 'linear' | 'clickup';
 export type ItemComment = { id: string; body: string };
@@ -40,16 +42,7 @@ export function normalizeItemReference(provider: ItemProvider, reference: string
   if (!reference.includes('://')) {
     return reference;
   }
-  const url = new URL(reference);
-  let match: RegExpExecArray | null = null;
-  if (provider === 'linear' && url.hostname === 'linear.app') {
-    match = /\/issue\/([^/]+)(?:\/|$)/.exec(url.pathname);
-  } else if (
-    provider === 'clickup' &&
-    (url.hostname === 'app.clickup.com' || url.hostname === 'clickup.com')
-  ) {
-    match = /^\/t\/([^/]+)\/?$/.exec(url.pathname);
-  }
+  const match = adapters[provider].matchItemUrl(new URL(reference));
   if (!match) {
     throw new Error(`Invalid ${provider} item URL.`);
   }
@@ -60,8 +53,8 @@ export function normalizeItemReference(provider: ItemProvider, reference: string
 export function readItem(provider: ItemProvider, reference: string,
   includeRelations = false): WorkItem {
   const id = normalizeItemReference(provider, reference);
-  const item = provider === 'linear' ? readLinearItem(id, includeRelations) : readClickUpItem(id);
+  const adapter = adapters[provider];
+  const item = adapter.readItem(id, includeRelations);
   return { ...item, request_backlinks: extractRequestBacklinks(item.comments),
-    ...(includeRelations && provider === 'clickup'
-      ? { relations: item.linked_resources ?? null } : {}) };
+    ...adapter.extraItemFields(item, includeRelations) };
 }

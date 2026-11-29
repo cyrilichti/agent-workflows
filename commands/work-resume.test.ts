@@ -76,8 +76,9 @@ function fixture(provider: 'github' | 'gitlab') {
   for (const name of ['github', 'gitlab']) {
     const directory = join(root, 'providers', name);
     mkdirSync(directory, { recursive: true });
-    copyFileSync(resolve(`providers/${name}/read-request.ts`),
-      join(directory, 'read-request.ts'));
+    for (const module of ['read-request', 'resolve-version-repository']) {
+      copyFileSync(resolve(`providers/${name}/${module}.ts`), join(directory, `${module}.ts`));
+    }
   }
   writeFileSync(join(commands, 'transition-item-status.ts'), transitionCommand);
   writeFileSync(join(bin, 'git'), gitCli, { mode: 0o755 });

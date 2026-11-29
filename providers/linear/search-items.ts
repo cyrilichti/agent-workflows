@@ -45,3 +45,15 @@ export function searchItems(query: string): ItemMatch[] {
     };
   });
 }
+
+export const noMatchesMessage = 'No item matches the title query.';
+
+export function findMatches(phrase: string) {
+  let matches = searchItems(phrase);
+  if (!matches.length) {
+    const formatted = phrase.replace(/(?<![\w`])\/[a-z][\w-]*/gi,
+      command => `\`${command}\``);
+    if (formatted !== phrase) matches = searchItems(formatted);
+  }
+  return matches;
+}
