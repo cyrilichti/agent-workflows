@@ -66,8 +66,8 @@ export default defineConfig({
           label: 'Orchestration',
           items: [
             { label: 'Overview', slug: 'orchestration' },
-            { label: 'work', slug: 'orchestration/work' },
-            { label: 'cleanup', slug: 'orchestration/cleanup' },
+            { label: 'Work', slug: 'orchestration/work' },
+            { label: 'Clean', slug: 'orchestration/cleanup' },
           ],
         },
       ],

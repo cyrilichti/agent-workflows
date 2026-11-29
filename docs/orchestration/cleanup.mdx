@@ -1,5 +1,5 @@
 ---
-title: cleanup
+title: Clean
 description: Remove delivered branches for items completed in each cleanup interval.
 ---
 
@@ -7,7 +7,7 @@ The `agent-workflows.cleanup` flow finds completed items with merged requests
 and removes their delivered branches. Start it in Kestra and stop the
 execution to end the loop. Kestra rejects a second concurrent execution.
 
-## How `cleanup` runs
+## How Clean runs
 
 <div class="write-flow" role="group" aria-label="Cleanup cycle and decision paths">
   <div class="write-flow__step write-flow__step--focus">
@@ -44,7 +44,7 @@ execution to end the loop. Kestra rejects a second concurrent execution.
   </a>
 </div>
 
-## What `cleanup` does
+## What Clean does
 
 <table class="workflow-steps">
   <tbody>
