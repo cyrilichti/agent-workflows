@@ -18,6 +18,7 @@ skills/*
 !skills/inspect/
 !skills/done/
 !skills/specialist/
+!skills/guidelines/
 
 # Local Docker configuration and credentials
 .env

@@ -16,6 +16,7 @@
    | Prepare work for review (`/ready` or `$ready`) | `skills/ready/SKILL.md` |
    | Review a pull or merge request (`/inspect` or `$inspect`) | `skills/inspect/SKILL.md` |
    | Explicitly ask to complete the pull or merge request linked to an item, or invoke `/done` or `$done` | `skills/done/SKILL.md` |
+   | Record a convention the user expresses or confirms as durable for the project, or reorganize project guidelines on request | `skills/guidelines/SKILL.md` |
 
 2. When several routes match, reduce them to one by asking with
    `templates/select-option.md`:

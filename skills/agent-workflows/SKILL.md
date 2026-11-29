@@ -120,6 +120,7 @@ producing the current equivalent of:
 !.agents/skills/inspect/
 !.agents/skills/done/
 !.agents/skills/specialist/
+!.agents/skills/guidelines/
 ```
 
 Treat only these consuming-project patterns as installer-owned:
