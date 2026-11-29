@@ -69,7 +69,7 @@ Present with `../templates/ticket-summary.md`:
 item: complete official item context
 ```
 
-Follow `./plan.md` with:
+Follow `../skills/plan/SKILL.md` with:
 
 ```text
 entry_mode: workflow
