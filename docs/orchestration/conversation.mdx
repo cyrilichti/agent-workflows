@@ -87,43 +87,34 @@ user. The `resume-message` schedule uses a separate command through
 
 ## Configure conversations
 
-The `conversation` flow receives messaging webhooks in Kestra. Commands
-manage the queue and history, call the model for the current request, and
-publish the reply through the selected provider. The conversation commands run on the project’s Node.js runtime.
+1. **Fill in the conversation settings in `.env`.** For local Rocket.Chat, use the
+   outgoing integration token, the channel ID, and the ID and personal access
+   token of a bot that belongs to that channel.
 
-For the local Rocket.Chat example:
+   ```dotenv
+   CONVERSATION_PROVIDER=rocketchat
+   CONVERSATION_WEBHOOK_TOKEN=
+   CONVERSATION_CHANNEL_ID=
+   CONVERSATION_BOT_USER_ID=
+   CONVERSATION_BOT_TOKEN=
+   CONVERSATION_PROVIDER_URL=http://127.0.0.1:3100
+   SECRET_CONVERSATION_WEBHOOK_KEY=
+   ```
 
-1. Set `CONVERSATION_PROVIDER=rocketchat` in `.env` and set
-   `CONVERSATION_PROVIDER_URL` to your Rocket.Chat server. Set
-   `CONVERSATION_CHANNEL_ID` to the ID of `test-agent` and
-   `CONVERSATION_WEBHOOK_TOKEN` to the outgoing integration's token. Set
-   `CONVERSATION_BOT_USER_ID` and `CONVERSATION_BOT_TOKEN` to the ID and
-   personal access token of `agent`, which must be a member of `test-agent`.
-2. Generate `SECRET_CONVERSATION_WEBHOOK_KEY` with the same base64 command used
-   for the bridge token. Run `docker compose up -d kestra workflow-init` to
-   install the flows, then run the bridge with `npm start`.
-3. Point the Rocket.Chat outgoing integration for `test-agent` at the Kestra
-   `receive-message` webhook. For Docker on this host, use the following URL
-   pattern with the decoded value of `SECRET_CONVERSATION_WEBHOOK_KEY` in place
-   of `<key>`. Enable retries and include the configured trigger word, such as
-   `@agent`, in the initial message and each follow-up.
+   Generate a key with `openssl rand -hex 32`. Keep the original key for the URL
+   below and put its Base64 value in `SECRET_CONVERSATION_WEBHOOK_KEY`.
 
-```text
-http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
-```
+   ```sh
+   printf '%s' 'PASTE_KEY_HERE' | openssl base64 -A
+   ```
 
-For another provider, add its webhook normalization and reply publishing in
-`providers/<provider>/`. Select the installed adapter with
-`CONVERSATION_PROVIDER`, configure its URL, credentials and channel, then
-point its outgoing integration at Kestra. The incoming event supplies the
-reply's channel and thread.
+2. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
+   and start the bridge with `npm start` if it is not already running.
 
-Kestra waits for the intake command to write the event under
-`.local/conversation/pending/` before answering the webhook. One command
-processes each user's queue in admission order. Model requests use the
-bridge's existing inference capacity, so a busy model leaves the message
-pending for recovery. A scheduled run uses `/scripts` to run the TypeScript
-recovery command. Markdown histories live in
-`memory/conversations/` in the checkout, by room, thread and user. Directory
-and file names include a suffix to distinguish IDs that differ only by case
-on macOS volumes.
+3. **Set the outgoing webhook URL in Rocket.Chat.** Replace `<key>` with the original
+   key. If the integration uses a trigger word such as `@agent`, include it in each
+   message to the bot.
+
+   ```text
+   http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
+   ```
