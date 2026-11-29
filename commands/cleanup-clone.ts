@@ -124,6 +124,11 @@ function checkoutDefault(clone: CleanupClone, branch: string, previous: string):
   }
 }
 
+function verifyPushDestination(clone: CleanupClone): void {
+  const endpoint = runGit(clone.path, ['remote', 'get-url', '--push', '--all', clone.remote]);
+  if (endpoint !== clone.pushUrl) throw new Error('The matching push destination changed.');
+}
+
 export function cleanupBranches(clone: CleanupClone, delivery: CleanupDelivery): CleanupOutcome {
   const outcome: CleanupOutcome = { local: 'not attempted', remote: 'not attempted' };
   const { path } = clone;
@@ -131,24 +136,43 @@ export function cleanupBranches(clone: CleanupClone, delivery: CleanupDelivery):
   try {
     runGit(path, ['check-ref-format', ref]);
     runGit(path, ['check-ref-format', '--branch', delivery.defaultBranch]);
-    const endpoint = runGit(path, ['remote', 'get-url', '--push', '--all', clone.remote]);
-    if (endpoint !== clone.pushUrl) throw new Error('The matching push destination changed.');
+    verifyPushDestination(clone);
+  } catch (error) {
+    return { ...outcome, reason: error instanceof Error ? error.message : String(error) };
+  }
+
+  const reasons: string[] = [];
+  try {
     outcome.local = 'blocked';
     const local = localHead(path, ref);
-    if (local !== undefined && local !== delivery.sha) throw new Error('The local ref differs from the delivered commit.');
     if (local === undefined) {
       outcome.local = 'absent';
     } else {
+      if (local !== delivery.sha) {
+        const delivered = runGit(path, ['rev-parse', '--verify', '--quiet', `${delivery.sha}^{commit}`], 1);
+        if (delivered === undefined) {
+          runGit(path, ['fetch', '--no-tags', '--no-write-fetch-head', '--', clone.pushUrl, delivery.sha]);
+        }
+        if (runGit(path, ['merge-base', '--is-ancestor', local, delivery.sha], 1) === undefined) {
+          throw new Error('The local ref contains work not confirmed in the delivered commit.');
+        }
+      }
       const worktrees = checkedOut(path, ref);
       if (worktrees.length && (worktrees.length !== 1 || realpathSync(worktrees[0]!) !== realpathSync(path))) {
         throw new Error('The branch is checked out in another worktree.');
       }
       if (worktrees.length) checkoutDefault(clone, delivery.defaultBranch, delivery.branch);
       if (checkedOut(path, ref).length) throw new Error('The branch is still checked out.');
-      runGit(path, ['update-ref', '--no-deref', '-d', ref, delivery.sha]);
+      runGit(path, ['update-ref', '--no-deref', '-d', ref, local]);
       outcome.local = 'removed';
     }
+  } catch (error) {
+    reasons.push(`Local cleanup: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  try {
     outcome.remote = 'blocked';
+    verifyPushDestination(clone);
     const remote = runGit(path, ['ls-remote', '--exit-code', '--refs', '--', clone.pushUrl, ref], 2);
     if (remote === undefined) {
       outcome.remote = 'absent';
@@ -156,8 +180,8 @@ export function cleanupBranches(clone: CleanupClone, delivery: CleanupDelivery):
       runGit(path, ['push', `--force-with-lease=${ref}:${delivery.sha}`, '--', clone.remote, `:${ref}`]);
       outcome.remote = 'removed';
     }
-    return outcome;
   } catch (error) {
-    return { ...outcome, reason: error instanceof Error ? error.message : String(error) };
+    reasons.push(`Remote cleanup: ${error instanceof Error ? error.message : String(error)}`);
   }
+  return reasons.length ? { ...outcome, reason: reasons.join('\n') } : outcome;
 }

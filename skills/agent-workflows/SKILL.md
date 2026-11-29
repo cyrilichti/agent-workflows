@@ -69,8 +69,9 @@ Stop before deployment unless the downloaded repository contains:
 - `skills-lock.json`;
 - every fully managed directory listed in Rules.
 
-Read the downloaded and consuming `skills-lock.json` files and calculate the
-merged lock before deployment. Require compatible lock-file versions.
+Read the downloaded `skills-lock.json` and the consuming lock if present.
+Require each to be a JSON object with an integer `version` and a `skills`
+object. Calculate the result using Merge Skill Dependencies before deployment.
 
 ## Deploy
 
@@ -144,6 +145,8 @@ line and its order. Do not duplicate rules on repeated execution.
 ## Merge Skill Dependencies
 
 - When the project lock file is absent, initialize it with the downloaded lock.
+- Use the downloaded lock's `version` even when the project lock has a
+  different version.
 - Preserve project Skill entries not declared by agent-workflows.
 - Add every downloaded Skill entry to the project lock.
 - Replace a project entry when agent-workflows declares the same Skill name.
@@ -231,7 +234,8 @@ Before reporting success, verify:
 - `memory/adr/index.md` exists and any pre-existing index is preserved;
 - the root `.gitignore` contains exactly one derived block and preserves every
   project-owned line in order;
-- the project lock contains every downloaded Skill entry;
+- the project lock uses the downloaded version, contains every downloaded
+  Skill entry, and preserves project-only entries;
 - every declared Skill is installed;
 - `agent-workflows.yaml` exists;
 - `item.provider` is either `clickup` or `linear`.
