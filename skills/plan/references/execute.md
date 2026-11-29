@@ -21,7 +21,7 @@ Continue only on `refinement-not-needed`. On `needs-refinement`, return the exac
 findings to the caller in `workflow` mode, or report them and stop in
 `standalone` mode. Create no plan file before this decision.
 
-Follow `../../../workflows/specialist.md` once with `task_context` to activate the plan author.
+Follow `../../specialist/SKILL.md` once with `task_context` to activate the plan author.
 The author may inspect technical context read-only. Run the same assessment
 again if that inspection reveals separately deliverable units.
 

@@ -1,3 +1,9 @@
+---
+name: specialist
+description: Select and activate the most specific specialist for the current task.
+disable-model-invocation: true
+---
+
 # Specialist
 
 ## Input
@@ -51,7 +57,7 @@ not scan agent profiles to choose one.
 
 ## Activation
 
-Read `../agents/<agent-name>.md` completely and apply it to `task_context`.
+Read `../../agents/<agent-name>.md` completely and apply it to `task_context`.
 
 ## Report
 
