@@ -20,4 +20,5 @@ export const routes: readonly Route[] = [
   { method: 'POST', path: '/scripts', controller: ScriptController, action: 'executeScript', guard: tokenGuard },
   { method: 'POST', path: '/webhooks/rocketchat', controller: ConversationController, action: 'receive' },
   { method: 'POST', path: '/conversation/drain', controller: ConversationController, action: 'drain', guard: tokenGuard },
+  { method: 'POST', path: '/conversation/answer', controller: ConversationController, action: 'answer', guard: tokenGuard },
 ];

@@ -6,6 +6,7 @@ import type { AppConfig } from '../types/app-config.types.ts';
 import { JsonHttpResponseService } from '../core/services/json-http-response.service.ts';
 import { HttpError } from '../core/errors/http.error.ts';
 import { TaskRequestService } from '../services/task-request.service.ts';
+import { ConversationInferenceService } from '../services/conversation-inference.service.ts';
 import { isRecord } from '../helper.ts';
 
 type ConversationConfig = NonNullable<AppConfig['conversation']>;
@@ -98,6 +99,18 @@ export class ConversationController {
     const key = { platform: input.platform, workspace_id: input.workspace_id, user_id: identifier(input.user_id) };
     const result = await runWorker('drain', config, key, this.shutdown, 3_540_000);
     this.responses.send(this.response, 200, { processed: Number(result) });
+  }
+
+  async answer(): Promise<void> {
+    if (!this.config.conversation) throw new HttpError(404, 'not_found');
+    if (!this.config.execution.enabled) throw new HttpError(503, 'inference_disabled');
+    const input = await this.requests.parseTaskInput(this.request);
+    if (!isRecord(input) || typeof input.history !== 'string' || typeof input.text !== 'string' || !input.text.trim()) {
+      throw new HttpError(400, 'invalid_conversation_prompt');
+    }
+    const signal = AbortSignal.any([this.shutdown, AbortSignal.timeout(this.config.execution.timeoutMs)]);
+    const service = new ConversationInferenceService(this.config.providerOptions);
+    this.responses.send(this.response, 200, { text: await service.answer(input.history, input.text, signal) });
   }
 
   private async wakeFlow(config: ConversationConfig, event: QueueKey): Promise<void> {
