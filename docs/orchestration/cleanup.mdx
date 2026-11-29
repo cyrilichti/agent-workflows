@@ -29,7 +29,7 @@ execution to end the loop. Kestra rejects a second concurrent execution.
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
     <strong>Clean delivered branches</strong>
-    <span>Check the delivered ref, then handle the local branch before the remote branch.</span>
+    <span>Check whether each branch can be safely removed against the delivered commit.</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
@@ -66,7 +66,7 @@ execution to end the loop. Kestra rejects a second concurrent execution.
     <tr>
       <td>4</td>
       <th scope="row">Clean local and remote branches</th>
-      <td>If the delivered branch is checked out in the matching clone, move a clean checkout to the default branch and pull with <code>--ff-only</code>. Handle the local ref before the remote ref and delete only branches still at the delivered commit. An already absent ref is a valid result.</td>
+      <td>Remove the local branch if it points to the delivered commit or a verified ancestor. If it is checked out in the matching clone, move a clean checkout to the default branch and pull with <code>--ff-only</code>. Attempt remote deletion even if local cleanup is blocked, using the delivered commit as the expected remote tip. An already absent ref is a valid result.</td>
     </tr>
     <tr>
       <td>5</td>

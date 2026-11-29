@@ -7,7 +7,7 @@ description: |
   | Step | Execution |
   | --- | --- |
   | 1. Select items | Call `cleanup.ts` for the next completion interval. An empty list finishes the cycle successfully. |
-  | 2. Clean | Follow each item's merged PR or MR to its clone. Move a clean checkout to the default branch and pull with `--ff-only` when needed. Remove the local branch before the remote branch. |
+  | 2. Clean | Follow each item's merged PR or MR to its clone. Remove the local branch when it points to the delivered commit or a proven ancestor, moving a clean checkout to the default branch and pulling with `--ff-only` when needed. Independently attempt remote deletion at the delivered commit, including when local cleanup is blocked. |
   | 3. Report an error | `clean-error` logs the reason if selection or cleanup returns an error. |
   | 4. Wait | `sleep` waits `intervalSeconds` after every cycle, then selection starts again. |
 variables:
