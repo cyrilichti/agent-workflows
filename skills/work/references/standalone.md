@@ -14,13 +14,13 @@
 Run from this file's directory. For an ID or native URL:
 
 ```sh
-node ../commands/prepare-delivery-context.ts "<item>"
+node ../../../commands/prepare-delivery-context.ts "<item>"
 ```
 
 For a title or search phrase:
 
 ```sh
-node ../commands/prepare-delivery-context.ts --query "<item>"
+node ../../../commands/prepare-delivery-context.ts --query "<item>"
 ```
 
 On success, attach the exact `sandbox_context` to `delivery_context` when it
@@ -28,7 +28,7 @@ was supplied.
 
 ### 2. Execute the Plan
 
-On success, follow `./work-execute.md` with:
+On success, follow `[Execute](execute.md)` with:
 
 ```text
 plan: result.delivery_context.plan

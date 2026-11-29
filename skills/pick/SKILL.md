@@ -109,7 +109,7 @@ Then stop `/pick`.
 
 ### 4. Continue with Work
 
-Follow `../../workflows/work.md` with:
+Follow `../work/SKILL.md` with:
 
 ```text
 plan: approved plan
