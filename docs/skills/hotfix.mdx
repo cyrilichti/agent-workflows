@@ -9,7 +9,7 @@ presents the item and requests plan approval before delivery.
 
 ## How `/hotfix` starts delivery
 
-<div class="write-flow" role="group" aria-label="The hotfix workflow resolves a destination, drafts and creates a concise item from the report, applies labels, then sends its ID to pick for the item recap and plan approval before delivery.">
+<div class="write-flow" role="group" aria-label="The hotfix skill resolves a destination, drafts and creates a concise item from the report, applies labels, then sends its ID to pick for the item recap and plan approval before delivery.">
   <div class="write-flow__step write-flow__step--assisted">
     <small>01 · Assisted</small>
     <strong>Resolve destination</strong>
@@ -27,15 +27,15 @@ presents the item and requests plan approval before delivery.
   <span class="write-flow__connector" aria-hidden="true">↓</span>
 
   <div class="write-flow__step write-flow__step--assisted">
-    <small>03 · Workflow</small>
+    <small>03 · Skill</small>
     <strong>Save and label</strong>
     <span>Create the item, apply <code>agent-shaped</code>, and add <code>hotfix</code> for tracking.</span>
   </div>
 
   <span class="write-flow__connector" aria-hidden="true">↓</span>
 
-  <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/workflows/pick/">
-    <small>Workflow</small>
+  <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/skills/pick/">
+    <small>Skill</small>
     <strong>/pick</strong>
     <span>Resolve and present the saved item, request plan approval, and start the delivery loop.</span>
   </a>
