@@ -50,7 +50,7 @@ function recordTurn(path: string, event: ConversationEvent, answer: string) {
 }
 
 function modelPrompt(history: string, text: string) {
-  const skill = readFileSync(new URL('../orchestration/conversation/SKILL.md', import.meta.url), 'utf8').split('---').slice(2).join('---').trim();
+  const skill = readFileSync(new URL('../skills/conversation/SKILL.md', import.meta.url), 'utf8').split('---').slice(2).join('---').trim();
   const render = (context: string) => `${skill}\n\nConversation input (JSON)\n${JSON.stringify({ history: context, text })}`;
   const allowance = 16_000 - render('').length;
   if (allowance < 0) return;
