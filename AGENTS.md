@@ -9,7 +9,7 @@
    | Prepare or tear down an isolated environment (`/sandbox` or `$sandbox`) | `workflows/sandbox.md` |
    | Create or reformulate one item (`/write` or `$write`) | `skills/write/SKILL.md` |
    | Frame an urgent bug report and start delivery (`/hotfix` or `$hotfix`) | `skills/hotfix/SKILL.md` |
-   | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `workflows/pick.md` |
+   | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `skills/pick/SKILL.md` |
    | Create an implementation plan (`/plan` or `$plan`) | `skills/plan/SKILL.md` |
    | Decompose one oversized item into child items (`/refine` or `$refine`) | `skills/refine/SKILL.md` |
    | Execute a plan (`/work` or `$work`) | `workflows/work.md` |
