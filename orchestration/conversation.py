@@ -72,12 +72,54 @@ def admit(root, event):
     return "queued"
 
 
+def queued_users(root):
+    pending = root / "pending"
+    return [
+        dict(zip(("platform", "workspace_id", "user_id"), directory.relative_to(pending).parts))
+        for directory in sorted(pending.glob("*/*/*"))
+        if directory.is_dir() and next(directory.glob("*.json"), None) is not None
+    ]
+
+
+def drain(root, key, process):
+    pending = user_directory(root, "pending", key)
+    if not pending.is_dir():
+        return 0
+    completed = user_directory(root, "completed", key)
+    count = 0
+    with (pending / "processing.lock").open("a") as lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return count
+            try:
+                while True:
+                    batch = [(path, json.loads(path.read_text(encoding="utf-8"))) for path in pending.glob("*.json")]
+                    if not batch:
+                        break
+                    for path, record in sorted(batch, key=lambda item: item[1]["sequence"]):
+                        process(record["event"], path)
+                        ensure_directory(completed)
+                        os.replace(path, completed / path.name)
+                        sync_directory(completed)
+                        sync_directory(pending)
+                        count += 1
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            if next(pending.glob("*.json"), None) is None:
+                return count
+
+
 def main():
     root = Path(sys.argv[1]).absolute()
     operation = sys.argv[2]
-    if operation != "admit":
+    if operation == "admit":
+        print(admit(root, json.load(sys.stdin)))
+    elif operation == "users":
+        print(json.dumps(queued_users(root)))
+    else:
         raise ValueError("Unknown conversation operation")
-    print(admit(root, json.load(sys.stdin)))
 
 
 if __name__ == "__main__":

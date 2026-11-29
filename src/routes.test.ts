@@ -22,6 +22,7 @@ test('route declarations and imports have no startup effects', () => {
     ['POST', '/', TaskController, 'executeTask', tokenGuard],
     ['POST', '/scripts', ScriptController, 'executeScript', tokenGuard],
     ['POST', '/webhooks/rocketchat', ConversationController, 'receive', undefined],
+    ['POST', '/conversation/drain', ConversationController, 'drain', tokenGuard],
   ]);
   for (const { controller, action } of routes) {
     assert.equal(typeof controller.prototype[action], 'function');

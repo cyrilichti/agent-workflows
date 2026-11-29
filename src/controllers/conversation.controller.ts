@@ -9,6 +9,7 @@ import { TaskRequestService } from '../services/task-request.service.ts';
 import { isRecord } from '../helper.ts';
 
 type ConversationConfig = NonNullable<AppConfig['conversation']>;
+type QueueKey = { platform: string; workspace_id: string; user_id: string };
 const workerPath = fileURLToPath(new URL('../../orchestration/conversation.py', import.meta.url));
 
 function runWorker(operation: string, config: ConversationConfig, input: unknown, signal: AbortSignal, timeout: number): Promise<string> {
@@ -79,7 +80,27 @@ export class ConversationController {
     this.responses.send(this.response, 200, {});
   }
 
-  private async wakeFlow(config: ConversationConfig, event: ReturnType<typeof normalizeRocketEvent>): Promise<void> {
+  async drain(): Promise<void> {
+    const config = this.config.conversation;
+    if (!config) throw new HttpError(404, 'not_found');
+    const input = await this.requests.parseTaskInput(this.request);
+    if (!isRecord(input)) throw new HttpError(400, 'invalid_conversation_key');
+    if (Object.keys(input).length === 0) {
+      const result = await runWorker('users', config, input, this.shutdown, 5000);
+      const users: QueueKey[] = JSON.parse(result);
+      for (const user of users) await this.wakeFlow(config, user);
+      this.responses.send(this.response, 200, { recovered: users.length });
+      return;
+    }
+    if (input.platform !== 'rocketchat' || input.workspace_id !== config.workspaceId) {
+      throw new HttpError(400, 'invalid_conversation_key');
+    }
+    const key = { platform: input.platform, workspace_id: input.workspace_id, user_id: identifier(input.user_id) };
+    const result = await runWorker('drain', config, key, this.shutdown, 3_540_000);
+    this.responses.send(this.response, 200, { processed: Number(result) });
+  }
+
+  private async wakeFlow(config: ConversationConfig, event: QueueKey): Promise<void> {
     try {
       const response = await fetch(config.kestraWebhook, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),

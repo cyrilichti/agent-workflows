@@ -65,6 +65,7 @@ services:
       KESTRA_ADMIN_EMAIL: ${KESTRA_ADMIN_EMAIL:-local@example.test}
       KESTRA_ADMIN_PASSWORD: ${KESTRA_ADMIN_PASSWORD:?Set KESTRA_ADMIN_PASSWORD in .env}
       SECRET_BRIDGE_TOKEN: ${SECRET_BRIDGE_TOKEN:?Set SECRET_BRIDGE_TOKEN in .env}
+      SECRET_CONVERSATION_WEBHOOK_KEY: ${SECRET_CONVERSATION_WEBHOOK_KEY:-}
       ENV_BRIDGE_URL: ${BRIDGE_URL:-http://host.docker.internal:8787}
       KESTRA_CONFIGURATION: |
         datasources:
@@ -165,10 +166,12 @@ services:
       KESTRA_URL: http://kestra:8080
       KESTRA_ADMIN_EMAIL: ${KESTRA_ADMIN_EMAIL:-local@example.test}
       KESTRA_ADMIN_PASSWORD: ${KESTRA_ADMIN_PASSWORD:?Set KESTRA_ADMIN_PASSWORD in .env}
+      INSTALL_CONVERSATION_FLOW: ${SECRET_CONVERSATION_WEBHOOK_KEY:+true}
     volumes:
       - ./src/install.ts:/app/src/install.ts:ro
       - ./orchestration/work.yaml:/app/orchestration/work.yaml:ro
       - ./orchestration/cleanup.yaml:/app/orchestration/cleanup.yaml:ro
+      - ./orchestration/conversation.yaml:/app/orchestration/conversation.yaml:ro
     networks: [workflow]
   langfuse-web:
     image: langfuse/langfuse:4.48.0@sha256:8c1b80ed7735be587974d603af0f6e0247b33d3b56c7d5ab9d2337aec313efa0

@@ -1,0 +1,26 @@
+id: conversation
+namespace: agent-workflows
+description: Process the durable messaging queue for a user, or wake pending queues on a schedule.
+triggers:
+  - id: event
+    type: io.kestra.plugin.core.trigger.Webhook
+    key: "{{ secret('CONVERSATION_WEBHOOK_KEY') }}"
+    allowConcurrent: true
+  - id: recovery
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "* * * * *"
+    recoverMissedSchedules: NONE
+tasks:
+  - id: drain
+    type: io.kestra.plugin.core.http.Request
+    uri: "{{ envs.bridge_url }}/conversation/drain"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+    body: "{{ (trigger.body ?? {}) | toJson }}"
+    timeout: PT1H
+    options:
+      timeout:
+        connectTimeout: PT5S
+        readIdleTimeout: PT59M
