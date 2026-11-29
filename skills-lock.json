@@ -8,6 +8,13 @@
       "skillPath": "skills/api-and-interface-design/SKILL.md",
       "computedHash": "f8cb4ee59fe787bf94bfe40086ca4652d3cb738e16805d10acca2da3b80a001e"
     },
+    "architecture-decision-record-skill": {
+      "source": "architecture-decision-record/architecture-decision-record",
+      "commit": "10853bf880ea4acb6ddf9c0b19d687ee296e3dee",
+      "sourceType": "github",
+      "skillPath": "skills/architecture-decision-record-skill/SKILL.md",
+      "computedHash": "70bd0672f52907e616546e3229271db80e000eea952c95440374ac70f8912bb8"
+    },
     "ci-cd-and-automation": {
       "source": "addyosmani/agent-skills",
       "commit": "8c99fa36d90068c82d547f7c12a9d67a3e95f4ee",
@@ -119,21 +126,6 @@
       "sourceType": "github",
       "skillPath": "skills/prioritization-advisor/SKILL.md",
       "computedHash": "26d6266d872ff1be08b37a7f299bfd25be86ba9cc6844273e2e819c7fe35a732"
-    },
-    "recording-decisions": {
-      "source": "riekelt/technical-writer",
-      "commit": "85e53729dd959a2795d593d6769068e342cf3486",
-      "sourceType": "github",
-      "skillPath": "plugins/technical-writer/skills/recording-decisions/SKILL.md",
-      "computedHash": "9c80d22ad2319e0b852eba9dd8db53e14bbb6f482caf1c1f28e7bf377c795bc7"
-    },
-    "recording-decisions-technical-writing": {
-      "source": "riekelt/technical-writer",
-      "commit": "85e53729dd959a2795d593d6769068e342cf3486",
-      "sourceType": "github",
-      "skillPath": "plugins/technical-writer/skills/technical-writing/SKILL.md",
-      "computedHash": "71bf3d429c4da065fa53219c75121c1c3d6d162d61504c37eb543882cb6a9670",
-      "skillName": "technical-writing"
     },
     "scikit-learn-best-practices": {
       "source": "mindrally/skills",

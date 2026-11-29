@@ -162,18 +162,16 @@ three conditions apply:
 - Someone reading the code without context would wonder why it was chosen.
 - The choice reflects a real trade-off between viable alternatives.
 
-When a decision qualifies, load and announce `recording-decisions` and its
-upstream `technical-writing` prerequisite, installed under the alias
-`recording-decisions-technical-writing`. From this procedure's directory,
-read the prerequisite first, followed by the ADR skill:
+When a decision qualifies, load and announce
+`architecture-decision-record-skill`. Read it from this procedure's directory:
 
 ```sh
-cat ../../recording-decisions-technical-writing/SKILL.md
-cat ../../recording-decisions/SKILL.md
+cat ../../architecture-decision-record-skill/SKILL.md
 ```
 
-Use the Nygard template in `recording-decisions` to draft each approved ADR.
-This procedure defines when and where to record it.
+Use its bundled Nygard template and writing guide to draft each approved ADR
+with status `Accepted`. This procedure supplies the approved decision and
+owns the destination, numbering, and index.
 
 Create `memory/adr/` at the consuming project's repository root if needed.
 Number new ADR files sequentially above the highest existing number, starting
