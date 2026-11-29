@@ -24,11 +24,14 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | Input | Description |
 | --- | --- |
 | `item` | Required item ID, native URL, title, or search phrase. |
+| `request` | Exact pull or merge request URL when the user identifies a specific request. |
 
 An explicit request to complete a pull or merge request, including `/done`
 or `$done`, authorizes the eligible completion without another confirmation.
 If the intent to merge is unclear, clarify it before running the command.
 If the item reference is missing, ask for it before running the command.
+When the user identifies a specific request, resolve its exact provider URL
+from the user's reference. Ask for clarification if the reference is ambiguous.
 
 ---
 
@@ -47,6 +50,9 @@ For a title or search phrase:
 ```sh
 node ../../commands/done.ts --query "<item>"
 ```
+
+When the user identifies a specific request, append `--request-url "<request>"`
+to the command so it verifies the target against the item's linked request.
 
 ### 2. Report
 

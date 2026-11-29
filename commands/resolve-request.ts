@@ -32,6 +32,13 @@ function gitlabBacklinkId(value: string, repository: GitLabRepository): number |
   return undefined;
 }
 
+export function requestIdFromUrl(provider: 'github' | 'gitlab',
+  repository: GitHubRepository | GitLabRepository, url: string): number | undefined {
+  return provider === 'github'
+    ? githubBacklinkId(url, repository as GitHubRepository)
+    : gitlabBacklinkId(url, repository as GitLabRepository);
+}
+
 export function resolveRequest(
   provider: 'github' | 'gitlab',
   repository: GitHubRepository | GitLabRepository,
@@ -47,9 +54,7 @@ export function resolveRequest(
   } else {
     for (const backlink of backlinks) {
       try {
-        const id = provider === 'github'
-          ? githubBacklinkId(backlink, repository as GitHubRepository)
-          : gitlabBacklinkId(backlink, repository as GitLabRepository);
+        const id = requestIdFromUrl(provider, repository, backlink);
         if (id !== undefined) {
           ids.add(id);
         }
