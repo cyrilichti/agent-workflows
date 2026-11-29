@@ -88,13 +88,12 @@ user. The `resume-message` schedule uses a separate command through
 ## Configure conversations
 
 1. **Fill in the conversation settings in `.env`.** For local Rocket.Chat, use the
-   outgoing integration token, the channel ID, and the ID and personal access
-   token of a bot that belongs to that channel.
+   outgoing integration token and the ID and personal access token of the bot.
+   Add the bot to the channels where it should reply.
 
    ```dotenv
    CONVERSATION_PROVIDER=rocketchat
    CONVERSATION_WEBHOOK_TOKEN=
-   CONVERSATION_CHANNEL_ID=
    CONVERSATION_BOT_USER_ID=
    CONVERSATION_BOT_TOKEN=
    CONVERSATION_PROVIDER_URL=http://127.0.0.1:3100
@@ -111,8 +110,8 @@ user. The `resume-message` schedule uses a separate command through
 2. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
    and start the bridge with `npm start` if it is not already running.
 
-3. **Configure the outgoing webhook in Rocket.Chat.** Select the same channel as
-   `CONVERSATION_CHANNEL_ID` and leave **Trigger Words** empty so Rocket.Chat
+3. **Configure the outgoing webhook in Rocket.Chat.** Use `all_public_channels`
+   to listen across public channels. Leave **Trigger Words** empty so Rocket.Chat
    forwards replies as well. Replace `<key>` in the URL with the original key.
 
    ```text

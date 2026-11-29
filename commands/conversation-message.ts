@@ -7,7 +7,7 @@ import { admitMessage, drainMessages, type ConversationEvent, type QueueKey } fr
 import { processingWebhook, wakeConversationQueue } from './resume-conversation-messages.ts';
 
 export type ConversationAdapterConfig = {
-  webhookToken: string; workspaceId: string; channelId: string; botUserId: string; botMention: string;
+  webhookToken: string; workspaceId: string; botUserId: string; botMention: string;
 };
 
 function requiredEnv(name: string): string {
@@ -46,7 +46,7 @@ if (import.meta.main) {
       const webhook = processingWebhook(process.env.KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000',
         requiredEnv('SECRET_CONVERSATION_WEBHOOK_KEY'));
       const incoming = adapter.normalizeConversationEvent(input, {
-        workspaceId, botUserId, channelId: requiredEnv('CONVERSATION_CHANNEL_ID'),
+        workspaceId, botUserId,
         botMention: process.env.CONVERSATION_BOT_MENTION || '',
         webhookToken: requiredEnv('CONVERSATION_WEBHOOK_TOKEN'),
       });

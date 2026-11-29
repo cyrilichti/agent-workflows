@@ -63,6 +63,7 @@ test('admits a reply only if its thread has a pending message or existing histor
   const followup = event('Followup');
   assert.equal(await admitMessage(root, followup, history), 'ignored');
   await admitMessage(root, first);
+  assert.equal(await admitMessage(root, { ...followup, conversation_id: 'OtherRoom' }, history), 'ignored');
   assert.equal(await admitMessage(root, { ...followup, thread_id: 'Other' }, history), 'ignored');
   assert.equal(await admitMessage(root, { ...followup, user_id: 'Bob' }, history), 'ignored');
   assert.equal(await admitMessage(root, followup, history), 'queued');

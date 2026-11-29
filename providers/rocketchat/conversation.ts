@@ -9,7 +9,7 @@ export function normalizeConversationEvent(input: Record<string, unknown>, confi
   if (!expected.length || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     throw new Error('Unauthorized Rocket.Chat webhook.');
   }
-  if (input.channel_id !== config.channelId || input.user_id === config.botUserId || input.bot === true || input.isEdited === true) return;
+  if (input.user_id === config.botUserId || input.bot === true || input.isEdited === true) return;
   const message = typeof input.text === 'string' ? input.text.trim() : '';
   const triggerWord = typeof input.trigger_word === 'string' ? input.trigger_word.trim() : '';
   const firstWord = message.split(/\s+/, 1)[0];
