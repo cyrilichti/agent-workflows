@@ -15,7 +15,7 @@
 Run from this file's directory with the complete `delivery-context` as JSON:
 
 ```sh
-node ../commands/update-request.ts <<'JSON'
+node ../../../commands/update-request.ts <<'JSON'
 <delivery-context JSON>
 JSON
 ```
@@ -34,5 +34,5 @@ push path.
 
 ### 2. Continue to Inspect
 
-On `status: promoted`, follow `./inspect.md` in caller mode with the returned
+On `status: promoted`, follow `../../inspect/SKILL.md` in caller mode with the returned
 complete `delivery_context`.

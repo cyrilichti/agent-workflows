@@ -13,7 +13,7 @@
 Run from this file's directory with the carried request ID, branch, and published head SHA:
 
 ```sh
-node ../commands/read-local-review-snapshot.ts <<'JSON'
+node ../../../commands/read-local-review-snapshot.ts <<'JSON'
 {"request_id":<exact request ID>,"branch":"<carried branch>","head_sha":"<carried request head SHA>"}
 JSON
 ```
@@ -31,7 +31,7 @@ From this file's directory, read only the files below that are not already
 active. Omit active paths from the `cat` command; skip it when none remain:
 
 ```sh
-cat ../agents/reviewer.md
+cat ../../../agents/reviewer.md
 ```
 
 Activate the reviewer profile.
@@ -55,7 +55,7 @@ retains its exact body, marker, severity, source review identity, and only a
 valid local anchor:
 
 ```sh
-node ../commands/reconcile-inspection-publication.ts <<'JSON'
+node ../../../commands/reconcile-inspection-publication.ts <<'JSON'
 {"head_sha":"<frozen SHA>","findings":<structured findings>,"review_activity":<frozen review activity>}
 JSON
 ```
@@ -63,7 +63,7 @@ JSON
 If `unseen_findings` is nonempty, run from this file's directory:
 
 ```sh
-node ../commands/publish-inspection-review.ts <<'JSON'
+node ../../../commands/publish-inspection-review.ts <<'JSON'
 {
   "request_id": <exact request ID>,
   "request_url": "<exact request URL>",
@@ -82,7 +82,7 @@ On `stale`, restart at Step 1. On success, use the returned `delivery_state`.
 If `unseen_findings` is empty, run from this file's directory:
 
 ```sh
-node ../commands/resolve-request.ts <<'JSON'
+node ../../../commands/resolve-request.ts <<'JSON'
 {"request_id":<exact request ID>,"branch":"<carried branch>","fields":"delivery_state"}
 JSON
 ```
@@ -98,12 +98,12 @@ observed in prior activity or this run's publication.
 
 For every blocking finding, add a `source_findings` record to the delivery
 context using `workflow: inspect`, its exact ID and content, and the frozen
-head SHA. Follow `../skills/work/SKILL.md` in resumed caller mode.
+head SHA. Follow `../../work/SKILL.md` in resumed caller mode.
 
 When no blocking finding exists, run from this file's directory:
 
 ```sh
-node ../commands/apply-item-label.ts <<'JSON'
+node ../../../commands/apply-item-label.ts <<'JSON'
 {"item_id":"<exact official item ID>","label":"agent-inspected"}
 JSON
 ```
@@ -111,7 +111,7 @@ JSON
 Require `applied: true`, then run from this file's directory:
 
 ```sh
-node ../commands/transition-item-status.ts <<'JSON'
+node ../../../commands/transition-item-status.ts <<'JSON'
 {"item_id":"<exact official item ID>","target_status":"review"}
 JSON
 ```
