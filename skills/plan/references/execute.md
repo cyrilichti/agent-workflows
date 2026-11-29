@@ -43,6 +43,12 @@ Announce each newly loaded Skill.
 If a project convention could affect the deliverables, use the `guidelines`
 skill’s `find` mode before deciding what to deliver.
 
+Before choosing an approach, consult relevant architecture decision records
+(ADRs) in `memory/adr/` at the consuming project's repository root. Use the
+decisions in force to shape the approach. If a conflict remains, resolve it
+through Step 3 before presenting the plan for approval. Continue when the
+directory is absent or no ADR applies.
+
 Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
 when the filename exists. Its project-relative path is the canonical plan
