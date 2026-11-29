@@ -4,64 +4,62 @@ Agent Workflows turns focused agent skills into controlled delivery workflows.
 Contributions should improve that delivery system rather than add standalone
 prompts or duplicate upstream expertise.
 
-## Propose a workflow
+## Propose a delivery skill
 
-A workflow must own one clear delivery outcome. Before writing files, describe:
+A delivery skill must own one clear outcome. Before writing files, describe:
 
-- **Outcome:** what becomes true when the workflow completes.
-- **Trigger:** when the workflow should be invoked.
+- **Outcome:** what becomes true when the skill completes.
+- **Trigger:** when to invoke the skill.
 - **Context:** what it requires and what it preserves.
 - **Sequence:** the decisions and operations it controls.
 - **Skills:** which external skills it dispatches, and under which conditions.
 - **Mutations:** which item or version-provider operations it can perform.
 - **Approvals:** where explicit human confirmation is required.
-- **Handoff:** which workflow can receive the approved result next.
+- **Handoff:** which skill can receive the approved result next.
 - **Completion:** measurable success criteria and stop conditions.
 
-Keep the workflow provider-neutral. It may choose and sequence work, but generic
+Keep the skill provider-neutral. It may choose and sequence work, but generic
 commands must own repeated operations and provider adapters must own concrete
 tool calls.
 
-For a substantial new workflow, open an issue first with this outline so its
+For a substantial new delivery skill, open an issue first with this outline so its
 scope and place in the lifecycle can be agreed before implementation.
 
-## Implement the workflow
+## Implement the skill
 
-Use an existing workflow such as `/write` or `/plan` as the structural reference.
-A complete workflow contribution normally includes:
+Use an existing skill such as `/write` or `/plan` as the structural reference.
+A delivery skill contribution normally includes:
 
 | Path | Responsibility |
 | --- | --- |
-| `workflows/<name>.md` | Main sequence, routing, approvals, and boundaries |
-| `workflows/<name>-*.md` | Branches that keep the main workflow readable |
+| `skills/<name>/SKILL.md` | Entry point, routing, approvals, and boundaries |
+| `skills/<name>/references/` | Detailed procedures and supporting material when needed |
 | `goals/<name>-complete.md` | Outcome, success criteria, validation, and stop conditions |
-| `skills/<name>/SKILL.md` | Thin discovery bridge to the owning workflow |
 | `skills/<name>/agents/openai.yaml` | Optional OpenAI/Codex display metadata |
-| `docs/workflows/<name>.mdx` | Product-oriented workflow documentation |
+| `docs/skills/<name>.mdx` | User documentation for the delivery command |
 
-The local `SKILL.md` must not duplicate workflow instructions. It should identify
-when the workflow is used and load the authoritative file from `workflows/`.
-Add `agents/openai.yaml` only when the skill needs a display name, short
-description, or default prompt in compatible OpenAI/Codex clients. It does not
-control workflow behavior.
+Describe when to use the skill in `SKILL.md` and link to detailed procedures in
+`references/` where they apply. Add `agents/openai.yaml` when the skill needs a
+display name, short description, or default prompt in compatible OpenAI/Codex
+clients. Specialist profiles live in `skills/specialist/references/agents/`.
 
-When the workflow belongs in the main routing table, also update:
+When the skill belongs in the main routing table, also update:
 
 - `AGENTS.md` with its routing situation;
-- `.gitignore` so its local skill bridge is tracked;
-- `docs/workflows/index.mdx` with its workflow card;
+- `.gitignore` so the native skill is tracked;
+- `docs/skills/index.mdx` with its catalog card;
 - `astro.config.ts` with its documentation page;
 - `docs/index.md` when it changes the product lifecycle presented on the home;
-- `docs/styles/custom.css` when the workflow needs its own visual identity.
+- `docs/styles/custom.css` when the skill needs its own visual identity.
 
-If the workflow needs a reusable operation that does not exist yet, add a generic
+If the skill needs a reusable operation that does not exist yet, add a generic
 command under `commands/` and implement it for every supported provider under
-`providers/`. Do not embed provider-specific calls in the workflow or a skill.
+`providers/`. Keep provider-specific calls in the provider adapters.
 
 ## Add external skill dependencies
 
 Prefer a focused, maintained upstream skill over copying specialist instructions
-into this repository. Every external skill used by a workflow must be declared in
+into this repository. Declare each external skill dependency in
 `skills-lock.json`.
 
 From the repository root, add the dependency with:
@@ -73,18 +71,18 @@ npx skills add <owner/repository> --skill <skill-name>
 Then verify that:
 
 - `skills-lock.json` records the source, path, and computed hash;
-- the workflow loads the dependency from `../skills/<skill-name>/SKILL.md`;
-- the workflow explains why and when that skill is selected;
+- the procedure loads the dependency's `SKILL.md` from its directory under `skills/`;
+- the procedure explains why and when that skill is selected;
 - restored external skill files remain ignored and are not committed;
 - the upstream skill license permits the intended use.
 
-Commit the lock-file change, not a vendored copy of the external skill. Avoid
-adding overlapping dependencies unless the workflow has an explicit routing rule
+Commit the lock-file change. Avoid adding overlapping dependencies unless the
+skill has an explicit routing rule
 that distinguishes them.
 
 ## Preserve control boundaries
 
-Workflows may inspect context autonomously, but consequential mutations must stay
+Delivery skills may inspect context autonomously, but consequential mutations must stay
 explicit. Require human approval before operations such as:
 
 - creating or updating work items;
@@ -93,7 +91,7 @@ explicit. Require human approval before operations such as:
 - publishing a review or changing a request;
 - merging a request or completing its official item.
 
-The workflow must also define what happens when approval is declined or an
+The skill must also define what happens when approval is declined or an
 operation fails. A failure must stop cleanly without pretending the goal was met.
 
 ## Validate the contribution
@@ -111,29 +109,29 @@ ASTRO_TELEMETRY_DISABLED=1 npm run build
 git diff --check
 ```
 
-Read the complete workflow once from its entrypoint and verify at least:
+Read the complete skill from its entry point and verify at least:
 
 - the successful path;
 - a declined approval;
 - an external operation failure;
 - every supported provider path affected by the contribution;
-- the handoff to another workflow, when one exists.
+- the handoff to another skill, when one exists.
 
 Do not commit generated documentation output, restored external skills, local
 provider configuration, or generated plans.
 
 ## Open the pull request
 
-Keep one workflow or one focused behavior change per pull request. The PR should
+Keep one delivery skill or one focused behavior change per pull request. The PR should
 include:
 
 - the delivery problem and intended outcome;
-- the workflow trigger, boundaries, and handoff;
+- the skill trigger, boundaries, and handoff;
 - each added skill dependency, its upstream source, and why it is needed;
 - every provider mutation and its approval boundary;
 - validation performed and providers covered;
 - screenshots when documentation or visual identity changed.
 
-Use a clear title such as `feat(workflow): add /<name>`. Link the proposal issue
+Use a clear title such as `feat(skills): add /<name>`. Link the proposal issue
 when one exists, and call out any behavior that remains intentionally out of
 scope.

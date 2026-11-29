@@ -16,7 +16,7 @@ export default defineConfig({
       },
       favicon: '/favicon.svg',
       description:
-        'Move from work item to merged request with workflows that select the right skills, keep mutations explicit, and synchronize your providers.',
+        'Move from work item to merged request with delivery skills that route specialized work, keep mutations explicit, and synchronize your providers.',
       customCss: ['./docs/styles/custom.css'],
       editLink: {
         baseUrl:
@@ -35,8 +35,8 @@ export default defineConfig({
               link: '/providers/',
             },
             {
-              label: 'Workflows',
-              link: '/workflows/',
+              label: 'Skills',
+              link: '/skills/',
             },
             {
               label: 'Orchestration',
@@ -47,19 +47,19 @@ export default defineConfig({
       ],
       sidebar: [
         {
-          label: 'Workflows',
+          label: 'Skills',
           items: [
-            { label: 'Overview', slug: 'workflows' },
-            { label: '/write', slug: 'workflows/write' },
-            { label: '/refine', slug: 'workflows/refine' },
-            { label: '/plan', slug: 'workflows/plan' },
-            { label: '/hotfix', slug: 'workflows/hotfix' },
-            { label: '/pick', slug: 'workflows/pick' },
-            { label: '/sandbox', slug: 'workflows/sandbox' },
-            { label: '/work', slug: 'workflows/work' },
-            { label: '/ready', slug: 'workflows/ready' },
-            { label: '/inspect', slug: 'workflows/inspect' },
-            { label: '/done', slug: 'workflows/done' },
+            { label: 'Overview', slug: 'skills' },
+            { label: '/write', slug: 'skills/write' },
+            { label: '/refine', slug: 'skills/refine' },
+            { label: '/plan', slug: 'skills/plan' },
+            { label: '/hotfix', slug: 'skills/hotfix' },
+            { label: '/pick', slug: 'skills/pick' },
+            { label: '/sandbox', slug: 'skills/sandbox' },
+            { label: '/work', slug: 'skills/work' },
+            { label: '/ready', slug: 'skills/ready' },
+            { label: '/inspect', slug: 'skills/inspect' },
+            { label: '/done', slug: 'skills/done' },
           ],
         },
       ],

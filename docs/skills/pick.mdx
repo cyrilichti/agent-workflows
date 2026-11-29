@@ -9,7 +9,7 @@ autonomous implementation and review.
 
 ## How `/pick` routes the item
 
-<div class="write-flow pick-flow" role="group" aria-label="The pick workflow resolves and summarizes one unplanned agent-shaped item, sends it to planning, then either starts autonomous work after human plan approval or asks the human whether to refine an item that contains multiple delivery units.">
+<div class="write-flow pick-flow" role="group" aria-label="The pick skill resolves and summarizes one unplanned agent-shaped item, sends it to planning, then either starts autonomous work after human plan approval or asks the human whether to refine an item that contains multiple delivery units.">
   <div class="write-flow__step write-flow__step--assisted">
     <small>01 · Assisted</small>
     <strong>Pick item</strong>
@@ -18,8 +18,8 @@ autonomous implementation and review.
 
   <span class="write-flow__connector" aria-hidden="true">↓</span>
 
-  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/workflows/plan/">
-    <small>Workflow</small>
+  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/plan/">
+    <small>Skill</small>
     <strong>/plan</strong>
     <span>Return an approved plan or <code>needs-refinement</code>.</span>
   </a>
@@ -33,8 +33,8 @@ autonomous implementation and review.
         <span>Approval authorizes the autonomous delivery loop.</span>
       </div>
       <span class="write-flow__connector" aria-hidden="true">↓</span>
-      <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/workflows/work/">
-        <small>Workflow</small>
+      <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/skills/work/">
+        <small>Skill</small>
         <strong>/work</strong>
         <span>Receive the approved plan and official item context, then own delivery activation.</span>
       </a>
@@ -48,8 +48,8 @@ autonomous implementation and review.
         <span>Choose refinement or leave the item unchanged.</span>
       </div>
       <span class="write-flow__connector" aria-hidden="true">↓</span>
-      <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/workflows/refine/">
-        <small>Workflow</small>
+      <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/refine/">
+        <small>Skill</small>
         <strong>/refine</strong>
         <span>Split the item into confirmed delivery units, then stop `/pick`.</span>
       </a>

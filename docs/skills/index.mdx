@@ -1,5 +1,5 @@
 ---
-title: Workflows
+title: Skills
 description: Skills that agents and orchestrators can combine into a governed delivery flow.
 ---
 
@@ -10,17 +10,17 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 <CardGrid>
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/write</span><span class="workflow-card-mode">Create or clarify an item</span></span>'}
-    href="/agent-workflows/workflows/write/"
+    href="/agent-workflows/skills/write/"
     description="Create an item from a rough need, or clarify an existing item."
   />
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/refine</span><span class="workflow-card-mode">Split a large item</span></span>'}
-    href="/agent-workflows/workflows/refine/"
+    href="/agent-workflows/skills/refine/"
     description="Split an oversized item into confirmed delivery units."
   />
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/plan</span><span class="workflow-card-mode">Approve an implementation plan</span></span>'}
-    href="/agent-workflows/workflows/plan/"
+    href="/agent-workflows/skills/plan/"
     description="Draft and approve an implementation plan; standalone use stops before delivery."
   />
 </CardGrid>
@@ -30,12 +30,12 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 <CardGrid>
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/hotfix</span><span class="workflow-card-mode">Urgent report → delivery</span></span>'}
-    href="/agent-workflows/workflows/hotfix/"
+    href="/agent-workflows/skills/hotfix/"
     description="Frame an urgent bug report as an item, seek plan approval, and start delivery."
   />
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/pick</span><span class="workflow-card-mode">Select → plan → delivery</span></span>'}
-    href="/agent-workflows/workflows/pick/"
+    href="/agent-workflows/skills/pick/"
     description="Select an unplanned item, seek plan approval, and start delivery."
   />
 </CardGrid>
@@ -45,8 +45,8 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 <CardGrid>
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/sandbox</span><span class="workflow-card-mode">Set up or remove a sandbox</span></span>'}
-    href="/agent-workflows/workflows/sandbox/"
-    description="Create or remove isolated worktrees and optional services so tickets in one project can run in parallel."
+    href="/agent-workflows/skills/sandbox/"
+    description="Prepare an isolated worktree for an item with an approved plan, start Compose services when needed, or clean up using the returned context."
   />
 </CardGrid>
 
@@ -55,17 +55,17 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 <CardGrid>
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/work</span><span class="workflow-card-mode">Implement the plan</span></span>'}
-    href="/agent-workflows/workflows/work/"
+    href="/agent-workflows/skills/work/"
     description="Implement an approved plan or address findings autonomously, then continue to review preparation."
   />
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/ready</span><span class="workflow-card-mode">Prepare for review</span></span>'}
-    href="/agent-workflows/workflows/ready/"
+    href="/agent-workflows/skills/ready/"
     description="Autonomously check completed work and its request, then hand it to inspection."
   />
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/inspect</span><span class="workflow-card-mode">Review the request</span></span>'}
-    href="/agent-workflows/workflows/inspect/"
+    href="/agent-workflows/skills/inspect/"
     description="Autonomously review the request and return blocking findings for correction."
   />
 </CardGrid>
@@ -75,7 +75,7 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 <CardGrid>
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/done</span><span class="workflow-card-mode">Merge and close the item</span></span>'}
-    href="/agent-workflows/workflows/done/"
+    href="/agent-workflows/skills/done/"
     description="On your merge decision, merge the reviewed request and complete its work item."
   />
 </CardGrid>

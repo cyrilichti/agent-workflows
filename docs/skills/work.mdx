@@ -58,8 +58,8 @@ export const skillUrl = (skill) =>
 to complete. It executes and validates the todos, then continues automatically
 to `/ready` and inspection.
 
-When a sandbox context is available, `/work` uses its service ports for
-validation and returns it to `/sandbox` for cleanup when delivery ends.
+If you used [`/sandbox`](/agent-workflows/skills/sandbox/), pass its
+`sandbox_context` to `/work` for validation and cleanup.
 
 ## How `/work` executes a plan
 
@@ -93,8 +93,8 @@ validation and returns it to `/sandbox` for cleanup when delivery ends.
 
   <span className="write-flow__connector write-flow__connector--labeled" aria-hidden="true"><small>No open todo and at least one complete</small>↓</span>
 
-  <a className="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/workflows/ready/">
-    <small>Workflow</small>
+  <a className="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/skills/ready/">
+    <small>Skill</small>
     <strong>/ready</strong>
     <span>Check the complete branch and prepare the request for inspection.</span>
   </a>

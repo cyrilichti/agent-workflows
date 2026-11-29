@@ -1,0 +1,106 @@
+---
+title: /sandbox
+description: Create or remove an isolated environment for a work item.
+editUrl: false
+---
+
+Invoke `/sandbox` or `$sandbox`, or ask your agent to prepare or remove an
+isolated environment. To prepare one, provide a work item by ID, URL, title, or
+search phrase. The item must have an approved plan.
+
+Preparation always creates an isolated Git worktree for the project. If the
+plan's validation checks need the project or its services running and the project
+has a Compose configuration, the skill also resolves local repositories named
+in the project and dependency READMEs recursively, creates their worktrees, and
+starts Compose in a Docker sandbox.
+
+The skill returns a `sandbox_context` with the worktree paths and any service
+port mappings. Pass it to [`/work`](/agent-workflows/skills/work/) for validation
+and cleanup, or pass it to `/sandbox` to remove the environment yourself. From
+outside the Docker sandbox, use the mapped `host` ports.
+
+## Docker setup for Compose
+
+After [installing `sbx`](https://docs.docker.com/ai/sandboxes/install/), allow
+network access so the sandbox can pull the images required by Compose:
+
+```sh
+sbx policy allow network '**'
+```
+
+This rule applies to all local sandboxes. See the [Docker network policy
+reference](https://docs.docker.com/reference/cli/sbx/policy/allow/network/).
+
+During preparation and teardown, the skill's Node commands allow up to 10 minutes
+per Docker or `sbx` call. Compose waits up to 120 seconds for services to become
+ready. The Docker data disk defaults to 10 GB. Set `disk_size` to a positive
+integer to choose a different size in GB.
+
+## View sandboxes
+
+To see and manage Docker sandboxes, run:
+
+```sh
+sbx
+```
+
+## How `/sandbox` prepares and removes an environment
+
+<div className="write-flow sandbox-flow" role="img" aria-label="The sandbox skill prepares an isolated worktree for an item with an approved plan, starts Docker services when required and configured, and returns the context. Teardown uses the returned context to verify ownership and remove recorded resources.">
+  <div className="write-flow__step write-flow__step--focus">
+    <small>01 · Input</small>
+    <strong>Choose the branch</strong>
+    <span>Supply an item to prepare, or a returned <code>sandbox_context</code> to tear down.</span>
+  </div>
+
+  <div className="plan-flow__scope">
+    <section className="plan-flow__scope-path">
+      <small className="pick-flow__path-label">Item supplied · Prepare</small>
+      <div className="write-flow__step write-flow__step--focus">
+        <small>02 · Preparation</small>
+        <strong>Create the sandbox</strong>
+        <span>Create the project worktree. If the approved plan requires running services and Compose is configured, resolve README dependencies and start services in Docker. Return the context.</span>
+      </div>
+    </section>
+    <section className="plan-flow__scope-path">
+      <small className="pick-flow__path-label">Context supplied · Teardown</small>
+      <div className="write-flow__step write-flow__step--focus">
+        <small>02 · Teardown</small>
+        <strong>Remove the sandbox</strong>
+        <span>Verify ownership, remove the recorded worktrees and any Docker sandbox, and return the result.</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+## What `/sandbox` does
+
+<table className="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Select</th>
+      <td>Provide an item ID, URL, title, or search phrase to prepare. Preparation requires an approved plan. For teardown, pass the returned <code>sandbox_context</code>.</td>
+    </tr>
+    <tr>
+      <td>2a</td>
+      <th scope="row">Read the plan</th>
+      <td>Run services in Docker when the validation checks require execution and the project has a Compose configuration. Otherwise, prepare the project worktree only.</td>
+    </tr>
+    <tr>
+      <td>3a</td>
+      <th scope="row">Resolve dependencies</th>
+      <td>For Compose, resolve and validate local repositories recursively from the project and dependency READMEs.</td>
+    </tr>
+    <tr>
+      <td>4a</td>
+      <th scope="row">Create</th>
+      <td>Create worktrees with local changes, start services when needed, and return <code>sandbox_context</code>. Roll back on failure.</td>
+    </tr>
+    <tr>
+      <td>2b</td>
+      <th scope="row">Tear down</th>
+      <td>Verify ownership, remove the recorded worktrees and any Docker sandbox, and return the result. Keep the context if teardown fails so you can retry.</td>
+    </tr>
+  </tbody>
+</table>
