@@ -12,7 +12,7 @@
    | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `skills/pick/SKILL.md` |
    | Create an implementation plan (`/plan` or `$plan`) | `skills/plan/SKILL.md` |
    | Decompose one oversized item into child items (`/refine` or `$refine`) | `skills/refine/SKILL.md` |
-   | Execute an approved plan when explicitly requested, or on invocation of `/work` or `$work` | `skills/work/SKILL.md` |
+   | Execute a ticket's approved plan when explicitly requested, or on invocation of `/work` or `$work`. The ticket is the standalone input. | `skills/work/SKILL.md` |
    | Prepare work for review (`/ready` or `$ready`) | `workflows/ready.md` |
    | Review a pull or merge request (`/inspect` or `$inspect`) | `workflows/inspect.md` |
    | Complete a pull or merge request (`/done` or `$done`) | `workflows/done.md` |
