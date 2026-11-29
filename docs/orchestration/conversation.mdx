@@ -87,10 +87,9 @@ user. The `resume-message` schedule uses a separate command through
 
 ## Configure conversations
 
-The optional `conversation` flow receives messaging webhooks in Kestra. Commands
+The `conversation` flow receives messaging webhooks in Kestra. Commands
 manage the queue and history, call the model for the current request, and
-publish the reply through the selected provider. The host needs Python 3 for
-the file-locking worker.
+publish the reply through the selected provider. The conversation commands run on the project’s Node.js runtime.
 
 For the local Rocket.Chat example:
 
@@ -102,7 +101,7 @@ For the local Rocket.Chat example:
    personal access token of `agent`, which must be a member of `test-agent`.
 2. Generate `SECRET_CONVERSATION_WEBHOOK_KEY` with the same base64 command used
    for the bridge token. Run `docker compose up -d kestra workflow-init` to
-   install the optional flow, then run the bridge with `npm start`.
+   install the flows, then run the bridge with `npm start`.
 3. Point the Rocket.Chat outgoing integration for `test-agent` at the Kestra
    `receive-message` webhook. For Docker on this host, use the following URL
    pattern with the decoded value of `SECRET_CONVERSATION_WEBHOOK_KEY` in place

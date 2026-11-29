@@ -1,7 +1,8 @@
-import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadConversationConfig, type conversationConfig } from './conversation-config.ts';
+import { conversationConfig, loadConversationEnvironment } from './conversation-config.ts';
+import { pathKey } from './conversation-files.ts';
+import { PROJECT_ROOT } from '../src/config/keys.ts';
 
 type RecoveryConfig = Pick<ReturnType<typeof conversationConfig>, 'provider' | 'stateDirectory' | 'workspaceId' | 'kestraWebhook'>;
 export type QueueKey = { platform: string; workspace_id: string; user_id: string };
@@ -17,10 +18,6 @@ export async function wakeConversationQueue(url: string, key: QueueKey, fetchImp
   } catch {
     return false;
   }
-}
-
-function pathKey(id: string): string {
-  return id + '-' + createHash('sha256').update(id, 'ascii').digest('hex').slice(0, 32);
 }
 
 async function list(directory: string) {
@@ -53,7 +50,10 @@ export async function resumeConversationMessages(config: RecoveryConfig, fetchIm
 
 if (import.meta.main) {
   try {
-    const result = await resumeConversationMessages(await loadConversationConfig());
+    const env = await loadConversationEnvironment();
+    const result = env.SECRET_CONVERSATION_WEBHOOK_KEY
+      ? await resumeConversationMessages(conversationConfig(PROJECT_ROOT, env))
+      : { resumed: 0, failed: 0 };
     process.stdout.write(JSON.stringify(result) + '\n');
     if (result.failed) process.exitCode = 1;
   } catch {

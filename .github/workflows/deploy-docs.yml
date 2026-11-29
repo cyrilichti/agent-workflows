@@ -46,9 +46,6 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Test the Python conversation queue
-        run: python3 -m unittest discover -s commands -p test_conversation_worker.py
-
       - name: Build documentation for pull request
         if: github.event_name == 'pull_request'
         run: npm run build

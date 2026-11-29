@@ -34,11 +34,17 @@ export function conversationConfig(root: string, env: NodeJS.ProcessEnv) {
   return config;
 }
 
-export async function loadConversationConfig() {
-  return conversationConfig(PROJECT_ROOT, { ...parseEnv(await readFile(join(PROJECT_ROOT, '.env'), 'utf8')), ...process.env });
+export async function loadConversationEnvironment() {
+  return { ...parseEnv(await readFile(join(PROJECT_ROOT, '.env'), 'utf8')), ...process.env };
 }
 
-export type ConversationAdapterConfig = Pick<ReturnType<typeof conversationConfig>, 'webhookToken' | 'workspaceId' | 'channelId' | 'botUserId'>;
+export async function loadConversationConfig() {
+  return conversationConfig(PROJECT_ROOT, await loadConversationEnvironment());
+}
+
+export type ConversationConfig = ReturnType<typeof conversationConfig>;
+
+export type ConversationAdapterConfig = Pick<ConversationConfig, 'webhookToken' | 'workspaceId' | 'channelId' | 'botUserId'>;
 
 export type ConversationEvent = {
   platform: string;

@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
+import { answerMessage, historyPath } from './conversation-answer.ts';
+import { conversationConfig } from './conversation-config.ts';
+import { writeAtomic } from './conversation-files.ts';
+import { admitMessage, drainMessages } from './conversation-queue.ts';
+
+test('reuses legacy history and reconciles an uncertain reply without another model call', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-answer-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = conversationConfig(root, {
+    CONVERSATION_PROVIDER: 'rocketchat', CONVERSATION_PROVIDER_URL: 'http://rocket',
+    CONVERSATION_CHANNEL_ID: 'Room', CONVERSATION_WEBHOOK_TOKEN: 'incoming', CONVERSATION_BOT_USER_ID: 'Agent',
+    CONVERSATION_BOT_TOKEN: 'test', SECRET_CONVERSATION_WEBHOOK_KEY: 'a2V5', SECRET_BRIDGE_TOKEN: 'dG9rZW4=',
+  });
+  const message = {
+    platform: 'rocketchat', workspace_id: 'local', conversation_id: 'Room',
+    thread_id: 'Root', user_id: 'Alice', event_id: 'A1', text: 'First question',
+  };
+  const legacy = historyPath(join(config.stateDirectory, 'memories'), message);
+  writeAtomic(legacy, 'Previous answer\n');
+  await admitMessage(config.stateDirectory, message);
+  await admitMessage(config.stateDirectory, { ...message, event_id: 'A2', text: 'Follow-up' });
+
+  const prompts: { history: string; text: string }[] = [];
+  type Reply = { _id: string; rid: string; tmid: string; msg: string };
+  const posts = new Map<string, Reply>();
+  const fetchImpl: typeof fetch = async (resource, options) => {
+    const url = String(resource);
+    if (url === config.modelUrl) {
+      const { prompt } = JSON.parse(String(options?.body));
+      const input = JSON.parse(prompt.split('\n').at(-1));
+      prompts.push(input);
+      return Response.json({ status: 'completed', text: 'Answer to ' + input.text });
+    }
+    if (url.includes('chat.getMessage')) {
+      const reply = posts.get(new URL(url).searchParams.get('msgId') ?? '');
+      assert.ok(reply);
+      return Response.json({ success: true, message: { ...reply, u: { _id: 'Agent' } } });
+    }
+    assert.match(url, /chat\.sendMessage$/);
+    const { message: reply } = JSON.parse(String(options?.body)) as { message: Reply };
+    posts.set(reply._id, reply);
+    if (posts.size === 1) throw new Error('Lost connection after publication');
+    return Response.json({ success: true, message: { ...reply, u: { _id: 'Agent' } } });
+  };
+  const drain = () => drainMessages(config.stateDirectory, message,
+    (record, path) => answerMessage(record, path, config, publishConversationReply, fetchImpl));
+
+  await assert.rejects(drain(), /Lost connection/);
+  assert.equal(await drain(), 2);
+  assert.deepEqual(prompts.map(prompt => prompt.text), ['First question', 'Follow-up']);
+  assert.match(prompts[0]?.history ?? '', /Previous answer/);
+  assert.match(prompts[1]?.history ?? '', /Answer to First question/);
+  assert.equal(posts.size, 2);
+  assert.ok([...posts.values()].every(post => post.tmid === 'Root' && post.rid === 'Room'));
+  const history = historyPath(config.historyDirectory, message);
+  assert.deepEqual(readFileSync(history, 'utf8').match(/<!-- event:A\d -->/g), ['<!-- event:A1 -->', '<!-- event:A2 -->']);
+  assert.throws(() => readFileSync(legacy));
+  assert.notEqual(historyPath(config.historyDirectory, { ...message, user_id: 'alice' }).toLowerCase(), history.toLowerCase());
+  assert.notEqual(dirname(historyPath(config.historyDirectory, { ...message, thread_id: 'Other' })), dirname(history));
+});
