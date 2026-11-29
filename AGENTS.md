@@ -7,7 +7,7 @@
    | Situation | Workflow |
    | --- | --- |
    | Explicit request to prepare or tear down an isolated environment, or invocation of `/sandbox` or `$sandbox` | `skills/sandbox/SKILL.md` |
-   | Create or reformulate one item (`/write` or `$write`) | `skills/write/SKILL.md` |
+   | Create or reformulate one item in natural language, or invoke `/write` or `$write` | `skills/write/SKILL.md` |
    | Frame an urgent bug report and start delivery (`/hotfix` or `$hotfix`) | `skills/hotfix/SKILL.md` |
    | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `skills/pick/SKILL.md` |
    | Create an implementation plan (`/plan` or `$plan`) | `skills/plan/SKILL.md` |
@@ -28,7 +28,7 @@
    ```
 
 3. When one route remains, read its target file completely and follow it.
-4. When no route matches, follow `workflows/specialist.md` with:
+4. When no route matches, follow `skills/specialist/SKILL.md` with:
 
    ```text
    task_context: available request context

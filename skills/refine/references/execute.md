@@ -14,7 +14,7 @@
 
 ### 1. Draft the Decomposition
 
-Follow `../../../workflows/specialist.md` with:
+Follow `../../specialist/SKILL.md` with:
 
 ```text
 task_context:

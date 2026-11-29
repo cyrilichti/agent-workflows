@@ -63,7 +63,7 @@ On success, clear `source_findings`.
 #### Activate the Specialist
 
 When the command returns a `todo`, read the numbered todo list from the current
-plan, including any corrective todos just added. Follow `../../../workflows/specialist.md` once
+plan, including any corrective todos just added. Follow `../../specialist/SKILL.md` once
 with:
 
 ```text
