@@ -1,0 +1,82 @@
+---
+title: Clean
+description: Remove delivered branches for items completed in each cleanup interval.
+---
+
+The `agent-workflows.cleanup` flow finds completed items with merged requests
+and removes their delivered branches. Start it in Kestra and stop the
+execution to end the loop. Kestra rejects a second concurrent execution.
+
+## How Clean runs
+
+<div class="write-flow" role="group" aria-label="Cleanup cycle and decision paths">
+  <div class="write-flow__step write-flow__step--focus">
+    <strong>Select completed items</strong>
+    <span>Look for inspected items completed in the cycle’s time window, starting at or after cleanup activation.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small>Decision</small>
+    <strong>What did selection return?</strong>
+    <span>Items found → clean their branches. Empty list → wait for the next cycle. Selection error → record the reason, then wait.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>Items found</small><span aria-hidden="true">↓</span></div>
+  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/done/">
+    <small>Completion workflow</small>
+    <strong>Find each merged request</strong>
+    <span>Follow the completed item to its merged PR or MR and identify the matching clone. See how <code>/done</code> completes an item.</span>
+  </a>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <strong>Clean delivered branches</strong>
+    <span>Check the delivered ref, then handle the local branch before the remote branch.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small>Decision</small>
+    <strong>Did cleanup report an error?</strong>
+    <span>Error → record the reason and wait. No error → wait for the next cycle.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>After every cycle</small><span aria-hidden="true">↓</span></div>
+  <a class="write-flow__step write-flow__step--focus" href="/agent-workflows/orchestration/#start-the-services">
+    <strong>Wait, then select again</strong>
+    <span>Wait for <code>intervalSeconds</code> before checking the next window. See how to start the orchestration services.</span>
+  </a>
+</div>
+
+## What Clean does
+
+<table class="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Select a window</th>
+      <td>The first cycle looks back one <code>intervalSeconds</code> from the execution start time. Each cycle advances the window by that interval. Items must be completed before the upper bound and at or after the lower bound and activation time, with <code>agent-inspected</code>.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Check selection</th>
+      <td>Kestra calls the cleanup command only when selection returns a nonempty list. An empty list skips branch cleanup.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Find the delivery</th>
+      <td>For each selected item, resolve its merged PR or MR and locate the matching local clone. Record a reason when the delivery or clone cannot be resolved.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Clean local and remote branches</th>
+      <td>If the delivered branch is checked out in the matching clone, move a clean checkout to the default branch and pull with <code>--ff-only</code>. Handle the local ref before the remote ref and delete only branches still at the delivered commit. An already absent ref is a valid result.</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <th scope="row">Report failures</th>
+      <td>The cleanup command collects per-item results. A reported selection or cleanup error fails <code>clean-error</code> with the returned reason. Failed attempts still reach the delay.</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <th scope="row">Wait and repeat</th>
+      <td><code>intervalSeconds</code> sets both the delay and the window width. It defaults to 300 seconds and accepts 1 to 3600. Stop the Kestra execution to end the loop.</td>
+    </tr>
+  </tbody>
+</table>
