@@ -43,11 +43,12 @@ Announce each newly loaded Skill.
 If a project convention could affect the deliverables, use the `guidelines`
 skill’s `find` mode before deciding what to deliver.
 
-Before choosing an approach, consult relevant architecture decision records
-(ADRs) in `memory/adr/` at the consuming project's repository root. Use the
-decisions in force to shape the approach. If a conflict remains, resolve it
-through Step 3 before presenting the plan for approval. Continue when the
-directory is absent or no ADR applies.
+Before choosing an approach, open `memory/adr/index.md` at the consuming
+project's repository root. Read the architecture decision records (ADRs)
+linked by titles relevant to the work and use the decisions in force to shape
+the approach. Resolve conflicts through Step 3 before presenting the plan
+for approval. If the index is missing, check existing numbered ADR files
+directly. Continue when no ADR applies.
 
 Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
@@ -128,10 +129,8 @@ Present the complete final plan, then show:
 ```
 
 If the final plan contains new decisions that meet the criteria in Step 5,
-summarize them and link each planned file in Expected Outcome using
-`[New ADR](memory/adr/0001-short-decision-title.md)` with its assigned path.
-Assign numbers starting one above the highest existing ADR number, or at
-`0001` when there are none. Use a lowercase kebab-case slug in each filename.
+summarize the decisions to record alongside the approval prompt. Explain that
+approval records them in `memory/adr/`.
 
 Use `Approve plan and autonomous delivery` in `workflow` mode, or `Approve
 plan` in `standalone` mode. In `workflow` mode, explain that approval
@@ -163,11 +162,28 @@ three conditions apply:
 - Someone reading the code without context would wonder why it was chosen.
 - The choice reflects a real trade-off between viable alternatives.
 
-If a decision qualifies, create `memory/adr/` at the consuming project's
-repository root if needed. Write each ADR at its approved path using a short
-title and a few sentences on the context, the decision, and why it was made.
-Preserve existing files, including matching records from an earlier attempt.
-If a planned path contains a different record, revise the path and confirm
-the plan again before recording the ADR there.
+When a decision qualifies, load and announce `recording-decisions` and its
+upstream `technical-writing` prerequisite, installed under the alias
+`recording-decisions-technical-writing`. From this procedure's directory,
+read the prerequisite first, followed by the ADR skill:
+
+```sh
+cat ../../recording-decisions-technical-writing/SKILL.md
+cat ../../recording-decisions/SKILL.md
+```
+
+Use the Nygard template in `recording-decisions` to draft each approved ADR.
+This procedure defines when and where to record it.
+
+Create `memory/adr/` at the consuming project's repository root if needed.
+Number new ADR files sequentially above the highest existing number, starting
+at `0001`, and use filenames such as `0001-short-decision-title.md`. Preserve
+existing files and reuse matching records on retry.
+
+Update `memory/adr/index.md` with a relative Markdown link for each record,
+using its ADR title as the link text. When creating the index, start
+with a heading and include any existing numbered ADRs. Preserve existing
+entries and add each new file once. Finish recording and indexing the ADRs
+before returning the approved plan.
 
 Return the approved plan to the calling context branch after this step.

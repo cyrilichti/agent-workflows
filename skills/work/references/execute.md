@@ -30,8 +30,6 @@ node ../../../commands/work-new.ts "<item ID>" "<plan name>" "<plan objective>" 
 
 On success, set the carried item's status to `resulting_status` and create or
 update `Delivery Context` with the plan path, item, `branch`, and `request`.
-Start in the checkout containing any new ADR files linked in the approved
-plan. The initial commit includes those new files.
 
 #### `resumed`
 

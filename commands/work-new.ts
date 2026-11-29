@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { requireVersionProvider } from './resolve-item-provider.ts';
 
@@ -178,29 +177,6 @@ function defaultBranch(remote: string): string {
   return branch;
 }
 
-function pendingPlanAdrs(planReference: string): string[] {
-  const plan = readFileSync(join(root, planReference), 'utf8');
-  const approvedPaths = new Set(Array.from(
-    plan.matchAll(/\[New ADR\]\((memory\/adr\/\d{4,}-[a-z0-9]+(?:-[a-z0-9]+)*\.md)\)/g),
-    match => match[1]!,
-  ));
-  for (const path of approvedPaths) {
-    if (!lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile()) {
-      throw new Error(`Approved ADR is missing or is not a regular file: ${path}`);
-    }
-  }
-
-  const dirty = git('status', '--porcelain', '-z', '--untracked-files=all')
-    .split('\0').filter(Boolean);
-  return dirty.map(entry => {
-    const path = entry.slice(3);
-    if (!entry.startsWith('?? ') || !approvedPaths.has(path)) {
-      throw new Error('Worktree or index is not clean after updating the base branch.');
-    }
-    return path;
-  });
-}
-
 try {
   const input = parseInput();
   requireVersionProvider(join(root, 'agent-workflows.yaml'));
@@ -217,16 +193,15 @@ try {
   completed.push_remote_url = pushRemoteUrl;
   const base = defaultBranch(remote);
   git('fetch', remote, base);
-  const adrs = pendingPlanAdrs(input.plan_reference);
+  if (git('status', '--porcelain')) {
+    throw new Error('Worktree or index is not clean after updating the base branch.');
+  }
   completed.target_branch = base;
 
   stage = 'create_branch';
   const branch = availableBranchName(branchName(input), pushRemoteUrl);
   git('switch', '-c', branch, 'FETCH_HEAD');
   completed.branch = branch;
-  if (adrs.length > 0) {
-    git('add', '--', ...adrs);
-  }
   git('commit', '--allow-empty', '-m', `Initialize ${input.plan_name}`);
 
   stage = 'push_branch';

@@ -120,6 +120,21 @@
       "skillPath": "skills/prioritization-advisor/SKILL.md",
       "computedHash": "26d6266d872ff1be08b37a7f299bfd25be86ba9cc6844273e2e819c7fe35a732"
     },
+    "recording-decisions": {
+      "source": "riekelt/technical-writer",
+      "commit": "85e53729dd959a2795d593d6769068e342cf3486",
+      "sourceType": "github",
+      "skillPath": "plugins/technical-writer/skills/recording-decisions/SKILL.md",
+      "computedHash": "9c80d22ad2319e0b852eba9dd8db53e14bbb6f482caf1c1f28e7bf377c795bc7"
+    },
+    "recording-decisions-technical-writing": {
+      "source": "riekelt/technical-writer",
+      "commit": "85e53729dd959a2795d593d6769068e342cf3486",
+      "sourceType": "github",
+      "skillPath": "plugins/technical-writer/skills/technical-writing/SKILL.md",
+      "computedHash": "71bf3d429c4da065fa53219c75121c1c3d6d162d61504c37eb543882cb6a9670",
+      "skillName": "technical-writing"
+    },
     "scikit-learn-best-practices": {
       "source": "mindrally/skills",
       "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
