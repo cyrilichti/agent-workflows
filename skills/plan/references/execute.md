@@ -177,4 +177,4 @@ reuse matching records on retry.
 Add one relative link per new ADR to `memory/adr/index.md`, using its title
 as the link text.
 
-Return the approved plan to the calling context branch after this step.
+Return the approved plan.
