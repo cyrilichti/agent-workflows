@@ -8,8 +8,8 @@ import { repositoryName as githubRepositoryName } from '../providers/github/reso
 import { repositoryName as gitlabRepositoryName } from '../providers/gitlab/resolve-version-repository.ts';
 import { squashMerge as mergeGitHub } from '../providers/github/merge-request.ts';
 import { squashMerge as mergeGitLab } from '../providers/gitlab/merge-request.ts';
-import * as linearStatus from '../providers/linear/transition-item-status.ts';
-import * as clickupStatus from '../providers/clickup/transition-item-status.ts';
+import * as linearStatus from '../providers/linear/done.ts';
+import * as clickupStatus from '../providers/clickup/done.ts';
 
 const itemAdapters = { linear: linearStatus, clickup: clickupStatus };
 
@@ -50,9 +50,9 @@ export function completeDone(root: string, reference = '', query = ''): DoneResu
     const itemId = resolveExistingItem(provider, reference, query);
     stage = 'read_item';
     const item = readItem(provider, itemId);
-    const initialStatus = item.status as { name?: string; status?: string } | null;
+    const statusAdapter = itemAdapters[provider];
     result.item = { id: item.identifier ?? item.id,
-      status: initialStatus?.name ?? initialStatus?.status ?? 'unavailable' };
+      status: statusAdapter.describeWorkItemStatus(item) };
     if (!item.labels.includes('agent-inspected')) {
       throw new Error('The official item lacks the agent-inspected label.');
     }
@@ -73,7 +73,6 @@ export function completeDone(root: string, reference = '', query = ''): DoneResu
       throw new Error(`Request is ${delivery.merge_status}: ${delivery.blocker ?? 'no provider reason'}.`);
     }
     stage = 'resolve_item_status';
-    const statusAdapter = itemAdapters[provider];
     const statusResolution = statusAdapter.readStatusesForWorkItem(item);
     const targets = statusResolution.available_statuses.filter(status =>
       status.category === 'completed');
@@ -125,10 +124,9 @@ export function completeDone(root: string, reference = '', query = ''): DoneResu
       itemMutationAttempted = true;
       statusAdapter.applyStatus(statusResolution.item_reference, target);
       const observedItem = readItem(provider, item.id);
-      const observedStatus = observedItem.status as { id?: string; name?: string; status?: string };
-      result.item.status = observedStatus.name ?? observedStatus.status ?? 'unobserved';
-      if (observedStatus.id !== target.id &&
-        (observedStatus.name ?? observedStatus.status) !== target.name) {
+      const observedStatus = statusAdapter.observeWorkItemStatus(observedItem);
+      result.item.status = observedStatus.name ?? 'unobserved';
+      if (observedStatus.id !== target.id && observedStatus.name !== target.name) {
         throw new Error('The item done status was not observed.');
       }
     } else {

@@ -1,4 +1,3 @@
-import type { WorkItem } from '../../commands/read-item.ts';
 import { readJson } from './read-item.ts';
 
 type NativeStatus = { id?: string; status?: string; name?: string; type?: string };
@@ -54,9 +53,4 @@ export function applyStatus(itemId: string, target: ItemStatus): ItemStatus {
     throw new Error('ClickUp did not return the resulting status.');
   }
   return normalize(result.status);
-}
-
-export function readStatusesForWorkItem(item: WorkItem) {
-  return readStatuses(item.id, { status: item.status,
-    list: (item.destination as { list: unknown }).list });
 }
