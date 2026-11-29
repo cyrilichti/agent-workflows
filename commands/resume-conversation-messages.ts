@@ -1,11 +1,17 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { conversationConfig, loadConversationEnvironment } from './conversation-config.ts';
-import { pathKey } from './conversation-files.ts';
+import { loadEnvFile } from 'node:process';
+import { conversationQueueDirectory, pathKey } from './conversation-files.ts';
+import type { QueueKey } from './conversation-queue.ts';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
 
-type RecoveryConfig = Pick<ReturnType<typeof conversationConfig>, 'provider' | 'stateDirectory' | 'workspaceId' | 'kestraWebhook'>;
-export type QueueKey = { platform: string; workspace_id: string; user_id: string };
+type RecoveryConfig = { provider: string; queueDirectory: string; workspaceId: string; kestraWebhook: string };
+
+export function processingWebhook(baseUrl: string, encodedKey: string) {
+  const key = Buffer.from(encodedKey, 'base64').toString('utf8');
+  if (!key) throw new Error('Missing conversation webhook key.');
+  return baseUrl.replace(/\/$/, '') + '/api/v1/main/executions/webhook/agent-workflows/conversation/' + encodeURIComponent(key);
+}
 
 export async function wakeConversationQueue(url: string, key: QueueKey, fetchImpl = fetch): Promise<boolean> {
   try {
@@ -30,9 +36,9 @@ async function list(directory: string) {
 }
 
 export async function resumeConversationMessages(config: RecoveryConfig, fetchImpl = fetch) {
-  const { provider, stateDirectory, workspaceId, kestraWebhook } = config;
+  const { provider, queueDirectory, workspaceId, kestraWebhook } = config;
   if (![provider, workspaceId].every(id => /^[A-Za-z0-9_-]{1,128}$/.test(id))) throw new Error('Invalid conversation configuration.');
-  const root = join(stateDirectory, 'pending', provider, pathKey(workspaceId));
+  const root = join(queueDirectory, 'pending', provider, pathKey(workspaceId));
   let resumed = 0;
   let failed = 0;
   for (const queue of await list(root)) {
@@ -50,9 +56,15 @@ export async function resumeConversationMessages(config: RecoveryConfig, fetchIm
 
 if (import.meta.main) {
   try {
-    const env = await loadConversationEnvironment();
-    const result = env.SECRET_CONVERSATION_WEBHOOK_KEY
-      ? await resumeConversationMessages(conversationConfig(PROJECT_ROOT, env))
+    loadEnvFile(join(PROJECT_ROOT, '.env'));
+    const { CONVERSATION_PROVIDER, CONVERSATION_WORKSPACE_ID, KESTRA_CONVERSATION_URL, SECRET_CONVERSATION_WEBHOOK_KEY } = process.env;
+    const result = SECRET_CONVERSATION_WEBHOOK_KEY
+      ? await resumeConversationMessages({
+        provider: CONVERSATION_PROVIDER ?? '',
+        workspaceId: CONVERSATION_WORKSPACE_ID || 'local',
+        queueDirectory: conversationQueueDirectory,
+        kestraWebhook: processingWebhook(KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000', SECRET_CONVERSATION_WEBHOOK_KEY),
+      })
       : { resumed: 0, failed: 0 };
     process.stdout.write(JSON.stringify(result) + '\n');
     if (result.failed) process.exitCode = 1;

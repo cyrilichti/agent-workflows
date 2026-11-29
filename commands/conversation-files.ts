@@ -1,7 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { identifier } from './conversation-config.ts';
+import { PROJECT_ROOT } from '../src/config/keys.ts';
+
+export const conversationDirectory = join(PROJECT_ROOT, 'memory', 'conversations');
+export const conversationQueueDirectory = join(conversationDirectory, 'queue');
+
+export function identifier(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw new Error('Invalid conversation identifier.');
+  return value;
+}
 
 export function pathKey(id: string) {
   return identifier(id) + '-' + createHash('sha256').update(id).digest('hex').slice(0, 32);

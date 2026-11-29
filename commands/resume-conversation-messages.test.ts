@@ -11,7 +11,7 @@ const key = (id: string) => id + '-' + createHash('sha256').update(id).digest('h
 test('wakes only queues with pending files and reports failed wake-ups', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'conversation-resume-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const config = { provider: 'testchat', stateDirectory: directory, workspaceId: 'local', kestraWebhook: 'http://localhost/receive' };
+  const config = { provider: 'testchat', queueDirectory: directory, workspaceId: 'local', kestraWebhook: 'http://localhost/receive' };
   assert.deepEqual(await resumeConversationMessages(config, () => assert.fail('Empty state should not wake Kestra')), { resumed: 0, failed: 0 });
   const root = join(directory, 'pending', config.provider, key('local'));
   await mkdir(join(root, key('Empty')), { recursive: true });

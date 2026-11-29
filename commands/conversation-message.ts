@@ -1,7 +1,18 @@
+import { join } from 'node:path';
+import { loadEnvFile } from 'node:process';
+import { PROJECT_ROOT } from '../src/config/keys.ts';
 import { answerMessage, type ConversationPublisher } from './conversation-answer.ts';
-import { admitMessage, drainMessages } from './conversation-queue.ts';
-import { identifier, loadConversationConfig, type ConversationAdapterConfig, type ConversationEvent } from './conversation-config.ts';
-import { wakeConversationQueue, type QueueKey } from './resume-conversation-messages.ts';
+import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
+import { admitMessage, drainMessages, type ConversationEvent, type QueueKey } from './conversation-queue.ts';
+import { processingWebhook, wakeConversationQueue } from './resume-conversation-messages.ts';
+
+export type ConversationAdapterConfig = { webhookToken: string; workspaceId: string; channelId: string; botUserId: string };
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error('Missing conversation setting ' + name);
+  return value;
+}
 
 function record(input: unknown): Record<string, unknown> {
   if (!input || Array.isArray(input) || typeof input !== 'object') throw new Error('Invalid conversation event.');
@@ -18,25 +29,43 @@ export function readQueueKey(input: unknown, config: { provider: string; workspa
 
 if (import.meta.main) {
   try {
-    const config = await loadConversationConfig();
+    loadEnvFile(join(PROJECT_ROOT, '.env'));
+    const provider = identifier(process.env.CONVERSATION_PROVIDER);
+    const workspaceId = process.env.CONVERSATION_WORKSPACE_ID || 'local';
     const [operation, raw] = process.argv.slice(2);
     const input = record(JSON.parse(raw ?? 'null'));
     const adapter: {
       normalizeConversationEvent: (input: Record<string, unknown>, config: ConversationAdapterConfig) => ConversationEvent | undefined;
       publishConversationReply: ConversationPublisher;
-    } = await import(new URL(`../providers/${config.provider}/conversation.ts`, import.meta.url).href);
+    } = await import(new URL(`../providers/${provider}/conversation.ts`, import.meta.url).href);
+    const botUserId = requiredEnv('CONVERSATION_BOT_USER_ID');
     if (operation === 'receive') {
-      const event = adapter.normalizeConversationEvent(input, config);
+      const webhook = processingWebhook(process.env.KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000',
+        requiredEnv('SECRET_CONVERSATION_WEBHOOK_KEY'));
+      const event = adapter.normalizeConversationEvent(input, {
+        workspaceId, botUserId, channelId: requiredEnv('CONVERSATION_CHANNEL_ID'),
+        webhookToken: requiredEnv('CONVERSATION_WEBHOOK_TOKEN'),
+      });
       if (!event) process.stdout.write('{"status":"ignored"}\n');
       else {
-        const status = await admitMessage(config.stateDirectory, event);
+        const status = await admitMessage(conversationQueueDirectory, event);
         const { platform, workspace_id, user_id } = event;
-        const started = status !== 'completed' && await wakeConversationQueue(config.kestraWebhook, { platform, workspace_id, user_id });
+        const started = status !== 'completed' && await wakeConversationQueue(webhook, { platform, workspace_id, user_id });
         process.stdout.write(JSON.stringify({ status, started }) + '\n');
       }
     } else if (operation === 'process') {
-      const key = readQueueKey(input, config);
-      const processed = await drainMessages(config.stateDirectory, key, (message, path) =>
+      const key = readQueueKey(input, { provider, workspaceId });
+      const host = process.env.BRIDGE_HOST || '127.0.0.1';
+      const loopback = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
+      const address = loopback.includes(':') ? '[' + loopback + ']' : loopback;
+      const config = {
+        historyDirectory: conversationDirectory,
+        modelUrl: `http://${address}:${process.env.BRIDGE_PORT || '8787'}/`,
+        bridgeToken: Buffer.from(requiredEnv('SECRET_BRIDGE_TOKEN'), 'base64').toString('utf8'),
+        botUserId, botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
+        providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
+      };
+      const processed = await drainMessages(conversationQueueDirectory, key, (message, path) =>
         answerMessage(message, path, config, adapter.publishConversationReply));
       process.stdout.write(JSON.stringify({ processed }) + '\n');
     } else {

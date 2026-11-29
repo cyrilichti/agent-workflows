@@ -1,17 +1,23 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { identifier, type ConversationConfig, type ConversationEvent } from './conversation-config.ts';
-import { ensureDirectory, pathKey, syncDirectory, writeAtomic } from './conversation-files.ts';
-import type { QueuedMessage } from './conversation-queue.ts';
+import { identifier, pathKey, writeAtomic } from './conversation-files.ts';
+import type { ConversationEvent, QueuedMessage } from './conversation-queue.ts';
+
+type ReplyConfig = { providerUrl: string; botUserId: string; botToken: string };
+type AnswerConfig = ReplyConfig & {
+  historyDirectory: string;
+  modelUrl: string;
+  bridgeToken: string;
+};
 
 export type ConversationPublisher = (
   event: ConversationEvent,
   answer: string,
   replyId: string,
-  config: Pick<ConversationConfig, 'providerUrl' | 'botUserId' | 'botToken'>,
+  config: ReplyConfig,
   attempted: boolean,
   fetchImpl?: typeof fetch,
 ) => Promise<void>;
@@ -19,18 +25,6 @@ export type ConversationPublisher = (
 export function historyPath(root: string, event: ConversationEvent) {
   return join(root, identifier(event.platform), pathKey(event.workspace_id), pathKey(event.conversation_id),
     pathKey(event.thread_id), pathKey(event.user_id) + '.md');
-}
-
-function openHistory(config: ConversationConfig, event: ConversationEvent) {
-  const history = historyPath(config.historyDirectory, event);
-  const legacy = historyPath(join(config.stateDirectory, 'memories'), event);
-  if (!existsSync(history) && existsSync(legacy)) {
-    ensureDirectory(dirname(history));
-    renameSync(legacy, history);
-    syncDirectory(dirname(history));
-    syncDirectory(dirname(legacy));
-  }
-  return history;
 }
 
 function recentHistory(path: string) {
@@ -74,7 +68,7 @@ function modelId(...parts: string[]) {
   return createHash('sha256').update('[' + parts.map(part => JSON.stringify(part)).join(', ') + ']').digest('hex');
 }
 
-async function generateAnswer(config: ConversationConfig, event: ConversationEvent, history: string, fetchImpl: typeof fetch) {
+async function generateAnswer(config: AnswerConfig, event: ConversationEvent, history: string, fetchImpl: typeof fetch) {
   const prompt = modelPrompt(history, event.text);
   if (!prompt) return 'Ce message est trop long pour un seul échange. Peux-tu le raccourcir ?';
 
@@ -117,13 +111,13 @@ async function generateAnswer(config: ConversationConfig, event: ConversationEve
 export async function answerMessage(
   message: QueuedMessage,
   path: string,
-  config: ConversationConfig,
+  config: AnswerConfig,
   publish: ConversationPublisher,
   fetchImpl = fetch,
 ) {
   if (message.published) return;
   const { event } = message;
-  const history = openHistory(config, event);
+  const history = historyPath(config.historyDirectory, event);
   if (message.answer === undefined) {
     message.answer = await generateAnswer(config, event, recentHistory(history), fetchImpl);
     writeAtomic(path, JSON.stringify(message));

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { ConversationPublisher } from '../../commands/conversation-answer.ts';
-import { identifier, type ConversationAdapterConfig } from '../../commands/conversation-config.ts';
+import { identifier } from '../../commands/conversation-files.ts';
+import type { ConversationAdapterConfig } from '../../commands/conversation-message.ts';
 
 export function normalizeConversationEvent(input: Record<string, unknown>, config: ConversationAdapterConfig) {
   const actual = Buffer.from(typeof input.token === 'string' ? input.token : '');

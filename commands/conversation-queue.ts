@@ -1,9 +1,15 @@
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { identifier, type ConversationEvent } from './conversation-config.ts';
-import { ensureDirectory, pathKey, pendingFiles, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
-import type { QueueKey } from './resume-conversation-messages.ts';
+import { ensureDirectory, identifier, pathKey, pendingFiles, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
+
+export type QueueKey = { platform: string; workspace_id: string; user_id: string };
+export type ConversationEvent = QueueKey & {
+  conversation_id: string;
+  thread_id: string;
+  event_id: string;
+  text: string;
+};
 
 export type QueuedMessage = {
   sequence: number;

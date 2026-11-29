@@ -80,7 +80,7 @@ user. The `resume-message` schedule uses a separate command through
     <tr>
       <td>5</td>
       <th scope="row">Resume pending work</th>
-      <td>Failed or interrupted work remains on disk. Every minute, <code>resume-message</code> runs <code>resume-pending-messages</code> through <code>/scripts</code>. The TypeScript command searches <code>.local/conversation/pending/</code> and wakes each pending user through <code>start-message-processing</code>.</td>
+      <td>Failed or interrupted work remains on disk. Every minute, <code>resume-message</code> runs <code>resume-pending-messages</code> through <code>/scripts</code>. The TypeScript command searches <code>memory/conversations/queue/pending/</code> and wakes each pending user through <code>start-message-processing</code>.</td>
     </tr>
   </tbody>
 </table>
