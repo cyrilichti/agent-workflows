@@ -1,3 +1,4 @@
+import { fixture } from './test-support/work-item-fixture.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyItemLabel } from './apply-item-label.ts';
@@ -90,4 +91,25 @@ test('ClickUp adds an existing tag and classifies a missing tag', () => {
     throw new Error('Tag not found');
   });
   assert.deepEqual(missing, { status: 'failed', applied: false, reason: 'label_missing' });
+});
+
+test('apply-item-label selects the configured item provider', () => {
+  for (const provider of ['linear', 'clickup'] as const) {
+    const f = fixture(provider, 'github');
+    try {
+      const result = f.run('apply-item-label.ts', { item_id: 'ITEM-1', label: 'agent-inspected' });
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.deepEqual(JSON.parse(result.stdout), { status: 'applied', applied: true });
+      const { program, args } = f.calls().at(-1)!;
+      if (provider === 'linear') {
+        assert.equal(program, 'linear');
+        assert.deepEqual(args, ['issue', 'update', 'ITEM-1', '--add-label', 'agent-inspected', '--no-input']);
+      } else {
+        assert.equal(program, 'clickup-cli');
+        assert.deepEqual(args, ['task', 'add-tag', 'ITEM-1', 'agent-inspected', '--output', 'json']);
+      }
+    } finally {
+      f.cleanup();
+    }
+  }
 });
