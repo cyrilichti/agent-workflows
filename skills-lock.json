@@ -8,6 +8,13 @@
       "skillPath": "skills/api-and-interface-design/SKILL.md",
       "computedHash": "f8cb4ee59fe787bf94bfe40086ca4652d3cb738e16805d10acca2da3b80a001e"
     },
+    "architecture-decision-record-skill": {
+      "source": "architecture-decision-record/architecture-decision-record",
+      "commit": "10853bf880ea4acb6ddf9c0b19d687ee296e3dee",
+      "sourceType": "github",
+      "skillPath": "skills/architecture-decision-record-skill/SKILL.md",
+      "computedHash": "70bd0672f52907e616546e3229271db80e000eea952c95440374ac70f8912bb8"
+    },
     "ci-cd-and-automation": {
       "source": "addyosmani/agent-skills",
       "commit": "8c99fa36d90068c82d547f7c12a9d67a3e95f4ee",

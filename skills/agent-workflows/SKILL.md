@@ -92,6 +92,10 @@ contents exactly. Do not copy the downloaded `plans` directory. Create
 `.agents/plans/.gitkeep` when that file is absent, and leave every other file
 in `.agents/plans` unchanged.
 
+If the project has no `memory/adr/index.md`, create it with the heading
+`# Architecture decision records`. Treat `memory/adr/` as project-owned
+and skip ADR setup when the index already exists.
+
 Do not copy the repository metadata, documentation site, build output,
 dependencies, or unrelated root files.
 
@@ -224,6 +228,7 @@ Before reporting success, verify:
   the test files defined in Rules and accounting for dependencies restored under
   `.agents/skills`;
 - `.agents/plans` still contains every pre-existing consuming-project plan;
+- `memory/adr/index.md` exists and any pre-existing index is preserved;
 - the root `.gitignore` contains exactly one derived block and preserves every
   project-owned line in order;
 - the project lock contains every downloaded Skill entry;

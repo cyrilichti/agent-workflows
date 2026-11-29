@@ -43,6 +43,11 @@ Announce each newly loaded Skill.
 If a project convention could affect the deliverables, use the `guidelines`
 skill’s `find` mode before deciding what to deliver.
 
+Before choosing an approach, open the project's `memory/adr/index.md`.
+Read the linked architecture decision records (ADRs) relevant to the work.
+Follow `Superseded by` links and apply only ADRs with status `Accepted`.
+Resolve conflicts through Step 3 before approval.
+
 Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
 when the filename exists. Its project-relative path is the canonical plan
@@ -121,6 +126,10 @@ Present the complete final plan, then show:
 - **Todos:** <number of steps>
 ```
 
+If the final plan contains new decisions that meet the criteria in Step 5,
+summarize the decisions to record alongside the approval prompt. Explain that
+approval records them in `memory/adr/`.
+
 Use `Approve plan and autonomous delivery` in `workflow` mode, or `Approve
 plan` in `standalone` mode. In `workflow` mode, explain that approval
 authorizes non-empty commits, normal pushes, request creation and promotion,
@@ -140,5 +149,33 @@ options:
 ```
 
 On `Adjust plan`, give the adjustment to the active author, then present the
-revised complete plan and ask again. Return only an explicitly approved plan
-to the calling context branch.
+revised complete plan and ask again.
+
+### 5. Record Approved Decisions
+
+After explicit plan approval, record a new decision as an ADR only when all
+three conditions apply:
+
+- Reversing it would carry a meaningful cost.
+- Someone reading the code without context would wonder why it was chosen.
+- The choice reflects a real trade-off between viable alternatives.
+
+When a decision qualifies, load and announce
+`architecture-decision-record-skill`. Read it from this procedure's directory:
+
+```sh
+cat ../../architecture-decision-record-skill/SKILL.md
+```
+
+Use its bundled Nygard template and writing guide to draft each approved ADR
+with status `Accepted`.
+
+Write each ADR to `memory/adr/NNNN-short-decision-title.md`. Start at `0001`
+or increment the highest existing number. Reuse matching records on retry.
+
+When an approved decision replaces an earlier ADR, set the earlier ADR's
+status to `Superseded by` with a link to the new ADR. Link back from the new
+ADR.
+
+Add one relative link per new ADR to `memory/adr/index.md`, using its title
+as the link text.

@@ -88,7 +88,7 @@ through `/pick` to continue into delivery after approval.
 
 ## Skills used under the hood
 
-<div class="workflow-links workflow-links--three">
+<div class="workflow-links">
   <a href="https://github.com/addyosmani/agent-skills/tree/main/skills/planning-and-task-breakdown">
     <small>Always</small>
     <strong>planning-and-task-breakdown <span aria-hidden="true">↗</span></strong>
@@ -104,6 +104,11 @@ through `/pick` to continue into delivery after approval.
     <strong>doubt-driven-development <span aria-hidden="true">↗</span></strong>
     <span>Challenge one unfamiliar or high-risk decision before approval.</span>
   </a>
+  <a href="https://github.com/architecture-decision-record/architecture-decision-record/tree/main/skills/architecture-decision-record-skill">
+    <small>After approval, when an ADR is needed</small>
+    <strong>architecture-decision-record-skill <span aria-hidden="true">↗</span></strong>
+    <span>Write the ADR in Nygard format.</span>
+  </a>
 </div>
 
 ## What `/plan` does
@@ -118,17 +123,17 @@ through `/pick` to continue into delivery after approval.
     <tr>
       <td>2</td>
       <th scope="row">Plan</th>
-      <td>Route to one specialist, inspect the relevant context, and write the plan.</td>
+      <td>Select a specialist and consult active ADRs before choosing an approach.</td>
     </tr>
     <tr>
       <td>3</td>
       <th scope="row">Resolve</th>
-      <td>Ask and incorporate every answer that could materially change the plan.</td>
+      <td>Resolve material questions and ADR conflicts.</td>
     </tr>
     <tr>
       <td>4</td>
       <th scope="row">Approve</th>
-      <td>Present the complete plan and revise it until the human approves it. Standalone approval completes only <code>/plan</code>; workflow approval returns to its caller with autonomous delivery authorized.</td>
+      <td>Confirm the plan, then record qualifying ADRs and update the index.</td>
     </tr>
     <tr>
       <td>5</td>
