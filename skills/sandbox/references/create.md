@@ -12,17 +12,17 @@
 Resolve the official item from this file's directory. For an ID or native URL:
 
 ```sh
-node ../commands/resolve-existing-item.ts "<item>"
+node ../../../commands/resolve-existing-item.ts "<item>"
 ```
 
 For a title or search phrase:
 
 ```sh
-node ../commands/resolve-existing-item.ts --query "<item>"
+node ../../../commands/resolve-existing-item.ts --query "<item>"
 ```
 
 On `not_found`, ask for a better reference or search phrase and repeat. On
-`ambiguous`, ask with `../templates/select-option.md` using each candidate's
+`ambiguous`, ask with `../../../templates/select-option.md` using each candidate's
 title, status, and destination as its label and `item_id` as its value. Rerun
 the command with the selected ID as the positional `item`. On failure, report
 `stage` and `reason`, then stop. Use only the final `resolved` provider and
@@ -42,7 +42,7 @@ names it lists as dependencies. From this file's directory, pass all of those
 names as one JSON array in the named argument:
 
 ```sh
-node ../commands/resolve-local-repository-dependencies.ts --repository-names '<JSON array of repository names from README>'
+node ../../../commands/resolve-local-repository-dependencies.ts --repository-names '<JSON array of repository names from README>'
 ```
 
 Add each returned `path` to `dependency_directories`, except the current
@@ -55,7 +55,7 @@ fails, report the issue and stop.
 Set `disk_size` to the supplied positive integer, or `10` if absent:
 
 ```sh
-DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../commands/sandbox-create.ts <<'JSON'
+DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../../../commands/sandbox-create.ts <<'JSON'
 {"item_id":"<resolved item ID>","project_directory":"<current project's absolute repository root>","dependency_directories":<dependency_directories>,"is_docker_enabled":<is_docker_enabled>}
 JSON
 ```

@@ -6,7 +6,7 @@
 
    | Situation | Workflow |
    | --- | --- |
-   | Prepare or tear down an isolated environment (`/sandbox` or `$sandbox`) | `workflows/sandbox.md` |
+   | Explicit request to prepare or tear down an isolated environment, or invocation of `/sandbox` or `$sandbox` | `skills/sandbox/SKILL.md` |
    | Create or reformulate one item (`/write` or `$write`) | `skills/write/SKILL.md` |
    | Frame an urgent bug report and start delivery (`/hotfix` or `$hotfix`) | `skills/hotfix/SKILL.md` |
    | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `skills/pick/SKILL.md` |

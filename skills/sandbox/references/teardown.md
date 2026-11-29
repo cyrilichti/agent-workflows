@@ -11,7 +11,7 @@
 Run from this file's directory with the supplied `sandbox_context`:
 
 ```sh
-node ../commands/sandbox-teardown.ts <<'JSON'
+node ../../../commands/sandbox-teardown.ts <<'JSON'
 {"sandbox_context": <sandbox_context>}
 JSON
 ```
