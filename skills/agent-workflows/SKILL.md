@@ -33,7 +33,6 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
   rules
   skills
   templates
-  workflows
   ```
 
 - Replace every fully managed source on installation and update. Do not merge
@@ -81,6 +80,9 @@ For every fully managed directory listed in Rules:
 1. remove the matching directory under `.agents` completely;
 2. recreate it from the matching downloaded source directory, excluding the
    test files defined in Rules.
+
+On upgrade, remove the retired managed `.agents/workflows` directory if it
+exists. Remove a symbolic link at that path without following it.
 
 Create the consuming project's root `AGENTS.md` from the downloaded file.
 Prefix `.agents/` to each backtick-quoted path under a managed directory:
@@ -224,6 +226,7 @@ Before reporting success, verify:
 - every deployed directory matches its downloaded source after excluding
   the test files defined in Rules and accounting for dependencies restored under
   `.agents/skills`;
+- the retired `.agents/workflows` path is absent;
 - `.agents/plans` still contains every pre-existing consuming-project plan;
 - the root `.gitignore` contains exactly one derived block and preserves every
   project-owned line in order;
