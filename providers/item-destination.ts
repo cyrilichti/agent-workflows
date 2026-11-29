@@ -33,7 +33,7 @@ export function field(value: RecordValue, key: string): string {
   return typeof value[key] === 'string' ? value[key] as string : '';
 }
 
-function normalize(value: string): string {
+export function normalize(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[\s._/-]+/g, ' ').trim();
 }
@@ -79,24 +79,12 @@ export function destinationNameMatcher(query: string) {
 
 export type MatchName = ReturnType<typeof destinationNameMatcher>;
 
-export function classify(reference: string, id: string, names: [name: string, alias: string],
-  matchName: MatchName, url = '',
-  kind?: 'team' | 'project'):
-  Candidate['match'] | undefined {
-  if (reference.includes('://')) {
-    const parsed = new URL(reference);
-    if (parsed.hostname !== 'linear.app') return undefined;
-    if (url && reference.replace(/\/$/, '') === url.replace(/\/$/, '')) {
-      return 'native_url';
-    }
-    const parts = parsed.pathname.split('/').filter(Boolean);
-    const type = parts.findIndex(part => part === kind);
-    const token = type >= 0 ? parts[type + 1] : undefined;
-    if (token && (token === id || names.some(name => normalize(name) === normalize(token)))) {
-      return 'native_url';
-    }
-    return undefined;
-  }
+export function matchesExactUrl(reference: string, url: string): boolean {
+  return Boolean(url) && reference.replace(/\/$/, '') === url.replace(/\/$/, '');
+}
+
+export function classifyIdOrName(reference: string, id: string,
+  names: [name: string, alias: string], matchName: MatchName): Candidate['match'] | undefined {
   if (reference === id) return 'exact_id';
   const query = normalize(reference);
   if (query && names.some(name => normalize(name) === query)) return 'normalized_exact_name';

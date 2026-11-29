@@ -259,6 +259,26 @@ test('ClickUp rejects a foreign List URL before calling its CLI', () => {
     }), /native ClickUp List URL/);
 });
 
+test('ClickUp preserves the exact-URL fallback for enumerated lists', () => {
+  function resolveEnumeratedList(url: string) {
+    return resolveItemDestination('clickup', url, (_program, args) => {
+      if (args[0] === 'space') return JSON.stringify([{ id: 'space-1', name: 'Product' }]);
+      if (args[0] === 'folder') return JSON.stringify([]);
+      if (args[0] === 'list' && args[1] === 'list') {
+        return JSON.stringify([{ id: 'list-1', name: 'Sprint', url: `${url}/` }]);
+      }
+      throw new Error(`Unexpected command: ${args.join(' ')}`);
+    });
+  }
+
+  assert.deepEqual(resolveEnumeratedList('ftp://linear.app/sprint'), {
+    status: 'resolved', provider: 'clickup', destination: 'list-1',
+  });
+  assert.deepEqual(resolveEnumeratedList('ftp://app.clickup.com/sprint'), {
+    status: 'not_found', provider: 'clickup',
+  });
+});
+
 test('ClickUp does not present a folder List as folderless', () => {
   const result = resolveItemDestination('clickup', 'Product / Sprint',
     (_program, args) => {

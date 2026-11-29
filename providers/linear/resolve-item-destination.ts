@@ -1,5 +1,20 @@
-import { classify, field, json, records } from '../item-destination.ts';
+import { classifyIdOrName, field, json, matchesExactUrl, normalize, records } from '../item-destination.ts';
 import type { Candidate, MatchName, RecordValue, Run } from '../item-destination.ts';
+
+function classify(reference: string, id: string, names: [name: string, alias: string],
+  matchName: MatchName, url: string, kind: 'team' | 'project'): Candidate['match'] | undefined {
+  if (!reference.includes('://')) return classifyIdOrName(reference, id, names, matchName);
+  const parsed = new URL(reference);
+  if (parsed.hostname !== 'linear.app') return undefined;
+  if (matchesExactUrl(reference, url)) return 'native_url';
+  const parts = parsed.pathname.split('/').filter(Boolean);
+  const type = parts.findIndex(part => part === kind);
+  const token = type >= 0 ? parts[type + 1] : undefined;
+  if (token && (token === id || names.some(name => normalize(name) === normalize(token)))) {
+    return 'native_url';
+  }
+  return undefined;
+}
 
 function linearProjectTeams(run: Run, id: string): RecordValue[] {
   const teams: RecordValue[] = [];

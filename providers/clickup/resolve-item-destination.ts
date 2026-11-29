@@ -1,5 +1,12 @@
-import { classify, field, json, records } from '../item-destination.ts';
+import { classifyIdOrName, field, json, matchesExactUrl, records } from '../item-destination.ts';
 import type { Candidate, MatchName, RecordValue, Run } from '../item-destination.ts';
+
+function matchEnumeratedListUrl(reference: string, url: string): 'native_url' | undefined {
+  // Preserve the exact URL fallback used during enumeration. Web URLs use direct lookup.
+  const parsed = new URL(reference);
+  if (parsed.hostname === 'linear.app' && matchesExactUrl(reference, url)) return 'native_url';
+  return undefined;
+}
 
 export function destinationCandidates(reference: string, run: Run, matchName: MatchName): Candidate[] {
   const candidates: Candidate[] = [];
@@ -9,7 +16,9 @@ export function destinationCandidates(reference: string, run: Run, matchName: Ma
     if (!id || list.archived === true || seen.has(id)) return;
     seen.add(id);
     const name = field(list, 'name');
-    const match = classify(reference, id, [name, path], matchName, field(list, 'url'));
+    const match = reference.includes('://')
+      ? matchEnumeratedListUrl(reference, field(list, 'url'))
+      : classifyIdOrName(reference, id, [name, path], matchName);
     if (match) candidates.push({ label: path, value: id, match, name });
   };
   if (/^(?:https?:\/\/)?(?:app\.)?clickup\.com\/t\//.test(reference)) {
