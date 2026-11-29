@@ -99,7 +99,7 @@ On `todo`, repeat. On `ready` or `cancelled`, go to Step 3.
 ### 3. Continue to Ready
 
 On `status: cancelled`, report no completed work and stop. On `status: ready`,
-follow `../../../workflows/ready.md` in caller mode with:
+follow `../../ready/SKILL.md` in caller mode with:
 
 ```text
 delivery-context: current complete delivery context

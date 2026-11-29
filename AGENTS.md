@@ -13,7 +13,7 @@
    | Create an implementation plan (`/plan` or `$plan`) | `skills/plan/SKILL.md` |
    | Decompose one oversized item into child items (`/refine` or `$refine`) | `skills/refine/SKILL.md` |
    | Take a ticket and execute its approved plan (`/work` or `$work`) | `skills/work/SKILL.md` |
-   | Prepare work for review (`/ready` or `$ready`) | `workflows/ready.md` |
+   | Prepare work for review (`/ready` or `$ready`) | `skills/ready/SKILL.md` |
    | Review a pull or merge request (`/inspect` or `$inspect`) | `skills/inspect/SKILL.md` |
    | Complete a pull or merge request (`/done` or `$done`) | `workflows/done.md` |
 
