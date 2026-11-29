@@ -4,10 +4,22 @@ description: Create or remove an isolated environment for a work item.
 editUrl: false
 ---
 
-`/sandbox` creates an isolated environment for a work item and returns a context
-you can use to remove it later.
+Invoke `/sandbox` or `$sandbox`, or ask your agent to prepare or remove an
+isolated environment. To prepare one, provide a work item by ID, URL, title, or
+search phrase. The item must have an approved plan.
 
-## Docker setup
+Preparation always creates an isolated Git worktree for the project. If the
+plan's validation checks need the project or its services running and the project
+has a Compose configuration, the skill also resolves local repositories named
+in the project and dependency READMEs recursively, creates their worktrees, and
+starts Compose in a Docker sandbox.
+
+The skill returns a `sandbox_context` with the worktree paths and any service
+port mappings. Pass it to [`/work`](/agent-workflows/skills/work/) for validation
+and cleanup, or pass it to `/sandbox` to remove the environment yourself. From
+outside the Docker sandbox, use the mapped `host` ports.
+
+## Docker setup for Compose
 
 After [installing `sbx`](https://docs.docker.com/ai/sandboxes/install/), allow
 network access so the sandbox can pull the images required by Compose:
@@ -19,15 +31,14 @@ sbx policy allow network '**'
 This rule applies to all local sandboxes. See the [Docker network policy
 reference](https://docs.docker.com/reference/cli/sbx/policy/allow/network/).
 
-During preparation and teardown, the workflow's Node commands allow up to
-10 minutes for each Docker or `sbx` call. Commands run later inside the sandbox
-have no timeout from this workflow. Compose separately waits up to 120 seconds
-for services to become ready. The Docker data disk defaults to 10 GB when
-creating a sandbox; set `disk_size` to choose another size.
+During preparation and teardown, the skill's Node commands allow up to 10 minutes
+per Docker or `sbx` call. Compose waits up to 120 seconds for services to become
+ready. The Docker data disk defaults to 10 GB. Set `disk_size` to a positive
+integer to choose a different size in GB.
 
 ## View sandboxes
 
-To see and manage your sandboxes, run:
+To see and manage Docker sandboxes, run:
 
 ```sh
 sbx
@@ -35,7 +46,7 @@ sbx
 
 ## How `/sandbox` prepares and removes an environment
 
-<div className="write-flow sandbox-flow" role="img" aria-label="The sandbox workflow has two branches. An item starts preparation: resolve the item and plan, locate README dependencies, then create worktrees and optionally run project services in Docker before returning the context. A returned sandbox context starts teardown: verify ownership, remove recorded resources, and return the result. Each branch ends independently.">
+<div className="write-flow sandbox-flow" role="img" aria-label="The sandbox skill prepares an isolated worktree for an item with an approved plan, starts Docker services when required and configured, and returns the context. Teardown uses the returned context to verify ownership and remove recorded resources.">
   <div className="write-flow__step write-flow__step--focus">
     <small>01 · Input</small>
     <strong>Choose the branch</strong>
@@ -48,7 +59,7 @@ sbx
       <div className="write-flow__step write-flow__step--focus">
         <small>02 · Preparation</small>
         <strong>Create the sandbox</strong>
-        <span>Read the plan's validation checks, check for a Compose configuration, locate README dependencies when services need to run, and create the sandbox. Return the context.</span>
+        <span>Create the project worktree. If the approved plan requires running services and Compose is configured, resolve README dependencies and start services in Docker. Return the context.</span>
       </div>
     </section>
     <section className="plan-flow__scope-path">
@@ -56,7 +67,7 @@ sbx
       <div className="write-flow__step write-flow__step--focus">
         <small>02 · Teardown</small>
         <strong>Remove the sandbox</strong>
-        <span>Verify ownership, remove the recorded Docker sandbox and worktrees, and return the result.</span>
+        <span>Verify ownership, remove the recorded worktrees and any Docker sandbox, and return the result.</span>
       </div>
     </section>
   </div>
@@ -69,17 +80,17 @@ sbx
     <tr>
       <td>1</td>
       <th scope="row">Select</th>
-      <td>Pass <code>item</code> (ID, URL, title, or search) to prepare, or <code>sandbox_context</code> to tear down. Preparation reads the approved plan.</td>
+      <td>Provide an item ID, URL, title, or search phrase to prepare. Preparation requires an approved plan. For teardown, pass the returned <code>sandbox_context</code>.</td>
     </tr>
     <tr>
       <td>2a</td>
       <th scope="row">Read the plan</th>
-      <td>Use the plan's checks to decide whether to run Compose. Otherwise, use worktrees only.</td>
+      <td>Run services in Docker when the validation checks require execution and the project has a Compose configuration. Otherwise, prepare the project worktree only.</td>
     </tr>
     <tr>
       <td>3a</td>
       <th scope="row">Resolve dependencies</th>
-      <td>When running containers, resolve and validate local repositories named in the README.</td>
+      <td>For Compose, resolve and validate local repositories recursively from the project and dependency READMEs.</td>
     </tr>
     <tr>
       <td>4a</td>
@@ -89,7 +100,7 @@ sbx
     <tr>
       <td>2b</td>
       <th scope="row">Tear down</th>
-      <td>Verify ownership, remove the recorded sandbox and worktrees, and return the result.</td>
+      <td>Verify ownership, remove the recorded worktrees and any Docker sandbox, and return the result. Keep the context if teardown fails so you can retry.</td>
     </tr>
   </tbody>
 </table>
