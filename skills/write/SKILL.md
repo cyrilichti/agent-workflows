@@ -1,8 +1,8 @@
 ---
 name: write
 description: >-
-  When explicitly invoked with `/write` or `$write`, create or reformulate one
-  confirmed, provider-backed item.
+  Create or reformulate one confirmed, provider-backed ticket from a
+  natural-language request or an invocation of `/write` or `$write`.
 disable-model-invocation: true
 ---
 
