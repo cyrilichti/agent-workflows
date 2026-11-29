@@ -4,7 +4,7 @@ import { normalizeRocketEvent } from './conversation.controller.ts';
 
 const config = {
   webhookToken: 'webhook-test-token', kestraWebhook: 'http://localhost',
-  workspaceId: 'local', roomId: 'TestRoom', agentId: 'Agent',
+  workspaceId: 'local', roomId: 'TestRoom', agentId: 'Agent', stateDirectory: '/unused',
 };
 const message = {
   token: config.webhookToken, channel_id: config.roomId,

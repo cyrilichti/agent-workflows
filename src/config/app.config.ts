@@ -31,6 +31,7 @@ export const appConfig = {
     workspaceId: env.ROCKETCHAT_WORKSPACE_ID || 'local',
     roomId: env.ROCKETCHAT_ROOM_ID,
     agentId: env.ROCKETCHAT_AGENT_ID,
+    stateDirectory: env.CONVERSATION_STATE_DIR || `${PROJECT_ROOT}/.local/conversation`,
   } : undefined,
   langfuse: {
     url: env.LANGFUSE_URL || 'http://localhost:3001',

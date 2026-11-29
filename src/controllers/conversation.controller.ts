@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import type { AppConfig } from '../types/app-config.types.ts';
 import { JsonHttpResponseService } from '../core/services/json-http-response.service.ts';
 import { HttpError } from '../core/errors/http.error.ts';
@@ -7,6 +9,18 @@ import { TaskRequestService } from '../services/task-request.service.ts';
 import { isRecord } from '../helper.ts';
 
 type ConversationConfig = NonNullable<AppConfig['conversation']>;
+const workerPath = fileURLToPath(new URL('../../orchestration/conversation.py', import.meta.url));
+
+function runWorker(operation: string, config: ConversationConfig, input: unknown, signal: AbortSignal, timeout: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile('python3', [workerPath, config.stateDirectory, operation], { signal, timeout }, (error, stdout) => {
+      if (error) reject(new HttpError(503, 'conversation_worker_failed'));
+      else resolve(stdout.trim());
+    });
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(JSON.stringify(input));
+  });
+}
 
 function identifier(value: unknown): string {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
@@ -59,13 +73,23 @@ export class ConversationController {
     if (!config) throw new HttpError(404, 'not_found');
     const event = normalizeRocketEvent(await this.requests.parseTaskInput(this.request), config);
     if (event) {
+      const result = await runWorker('admit', config, event, this.shutdown, 5000);
+      if (result !== 'completed') void this.wakeFlow(config, event);
+    }
+    this.responses.send(this.response, 200, {});
+  }
+
+  private async wakeFlow(config: ConversationConfig, event: ReturnType<typeof normalizeRocketEvent>): Promise<void> {
+    try {
       const response = await fetch(config.kestraWebhook, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),
         signal: AbortSignal.any([this.shutdown, AbortSignal.timeout(5000)]),
-      }).catch(() => { throw new HttpError(503, 'conversation_unavailable'); });
+      });
       await response.body?.cancel();
-      if (!response.ok) throw new HttpError(503, 'conversation_unavailable');
+      if (response.ok) return;
+    } catch {
+      // The scheduled trigger will pick up the durable event.
     }
-    this.responses.send(this.response, 200, {});
+    console.warn('Conversation flow wake-up failed; event remains on disk.');
   }
 }
