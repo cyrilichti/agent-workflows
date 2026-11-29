@@ -15,7 +15,7 @@
    | Take a ticket and execute its approved plan (`/work` or `$work`) | `skills/work/SKILL.md` |
    | Prepare work for review (`/ready` or `$ready`) | `skills/ready/SKILL.md` |
    | Review a pull or merge request (`/inspect` or `$inspect`) | `skills/inspect/SKILL.md` |
-   | Complete a pull or merge request (`/done` or `$done`) | `workflows/done.md` |
+   | Explicitly ask to complete the pull or merge request linked to an item, or invoke `/done` or `$done` | `skills/done/SKILL.md` |
 
 2. When several routes match, reduce them to one by asking with
    `templates/select-option.md`:
