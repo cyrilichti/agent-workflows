@@ -1,14 +1,18 @@
+import { createBlockingRelation as linear } from '../providers/linear/create-blocking-relations.ts';
+import { createBlockingRelation as clickup } from '../providers/clickup/create-blocking-relations.ts';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { resolveItemProvider } from './resolve-item-provider.ts';
 
 type Input = { blocked_item_ref: string; blocking_item_refs: string[] };
-type Run = (program: string, args: string[]) => string;
+export type Run = (program: string, args: string[]) => string;
 
 const runCli: Run = (program, args) => execFileSync(program, args, {
   encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
 });
+
+const adapters = { linear, clickup };
 
 export function createBlockingRelations(provider: 'linear' | 'clickup', input: Input,
   run: Run = runCli) {
@@ -21,13 +25,7 @@ export function createBlockingRelations(provider: 'linear' | 'clickup', input: I
   const failed: Array<{ blocking_item_ref: string; reason: string }> = [];
   for (const blocker of input.blocking_item_refs) {
     try {
-      if (provider === 'linear') {
-        run('linear', ['issue', 'relation', 'add', input.blocked_item_ref,
-          'blocked-by', blocker, '--no-input']);
-      } else {
-        run('clickup-cli', ['task', 'add-dep', input.blocked_item_ref,
-          '--depends-on', blocker, '--output', 'json']);
-      }
+      adapters[provider](input.blocked_item_ref, blocker, run);
       created.push(blocker);
     } catch (error) {
       failed.push({ blocking_item_ref: blocker,

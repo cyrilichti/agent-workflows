@@ -1,3 +1,5 @@
+import { formatPlanComment as linear } from '../providers/linear/publish-item-plan.ts';
+import { formatPlanComment as clickup } from '../providers/clickup/publish-item-plan.ts';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -14,12 +16,11 @@ const runCli: Run = (program, args, input) => execFileSync(program, args, {
 });
 const readPlan: Read = path => readFileSync(path, 'utf8');
 
+const adapters = { linear, clickup };
+
 export function formatPlanComment(provider: Provider, content: string): string {
   const marker = 'Agent-Workflows-Approved-Plan:\n\n';
-  if (provider === 'linear') return marker + content;
-  const longest = Math.max(2, ...[...content.matchAll(/`+/g)].map(match => match[0].length));
-  const fence = '`'.repeat(longest + 1);
-  return `${marker}${fence}markdown\n${content}\n${fence}`;
+  return adapters[provider](marker, content);
 }
 
 export function publishItemPlan(provider: Provider, input: Input,

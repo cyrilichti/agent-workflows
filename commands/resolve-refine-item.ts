@@ -1,7 +1,11 @@
+import { readRefineRelations as linear } from '../providers/linear/resolve-refine-item.ts';
+import { readRefineRelations as clickup } from '../providers/clickup/resolve-refine-item.ts';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { parseItemArguments, resolveItemContext } from './resolve-existing-item.ts';
 import { resolveItemProvider } from './resolve-item-provider.ts';
+
+const adapters = { linear, clickup };
 
 export function resolveRefineItem(provider: 'linear' | 'clickup', reference = '',
   query = '', run = execFileSync) {
@@ -11,10 +15,7 @@ export function resolveRefineItem(provider: 'linear' | 'clickup', reference = ''
   const result = resolveItemContext(provider, reference, query);
   if (result.status !== 'resolved') return result;
   const item = result.item;
-  const relations = provider === 'linear'
-    ? run('linear', ['issue', 'relation', 'list', item.identifier!, '--no-input'],
-      { encoding: 'utf8' }).toString()
-    : null;
+  const relations = adapters[provider](item, run);
   return { ...result, item: { ...item, relations } };
 }
 

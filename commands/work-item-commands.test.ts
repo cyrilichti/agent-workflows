@@ -21,6 +21,8 @@ function output(value) {
 if (program === 'clickup-cli') {
   if (args[0] === 'task' && args[1] === 'get') {
     output({ status: { status: 'Ouvert', type: 'open' }, list: { id: 'list-1' } });
+  } else if (args[0] === 'task' && args[1] === 'add-tag') {
+    output({ success: true });
   } else if (args[0] === 'list' && args[1] === 'get') {
     const statuses = [
       { id: 'open', status: 'Ouvert', type: 'open' },
@@ -39,7 +41,13 @@ if (program === 'clickup-cli') {
     process.exit(2);
   }
 } else if (program === 'linear') {
-  if (args[0] === '--no-input' && args[1] === 'api') {
+  if (args[0] === '--no-input' && args[1] === 'api' && input.includes('query FindLabel')) {
+    const { name } = JSON.parse(args[3]);
+    output({ data: {
+      issue: { identifier: 'ITEM-1', team: { id: 'team-1' } },
+      issueLabels: { nodes: [{ id: 'label-1', name }], pageInfo: { hasNextPage: false } },
+    } });
+  } else if (args[0] === '--no-input' && args[1] === 'api') {
     const updated = existsSync(join(process.env.TEST_ROOT, 'linear-updated'));
     output({ data: { issue: {
       identifier: process.env.TEST_LINEAR_IDENTIFIER || 'ITEM-1',
@@ -98,13 +106,14 @@ function fixture(itemProvider: 'clickup' | 'linear', versionProvider: 'github' |
   mkdirSync(bin);
   mkdirSync(join(root, 'commands'));
   for (const name of ['resolve-item-provider', 'resolve-version-repository',
-    'transition-item-status', 'create-request', 'link-request-to-item']) {
+    'transition-item-status', 'create-request', 'link-request-to-item', 'apply-item-label']) {
     copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
   }
   const adapterFiles: Array<[string, string]> = [
     ['clickup', 'transition-item-status'], ['clickup', 'read-item'],
     ['linear', 'transition-item-status'],
     ['clickup', 'add-request-backlink'], ['linear', 'add-request-backlink'],
+    ['clickup', 'apply-item-label'], ['linear', 'apply-item-label'],
     ['github', 'create-request'], ['gitlab', 'create-request'],
   ];
   for (const [provider, name] of adapterFiles) {
@@ -140,6 +149,27 @@ function fixture(itemProvider: 'clickup' | 'linear', versionProvider: 'github' |
     },
   };
 }
+
+test('apply-item-label selects the configured item provider', () => {
+  for (const provider of ['linear', 'clickup'] as const) {
+    const f = fixture(provider, 'github');
+    try {
+      const result = f.run('apply-item-label.ts', { item_id: 'ITEM-1', label: 'agent-inspected' });
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.deepEqual(JSON.parse(result.stdout), { status: 'applied', applied: true });
+      const { program, args } = f.calls().at(-1)!;
+      if (provider === 'linear') {
+        assert.equal(program, 'linear');
+        assert.deepEqual(args, ['issue', 'update', 'ITEM-1', '--add-label', 'agent-inspected', '--no-input']);
+      } else {
+        assert.equal(program, 'clickup-cli');
+        assert.deepEqual(args, ['task', 'add-tag', 'ITEM-1', 'agent-inspected', '--output', 'json']);
+      }
+    } finally {
+      f.cleanup();
+    }
+  }
+});
 
 test('ClickUp transition uses native status type and stops before mutation on ambiguity', () => {
   const f = fixture('clickup', 'github');

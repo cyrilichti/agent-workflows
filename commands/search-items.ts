@@ -1,6 +1,8 @@
 import type { ItemProvider } from './read-item.ts';
-import { searchItems as searchLinearItems } from '../providers/linear/search-items.ts';
-import { searchItems as searchClickUpItems } from '../providers/clickup/search-items.ts';
+import { searchItems as linear } from '../providers/linear/search-items.ts';
+import { searchItems as clickup } from '../providers/clickup/search-items.ts';
+
+const adapters = { linear, clickup };
 
 export type ItemMatch = {
   provider_id: string;
@@ -10,5 +12,5 @@ export type ItemMatch = {
 };
 
 export function searchItems(provider: ItemProvider, query: string): ItemMatch[] {
-  return provider === 'linear' ? searchLinearItems(query) : searchClickUpItems(query);
+  return adapters[provider](query);
 }
