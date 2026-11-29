@@ -98,7 +98,7 @@ observed in prior activity or this run's publication.
 
 For every blocking finding, add a `source_findings` record to the delivery
 context using `workflow: inspect`, its exact ID and content, and the frozen
-head SHA. Follow `./work.md` in resumed caller mode.
+head SHA. Follow `../skills/work/SKILL.md` in resumed caller mode.
 
 When no blocking finding exists, run from this file's directory:
 
