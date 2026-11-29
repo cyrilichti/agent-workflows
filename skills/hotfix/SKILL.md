@@ -1,9 +1,6 @@
 ---
 name: hotfix
-description: >-
-  When explicitly invoked with `/hotfix` or `$hotfix`, turn an urgent bug
-  report directly into one provider-backed item and continue to `/pick` for
-  the item recap and plan approval.
+description: Create an item for an urgent bug and start delivery.
 disable-model-invocation: true
 ---
 
