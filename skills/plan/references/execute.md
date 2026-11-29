@@ -40,8 +40,8 @@ cat ../../planning-and-task-breakdown/SKILL.md ../../source-driven-development/S
 
 Announce each newly loaded Skill.
 
-When a project convention could affect the deliverables, apply `find` to that
-planning decision before defining the deliverables.
+If a project convention could affect the deliverables, use the `guidelines`
+skill’s `find` mode before deciding what to deliver.
 
 Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
