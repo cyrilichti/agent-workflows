@@ -66,6 +66,7 @@ Stop before deployment unless the downloaded repository contains:
 - `AGENTS.md`;
 - `agent-workflows.example.yaml`;
 - `.gitignore`;
+- `memory/adr/index.md`;
 - `skills-lock.json`;
 - every fully managed directory listed in Rules.
 
@@ -91,6 +92,10 @@ Create `.agents/plans` when absent. Otherwise preserve it and all of its
 contents exactly. Do not copy the downloaded `plans` directory. Create
 `.agents/plans/.gitkeep` when that file is absent, and leave every other file
 in `.agents/plans` unchanged.
+
+If `memory/adr/index.md` is absent, copy the downloaded index and add links to
+numbered ADRs already in `memory/adr/`. Preserve the project's existing index
+and ADRs during deployment.
 
 Do not copy the repository metadata, documentation site, build output,
 dependencies, or unrelated root files.
@@ -224,6 +229,7 @@ Before reporting success, verify:
   the test files defined in Rules and accounting for dependencies restored under
   `.agents/skills`;
 - `.agents/plans` still contains every pre-existing consuming-project plan;
+- `memory/adr/index.md` exists and any pre-existing index is preserved;
 - the root `.gitignore` contains exactly one derived block and preserves every
   project-owned line in order;
 - the project lock contains every downloaded Skill entry;

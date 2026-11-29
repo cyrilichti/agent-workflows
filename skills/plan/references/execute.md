@@ -46,7 +46,7 @@ skill’s `find` mode before deciding what to deliver.
 Before choosing an approach, open the project's `memory/adr/index.md`.
 Read the linked architecture decision records (ADRs) relevant to the work.
 Use the decisions in force and resolve conflicts through Step 3 before
-approval. If the index is missing, check numbered ADR files directly.
+approval.
 
 Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
@@ -171,15 +171,12 @@ Use its bundled Nygard template and writing guide to draft each approved ADR
 with status `Accepted`. This procedure supplies the approved decision and
 owns the destination, numbering, and index.
 
-Create `memory/adr/` if needed.
 Number new ADR files sequentially above the highest existing number, starting
 at `0001`, and use filenames such as `0001-short-decision-title.md`. Preserve
 existing files and reuse matching records on retry.
 
-Update `memory/adr/index.md` with a relative Markdown link for each record,
-using its ADR title as the link text. When creating the index, start
-with a heading and include any existing numbered ADRs. Preserve existing
-entries and add each new file once. Finish recording and indexing the ADRs
-before returning the approved plan.
+Add one relative link per new ADR to `memory/adr/index.md`, using its title
+as the link text. Return the approved plan once the ADRs are recorded and
+indexed.
 
 Return the approved plan to the calling context branch after this step.
