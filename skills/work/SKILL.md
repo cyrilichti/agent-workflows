@@ -1,8 +1,6 @@
 ---
 name: work
-description: >-
-  Take a ticket as standalone input and execute its approved plan through
-  readiness and inspection.
+description: Take a ticket and execute its approved plan.
 disable-model-invocation: true
 ---
 
