@@ -24,3 +24,5 @@ skills/*
 # Local Docker configuration and credentials
 .env
 .local/
+/memory/conversations/*
+!/memory/conversations/.gitkeep

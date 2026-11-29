@@ -31,12 +31,12 @@ export class CodexProcessService {
       signal.addEventListener('abort', abort, { once: true });
       if (signal.aborted) abort();
       child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk) => this.capture.append(child, state, chunk, options.responseOnly));
+      child.stdout.on('data', (chunk) => this.capture.append(child, state, chunk));
       child.stdin.on('error', () => {});
       child.on('error', () => { state.failure = new ProviderError('codex_start', 'Codex could not start.'); });
       child.on('close', (code) => {
         signal.removeEventListener('abort', abort);
-        if (state.pendingLine.trim()) this.capture.recordItemCompletion(state, state.pendingLine, options.responseOnly, child);
+        if (state.pendingLine.trim()) this.capture.recordItemCompletion(state, state.pendingLine);
         try {
           resolve(this.completion.complete(context, state, options.model ?? 'configured-default', code));
         } catch (error) {

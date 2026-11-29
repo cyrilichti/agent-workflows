@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-import conversation
-from conversation import admit, drain, history_path, path_key, process_event, queued_users, user_directory
+import conversation_worker as conversation
+from conversation_worker import admit, drain, history_path, open_history, path_key, process_event, user_directory
 
 
 def event(message_id, user="Alice", thread="Root"):
@@ -74,7 +74,7 @@ class AdmissionTest(unittest.TestCase):
                 release.set()
             self.assertEqual(worker.result(3), 2)
         self.assertEqual(processed, ["B1", "A1", "A2"])
-        self.assertEqual(queued_users(self.root), [])
+        self.assertFalse(list(user_directory(self.root, "pending", a1).glob("*.json")))
 
     def test_failed_processing_leaves_pending_user_for_recovery(self):
         message = event("A1")
@@ -85,7 +85,7 @@ class AdmissionTest(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             drain(self.root, message, fail)
-        self.assertEqual(queued_users(self.root), [dict(platform="rocketchat", workspace_id="local", user_id="Alice")])
+        self.assertEqual(len(list(user_directory(self.root, "pending", message).glob("*.json"))), 1)
         self.assertEqual(drain(self.root, message, lambda *_: None), 1)
         self.assertEqual(admit(self.root, message), "completed")
 
@@ -102,21 +102,23 @@ class AdmissionTest(unittest.TestCase):
                 admit(self.root, a2)
             return original(file, operation)
 
-        with patch("conversation.fcntl.flock", flock):
+        with patch("conversation_worker.fcntl.flock", flock):
             self.assertEqual(drain(self.root, a1, lambda *_: None), 2)
 
     def test_recovers_an_uncertain_post_without_duplicate_inference_or_history(self):
         a1, a2 = event("A1"), event("A2")
         for message in (a1, a2):
             admit(self.root, message)
-        config = {"answerUrl": "http://bridge/answer", "bridgeToken": "test", "answerTimeout": 5,
-                  "rocketUrl": "http://rocket", "agentId": "Agent", "agentToken": "test"}
+        config = {"modelUrl": "http://bridge/", "bridgeToken": "test",
+                  "providerUrl": "http://rocket", "botUserId": "Agent", "botToken": "test",
+                  "historyDirectory": str(self.root / "history")}
         requests, posts = [], {}
 
         def request(url, _headers, payload=None, timeout=None):
-            if url == config["answerUrl"]:
-                requests.append(payload)
-                return 200, {"text": f'answer to {payload["text"]}'}
+            if url == config["modelUrl"]:
+                data = json.loads(payload["prompt"].splitlines()[-1])
+                requests.append(data)
+                return 200, {"status": "completed", "text": f'answer to {data["text"]}'}
             if "getMessage" in url:
                 stored = posts[url.split("msgId=")[-1]]
                 return 200, {"success": True, "message": stored}
@@ -129,7 +131,7 @@ class AdmissionTest(unittest.TestCase):
         def process(message, path):
             process_event(self.root, message, path, config)
 
-        with patch("conversation.request_json", request):
+        with patch("conversation_worker.request_json", request):
             with self.assertRaises(TimeoutError):
                 drain(self.root, a1, process)
             self.assertEqual(drain(self.root, a1, process), 2)
@@ -138,9 +140,18 @@ class AdmissionTest(unittest.TestCase):
         self.assertIn("answer to A1", requests[1]["history"])
         self.assertEqual(len(posts), 2)
         self.assertTrue(all(reply["tmid"] == "Root" for reply in posts.values()))
-        history = history_path(self.root, a1).read_text()
+        history = history_path(Path(config["historyDirectory"]), a1).read_text()
         self.assertEqual(history.count("<!-- event:A1 -->"), 1)
         self.assertEqual(history.count("<!-- event:A2 -->"), 1)
         self.assertNotEqual(history_path(self.root, a1), history_path(self.root, event("A1", thread="Other")))
         self.assertNotEqual(str(history_path(self.root, a1)).lower(),
                             str(history_path(self.root, event("A1", user="alice"))).lower())
+
+    def test_moves_legacy_history_before_the_next_turn(self):
+        message = event("A1")
+        legacy = history_path(self.root / "memories", message)
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text("Previous answer", encoding="utf-8")
+        history = open_history(self.root, self.root / "history", message)
+        self.assertEqual(history.read_text(encoding="utf-8"), "Previous answer")
+        self.assertFalse(legacy.exists())

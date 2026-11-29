@@ -15,7 +15,6 @@ export type ProviderOptions = {
 export type CodexProviderOptions = {
   model?: string | undefined; workspace?: string | undefined; executable?: string | undefined;
   environment?: NodeJS.ProcessEnv | undefined; directory?: string | undefined; spawnImpl?: SpawnProcess;
-  responseOnly?: boolean;
 };
 
 export type CodexRunContext = {

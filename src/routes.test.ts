@@ -11,7 +11,6 @@ import { routes } from './routes.ts';
 import { HealthController } from './controllers/health.controller.ts';
 import { TaskController } from './controllers/task.controller.ts';
 import { ScriptController } from './controllers/script.controller.ts';
-import { ConversationController } from './controllers/conversation.controller.ts';
 import { tokenGuard } from './guards/token.guard.ts';
 import { MAX_HTTP_BODY_BYTES } from './config/keys.ts';
 
@@ -21,9 +20,6 @@ test('route declarations and imports have no startup effects', () => {
     ['GET', '/health', HealthController, 'reportHealth', undefined],
     ['POST', '/', TaskController, 'executeTask', tokenGuard],
     ['POST', '/scripts', ScriptController, 'executeScript', tokenGuard],
-    ['POST', '/webhooks/rocketchat', ConversationController, 'receive', undefined],
-    ['POST', '/conversation/drain', ConversationController, 'drain', tokenGuard],
-    ['POST', '/conversation/answer', ConversationController, 'answer', tokenGuard],
   ]);
   for (const { controller, action } of routes) {
     assert.equal(typeof controller.prototype[action], 'function');

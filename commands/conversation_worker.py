@@ -2,15 +2,17 @@
 """Persistent file queue for the Kestra conversation flow."""
 
 import fcntl
+from functools import lru_cache
 from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
 from pathlib import Path
 import re
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from time import monotonic, sleep
 from urllib.error import HTTPError
-from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -62,7 +64,7 @@ def user_directory(root, kind, event):
 def admit(root, event):
     for name in ("platform", "workspace_id", "conversation_id", "thread_id", "user_id", "event_id"):
         identifier(event[name])
-    if event["platform"] != "rocketchat" or not isinstance(event["text"], str) or not event["text"].strip():
+    if not isinstance(event["text"], str) or not event["text"].strip():
         raise ValueError("Invalid conversation event")
 
     pending = user_directory(root, "pending", event)
@@ -80,16 +82,6 @@ def admit(root, event):
         write_atomic(counter, str(sequence))
         write_atomic(pending / name, json.dumps({"sequence": sequence, "event": event}, ensure_ascii=False))
     return "queued"
-
-
-def queued_users(root):
-    pending = root / "pending"
-    return [
-        {"platform": directory.parent.parent.name, "workspace_id": directory.parent.name.rsplit("-", 1)[0],
-         "user_id": directory.name.rsplit("-", 1)[0]}
-        for directory in sorted(pending.glob("*/*/*"))
-        if directory.is_dir() and next(directory.glob("*.json"), None) is not None
-    ]
 
 
 def drain(root, key, process):
@@ -137,8 +129,19 @@ def request_json(url, headers, payload=None, timeout=15):
 
 
 def history_path(root, event):
-    return (root / "memories" / identifier(event["platform"]) / path_key(event["workspace_id"])
+    return (root / identifier(event["platform"]) / path_key(event["workspace_id"])
             / path_key(event["conversation_id"]) / path_key(event["thread_id"]) / f'{path_key(event["user_id"])}.md')
+
+
+def open_history(state_root, history_root, event):
+    history = history_path(history_root, event)
+    legacy = history_path(state_root / "memories", event)
+    if not history.exists() and legacy.is_file():
+        ensure_directory(history.parent)
+        os.replace(legacy, history)
+        sync_directory(history.parent)
+        sync_directory(legacy.parent)
+    return history
 
 
 def recent_history(path):
@@ -160,44 +163,66 @@ def record_turn(path, event, answer):
     write_atomic(path, f"{previous}{marker}\n\n### User\n\n{question}\n\n### Agent\n\n{reply}\n\n")
 
 
-def publish(event, answer, reply_id, config, already_attempted):
-    url = config["rocketUrl"] + "/api/v1/"
-    headers = {"X-User-Id": config["agentId"], "X-Auth-Token": config["agentToken"]}
+def model_prompt(skill, history, text):
+    instructions = f"{skill}\n\nConversation input (JSON)\n"
 
-    def verify(result):
-        message = result.get("message", {})
-        if (message.get("_id") != reply_id or message.get("rid") != event["conversation_id"]
-                or message.get("tmid") != event["thread_id"] or message.get("u", {}).get("_id") != config["agentId"]):
-            raise RuntimeError("Rocket.Chat returned a different reply identity")
+    def render(context):
+        return instructions + json.dumps({"history": context, "text": text})
 
-    if already_attempted:
-        status, response = request_json(url + "chat.getMessage?" + urlencode({"msgId": reply_id}), headers)
-        if status == 200 and response.get("success") is True:
-            verify(response)
-            return
-        if status not in (400, 404):
-            raise RuntimeError("Rocket.Chat reply reconciliation unavailable")
+    allowance = 16_000 - len(render(""))
+    if allowance < 0:
+        return None
+    context = history[-allowance:] if allowance else ""
+    prompt = render(context)
+    while len(prompt) > 16_000:
+        context = context[max(1, len(context) // 4):]
+        prompt = render(context)
+    return prompt
 
-    message = {"_id": reply_id, "rid": event["conversation_id"], "tmid": event["thread_id"], "msg": answer}
-    status, response = request_json(url + "chat.sendMessage", headers, {"message": message})
-    if status != 200 or response.get("success") is not True:
-        raise RuntimeError("Rocket.Chat did not confirm the reply")
-    verify(response)
+
+def generate_answer(config, event, history):
+    skill_file = Path(__file__).resolve().parent.parent / "skills" / "conversation" / "SKILL.md"
+    skill = skill_file.read_text(encoding="utf-8").split("---", 2)[-1].strip()
+    prompt = model_prompt(skill, history, event["text"])
+    if prompt is None:
+        return "Ce message est trop long pour un seul échange. Peux-tu le raccourcir ?"
+    request_id = "chat-" + sha256(json.dumps([event["workspace_id"], event["event_id"]]).encode()).hexdigest()[:32]
+    session_id = sha256(json.dumps([event["workspace_id"], event["thread_id"], event["user_id"]]).encode()).hexdigest()
+    headers = {"Authorization": f'Bearer {config["bridgeToken"]}'}
+    deadline = monotonic() + 15
+    with TemporaryDirectory(prefix="conversation-model-") as directory:
+        payload = {
+            "requestId": request_id, "directory": directory, "prompt": prompt, "timeoutMs": 120_000,
+            "trace": {"name": "conversation", "observationName": "answer-message",
+                      "tags": [event["platform"], "conversation"], "sessionId": session_id},
+        }
+        while True:
+            status, response = request_json(config["modelUrl"], headers, payload, timeout=125)
+            if status != 429 or monotonic() >= deadline:
+                break
+            sleep(1)
+    text = response.get("text")
+    if status != 200 or response.get("status") != "completed" or not isinstance(text, str) or not text.strip():
+        raise RuntimeError("The model did not return a response. The message remains queued.")
+    return text.strip()
+
+
+@lru_cache
+def provider_for(name):
+    path = Path(__file__).resolve().parent.parent / "providers" / identifier(name) / "conversation.py"
+    spec = spec_from_file_location("conversation_provider", path)
+    provider = module_from_spec(spec)
+    spec.loader.exec_module(provider)
+    return provider
 
 
 def process_event(root, event, record_path, config):
     record = json.loads(record_path.read_text(encoding="utf-8"))
     if record.get("published"):
         return
-    history = history_path(root, event)
+    history = open_history(root, Path(config["historyDirectory"]), event)
     if "answer" not in record:
-        status, response = request_json(
-            config["answerUrl"], {"Authorization": f'Bearer {config["bridgeToken"]}'},
-            {"history": recent_history(history), "text": event["text"]}, timeout=config["answerTimeout"],
-        )
-        if status != 200 or not isinstance(response.get("text"), str) or not response["text"].strip():
-            raise RuntimeError("Conversation skill did not return a response")
-        record["answer"] = response["text"]
+        record["answer"] = generate_answer(config, event, recent_history(history))
         write_atomic(record_path, json.dumps(record, ensure_ascii=False))
 
     record_turn(history, event, record["answer"])
@@ -208,7 +233,7 @@ def process_event(root, event, record_path, config):
 
     identity = (event["platform"], event["workspace_id"], event["conversation_id"], event["event_id"])
     reply_id = "agent" + sha256("/".join(identity).encode("ascii")).hexdigest()[:32]
-    publish(event, record["answer"], reply_id, config, already_attempted)
+    provider_for(event["platform"]).publish(event, record["answer"], reply_id, config, already_attempted, request_json)
     record["published"] = True
     write_atomic(record_path, json.dumps(record, ensure_ascii=False))
 
@@ -218,8 +243,6 @@ def main():
     operation = sys.argv[2]
     if operation == "admit":
         print(admit(root, json.load(sys.stdin)))
-    elif operation == "users":
-        print(json.dumps(queued_users(root)))
     elif operation == "drain":
         config = json.load(sys.stdin)
         print(drain(root, config["key"], lambda event, path: process_event(root, event, path, config)))

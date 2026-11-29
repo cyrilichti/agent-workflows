@@ -1,0 +1,130 @@
+---
+title: Conversation
+description: Answer incoming messages in their original thread and carry forward conversation history.
+---
+
+The `agent-workflows.conversation` flow answers requests from the configured messaging provider
+through the conversation skill in Codex CLI. It processes each user's messages
+in admission order and keeps Markdown history per user and thread. Each user
+has a separate queue and model requests share the bridge's existing inference
+capacity. See [messaging setup](#configure-conversations).
+
+## How Conversation runs
+
+The messaging provider calls `receive-message` in Kestra. The `queue-message` task runs
+a command through `/scripts` to validate and save the event. The command
+calls `start-message-processing`, which runs `process-message` for that
+user. The `resume-message` schedule uses a separate command through
+`/scripts` to find pending queues and start their processing.
+
+<div class="write-flow" role="group" aria-label="Conversation webhook, queue processing, threaded reply, and recovery">
+  <div class="write-flow__step write-flow__step--focus">
+    <small><code>receive-message</code></small>
+    <strong>Receive an incoming message</strong>
+    <span>Kestra calls <code>queue-message</code> through <code>/scripts</code>. The command checks the webhook token and stores the accepted message on disk.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small><code>start-message-processing</code></small>
+    <strong>Start work for this user</strong>
+    <span>Once the message is on disk, the intake command wakes the user's queue.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small><code>process-message</code></small>
+    <strong>Is the user's queue free?</strong>
+    <span>Free → lock the queue and process its messages. Busy → finish this execution while the active worker continues with the queue.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>Queue locked</small><span aria-hidden="true">↓</span></div>
+  <div class="write-flow__step">
+    <strong>Answer in the original thread</strong>
+    <span>The command reads the user's Markdown history, sends a request for the current message to the model, saves the exchange, and posts the answer through the configured bot.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <strong>Continue with the next message</strong>
+    <span>The worker repeats until the queue is empty, then releases the lock and checks for a message that arrived during release.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>Independent schedule</small></div>
+  <div class="write-flow__step write-flow__step--focus">
+    <small><code>resume-message</code></small>
+    <strong>Recover pending queues</strong>
+    <span>Once a minute, <code>resume-pending-messages</code> runs a TypeScript command through <code>/scripts</code>. The command checks the pending files and invokes <code>start-message-processing</code> for each user with work to resume.</span>
+  </div>
+</div>
+
+## What Conversation does
+
+<table class="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Accept the event</th>
+      <td>The intake command checks the provider's webhook token and filters bot events. Kestra waits for the intake command to finish. The event ID deduplicates webhook retries.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Select the queue</th>
+      <td><code>start-message-processing</code> starts <code>process-message</code>, which runs a command through <code>/scripts</code>. The command selects the queue by platform, workspace, and user.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Generate and save the answer</th>
+      <td>The command loads the history for the user and thread from <code>memory/conversations/</code>, then sends the current message and context to the generic model endpoint <code>/</code>. The bridge collects the inference trace. A busy endpoint leaves the message pending. A completed answer is saved before publishing.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Post and confirm the reply</th>
+      <td>The configured bot posts the answer in the channel and thread identified by the incoming message. If confirmation was interrupted, the worker checks the stable reply ID before attempting publication again.</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <th scope="row">Resume pending work</th>
+      <td>Failed or interrupted work remains on disk. Every minute, <code>resume-message</code> runs <code>resume-pending-messages</code> through <code>/scripts</code>. The TypeScript command searches <code>.local/conversation/pending/</code> and wakes each pending user through <code>start-message-processing</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+## Configure conversations
+
+The optional `conversation` flow receives messaging webhooks in Kestra. Commands
+manage the queue and history, call the model for the current request, and
+publish the reply through the selected provider. The host needs Python 3 for
+the file-locking worker.
+
+For the local Rocket.Chat example:
+
+1. Set `CONVERSATION_PROVIDER=rocketchat` in `.env` and set
+   `CONVERSATION_PROVIDER_URL` to your Rocket.Chat server. Set
+   `CONVERSATION_CHANNEL_ID` to the ID of `test-agent` and
+   `CONVERSATION_WEBHOOK_TOKEN` to the outgoing integration's token. Set
+   `CONVERSATION_BOT_USER_ID` and `CONVERSATION_BOT_TOKEN` to the ID and
+   personal access token of `agent`, which must be a member of `test-agent`.
+2. Generate `SECRET_CONVERSATION_WEBHOOK_KEY` with the same base64 command used
+   for the bridge token. Run `docker compose up -d kestra workflow-init` to
+   install the optional flow, then run the bridge with `npm start`.
+3. Point the Rocket.Chat outgoing integration for `test-agent` at the Kestra
+   `receive-message` webhook. For Docker on this host, use the following URL
+   pattern with the decoded value of `SECRET_CONVERSATION_WEBHOOK_KEY` in place
+   of `<key>`. Enable retries and include the configured trigger word, such as
+   `@agent`, in the initial message and each follow-up.
+
+```text
+http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
+```
+
+For another provider, add its webhook normalization and reply publishing in
+`providers/<provider>/`. Select the installed adapter with
+`CONVERSATION_PROVIDER`, configure its URL, credentials and channel, then
+point its outgoing integration at Kestra. The incoming event supplies the
+reply's channel and thread.
+
+Kestra waits for the intake command to write the event under
+`.local/conversation/pending/` before answering the webhook. One command
+processes each user's queue in admission order. Model requests use the
+bridge's existing inference capacity, so a busy model leaves the message
+pending for recovery. A scheduled run uses `/scripts` to run the TypeScript
+recovery command. Markdown histories live in
+`memory/conversations/` in the checkout, by room, thread and user. Directory
+and file names include a suffix to distinguish IDs that differ only by case
+on macOS volumes.
