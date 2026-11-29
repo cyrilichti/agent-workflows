@@ -13,7 +13,7 @@ are known. Otherwise, from this file's directory, read only the files below
 that are not already active:
 
 ```sh
-cat ../../../agents/item-writer.md ../../../templates/item.md
+cat ../../specialist/references/agents/item-writer.md ../../../templates/item.md
 ```
 
 Apply `item-writer` to the request, relevant conversation, and only references

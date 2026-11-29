@@ -18,7 +18,7 @@ From this file's directory, read only the files below that are not already
 active. Omit active paths from the `cat` command; skip it when none remain:
 
 ```sh
-cat ../../../agents/item-writer.md ../../../templates/authoring-context.md ../../../templates/item-understanding.md ../../../templates/item.md
+cat ../../specialist/references/agents/item-writer.md ../../../templates/authoring-context.md ../../../templates/item-understanding.md ../../../templates/item.md
 ```
 
 Build the `authoring-context` from `intention` and, for `update`, the official

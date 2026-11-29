@@ -57,7 +57,7 @@ not scan agent profiles to choose one.
 
 ## Activation
 
-Read `../../agents/<agent-name>.md` completely and apply it to `task_context`.
+Read `references/agents/<agent-name>.md` completely and apply it to `task_context`.
 
 ## Report
 
