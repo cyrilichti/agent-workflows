@@ -111,10 +111,13 @@ user. The `resume-message` schedule uses a separate command through
 2. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
    and start the bridge with `npm start` if it is not already running.
 
-3. **Set the outgoing webhook URL in Rocket.Chat.** Replace `<key>` with the original
-   key. If the integration uses a trigger word such as `@agent`, include it in each
-   message to the bot.
+3. **Configure the outgoing webhook in Rocket.Chat.** Select the same channel as
+   `CONVERSATION_CHANNEL_ID` and leave **Trigger Words** empty so Rocket.Chat
+   forwards replies as well. Replace `<key>` in the URL with the original key.
 
    ```text
    http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
    ```
+
+Start with `@agent`, then continue in the same thread without repeating the
+mention. Set `CONVERSATION_BOT_MENTION` if the bot uses a different mention.

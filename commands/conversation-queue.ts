@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ensureDirectory, identifier, pathKey, pendingFiles, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
+import { ensureDirectory, fileError, identifier, pathKey, pendingFiles, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
 
 export type QueueKey = { platform: string; workspace_id: string; user_id: string };
 export type ConversationEvent = QueueKey & {
@@ -23,7 +23,19 @@ export function userDirectory(root: string, kind: 'pending' | 'completed', key: 
   return join(root, kind, identifier(key.platform), pathKey(key.workspace_id), pathKey(key.user_id));
 }
 
-export async function admitMessage(root: string, event: ConversationEvent) {
+function hasPendingThread(directory: string, event: ConversationEvent) {
+  return pendingFiles(directory).some(name => {
+    try {
+      const { event: queued } = JSON.parse(readFileSync(join(directory, name), 'utf8')) as QueuedMessage;
+      return queued.conversation_id === event.conversation_id && queued.thread_id === event.thread_id;
+    } catch (error) {
+      if (fileError(error, 'ENOENT')) return false;
+      throw error;
+    }
+  });
+}
+
+export async function admitMessage(root: string, event: ConversationEvent, existingHistory?: string) {
   identifier(event.conversation_id);
   identifier(event.thread_id);
   const name = pathKey(event.event_id) + '.json';
@@ -39,6 +51,10 @@ export async function admitMessage(root: string, event: ConversationEvent) {
       try {
         if (existsSync(join(pending, name))) return 'pending';
         if (existsSync(join(completed, name))) return 'completed';
+        // A completed message has its history in place before leaving the pending directory.
+        if (existingHistory && !hasPendingThread(pending, event) && !existsSync(existingHistory)) {
+          return 'ignored';
+        }
 
         const counter = join(pending, 'sequence');
         const sequence = (existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0) + 1;

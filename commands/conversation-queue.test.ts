@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -53,4 +53,19 @@ test('leaves a failed message pending and releases its processing lock', async t
   assert.equal(await admitMessage(root, message), 'pending');
   assert.equal(await drainMessages(root, message, async () => {}), 1);
   assert.equal(await admitMessage(root, message), 'completed');
+});
+
+test('admits a reply only if its thread has a pending message or existing history', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-queue-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const history = join(root, 'history.md');
+  const first = event('First');
+  const followup = event('Followup');
+  assert.equal(await admitMessage(root, followup, history), 'ignored');
+  await admitMessage(root, first);
+  assert.equal(await admitMessage(root, { ...followup, thread_id: 'Other' }, history), 'ignored');
+  assert.equal(await admitMessage(root, { ...followup, user_id: 'Bob' }, history), 'ignored');
+  assert.equal(await admitMessage(root, followup, history), 'queued');
+  await drainMessages(root, first, async () => { writeFileSync(history, 'Previous exchange'); });
+  assert.equal(await admitMessage(root, event('Later'), history), 'queued');
 });

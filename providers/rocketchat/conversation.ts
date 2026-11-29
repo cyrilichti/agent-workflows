@@ -13,15 +13,18 @@ export function normalizeConversationEvent(input: Record<string, unknown>, confi
   const message = typeof input.text === 'string' ? input.text.trim() : '';
   const triggerWord = typeof input.trigger_word === 'string' ? input.trigger_word.trim() : '';
   const firstWord = message.split(/\s+/, 1)[0];
-  const text = triggerWord && firstWord?.toLowerCase() === triggerWord.toLowerCase()
-    ? message.slice(firstWord.length).trim()
-    : message;
-  if (!text) return;
+  const mention = config.botMention || (triggerWord.startsWith('@') ? triggerWord : '@agent');
+  const mentioned = firstWord?.toLowerCase() === mention.toLowerCase();
+  const text = mentioned ? message.slice(firstWord.length).trim() : message;
+  if (!text || (!mentioned && !input.tmid)) return;
   const eventId = identifier(input.message_id);
   return {
-    platform: 'rocketchat' as const, workspace_id: identifier(config.workspaceId),
-    conversation_id: identifier(input.channel_id), thread_id: identifier(input.tmid ?? eventId),
-    user_id: identifier(input.user_id), event_id: eventId, text,
+    requiresExistingThread: !mentioned,
+    event: {
+      platform: 'rocketchat' as const, workspace_id: identifier(config.workspaceId),
+      conversation_id: identifier(input.channel_id), thread_id: identifier(input.tmid ?? eventId),
+      user_id: identifier(input.user_id), event_id: eventId, text,
+    },
   };
 }
 
