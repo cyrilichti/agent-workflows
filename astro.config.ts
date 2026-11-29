@@ -16,7 +16,7 @@ export default defineConfig({
       },
       favicon: '/favicon.svg',
       description:
-        'Move from work item to merged request with workflows that select the right skills, keep mutations explicit, and synchronize your providers.',
+        'Move from work item to merged request with delivery skills that route specialized work, keep mutations explicit, and synchronize your providers.',
       customCss: ['./docs/styles/custom.css'],
       editLink: {
         baseUrl:

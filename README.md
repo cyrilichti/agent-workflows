@@ -4,7 +4,7 @@
 
 [Documentation](https://cyrilichti.github.io/agent-workflows/) ·
 [Installation](https://cyrilichti.github.io/agent-workflows/installation/) ·
-[Workflows](https://cyrilichti.github.io/agent-workflows/workflows/) ·
+[Skills](https://cyrilichti.github.io/agent-workflows/skills/) ·
 [Sandbox][sandbox] ·
 [Orchestration](https://cyrilichti.github.io/agent-workflows/orchestration/)
 
@@ -41,7 +41,7 @@ Use the same delivery workflows with your agent or through orchestration. This n
     <td valign="middle">
       <h3>Code with your agent</h3>
       <p>Describe your goal in natural language. A focused workflow guides the conversation and selects the right skill for each step, from shaping the ticket to delivery.</p>
-      <p><a href="https://cyrilichti.github.io/agent-workflows/workflows/">Explore the workflows →</a></p>
+      <p><a href="https://cyrilichti.github.io/agent-workflows/skills/">Explore the delivery skills →</a></p>
     </td>
   </tr>
 </table>
@@ -56,11 +56,11 @@ request.
 
 [Prepare or remove a sandbox →][sandbox]
 
-[sandbox]: https://cyrilichti.github.io/agent-workflows/workflows/sandbox/
+[sandbox]: https://cyrilichti.github.io/agent-workflows/skills/sandbox/
 
 ## Install in your project
 
-Node.js 24 or later must be available in the environment where your coding agent runs workflows.
+Node.js 24 or later must be available in the environment where your coding agent runs the delivery skills.
 
 From the project root, install the bootstrap skill:
 
@@ -68,7 +68,7 @@ From the project root, install the bootstrap skill:
 npx skills add cyrilichti/agent-workflows --skill agent-workflows
 ```
 
-Then invoke `/agent-workflows` in your coding agent to install or update the workflow instructions and choose your providers. Follow the [installation guide](https://cyrilichti.github.io/agent-workflows/installation/) for prerequisites and setup.
+Then invoke `/agent-workflows` in your coding agent to install or update the delivery skills and choose your providers. Follow the [installation guide](https://cyrilichti.github.io/agent-workflows/installation/) for prerequisites and setup.
 
 ## Connect your tools
 
@@ -113,13 +113,13 @@ Choose a work tracker and a code host. Orchestration also needs an AI provider.
 ## Roadmap
 
 - [x] Provide Skills that can be used independently for each stage of development.
-- [x] Route requests through `AGENTS.md` and coordinate Skills through workflows.
+- [x] Route requests to delivery skills through `AGENTS.md`.
 - [x] Match specialized agent profiles with the Skills suited to each task.
 - [x] Orchestrate the delivery cycle with Kestra and the bridge.
 - [x] Trace the bridge's AI calls in Langfuse.
 - [x] Use hybrid agent workflows that combine agent instructions with programmatic steps.
 - [x] Reduce token use by limiting the context reinjected after each command.
-- [x] Add a hotfix workflow.
+- [x] Add a hotfix skill.
 - [x] Use sandboxes when running agent workflows.
 - [ ] Define RAG for installed projects.
 
