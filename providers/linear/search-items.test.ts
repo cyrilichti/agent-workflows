@@ -18,5 +18,6 @@ test('retries the search with Markdown code formatting for a slash command', t =
   });
 
   assert.equal(findMatches('Run /pick')[0]?.provider_id, 'issue');
-  assert.deepEqual(cli.mock.calls.map(call => call.arguments[1][2]), ['query=Run /pick', 'query=Run `/pick`']);
+  assert.deepEqual(cli.mock.calls.map(call => call.arguments[1]?.[2]),
+    ['query=Run /pick', 'query=Run `/pick`']);
 });

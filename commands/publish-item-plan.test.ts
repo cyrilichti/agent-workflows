@@ -19,7 +19,8 @@ test('Linear publishes the exact authoritative plan and requires a comment link'
     return '✓ Added comment to issue ICY-137\nhttps://linear.app/example/issue/ICY-137/x#comment-abc\n';
   }, () => plan);
   assert.equal(result.published, true);
-  assert.match(result.comment_url!, /#comment-abc$/);
+  assert.ok('comment_url' in result);
+  assert.match(result.comment_url, /#comment-abc$/);
   assert.throws(() => publishItemPlan('linear', input, (_program, args) => args.includes('api')
     ? JSON.stringify({ data: { issue: { identifier: 'ICY-137' } } }) : '✓ Added comment',
     () => plan), /identify/);
@@ -42,6 +43,7 @@ test('ClickUp fences exact plan content and requires a created comment ID', () =
     assert.deepEqual(args.slice(6), ['--markdown', '--output', 'json']);
     return '{"id":"comment-1"}';
   }, () => content);
+  assert.ok('comment_id' in result);
   assert.equal(result.comment_id, 'comment-1');
   assert.throws(() => publishItemPlan('clickup', input, () => '{}', () => content),
     /identify/);
