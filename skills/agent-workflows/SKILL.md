@@ -93,9 +93,9 @@ contents exactly. Do not copy the downloaded `plans` directory. Create
 `.agents/plans/.gitkeep` when that file is absent, and leave every other file
 in `.agents/plans` unchanged.
 
-If `memory/adr/index.md` is absent, copy the downloaded index and add links to
-numbered ADRs already in `memory/adr/`. Preserve the project's existing index
-and ADRs during deployment.
+Install the supplied `memory/adr/index.md` as project memory. Preserve the
+project's existing index and ADRs. Include existing numbered ADRs in a new
+index.
 
 Do not copy the repository metadata, documentation site, build output,
 dependencies, or unrelated root files.
