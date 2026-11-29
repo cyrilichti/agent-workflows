@@ -66,7 +66,6 @@ Stop before deployment unless the downloaded repository contains:
 - `AGENTS.md`;
 - `agent-workflows.example.yaml`;
 - `.gitignore`;
-- `memory/adr/index.md`;
 - `skills-lock.json`;
 - every fully managed directory listed in Rules.
 
@@ -93,9 +92,9 @@ contents exactly. Do not copy the downloaded `plans` directory. Create
 `.agents/plans/.gitkeep` when that file is absent, and leave every other file
 in `.agents/plans` unchanged.
 
-Install the supplied `memory/adr/index.md` as project memory. Preserve the
-project's existing index and ADRs. Include existing numbered ADRs in a new
-index.
+If the project has no `memory/adr/index.md`, create it with the heading
+`# Architecture decision records`. Treat `memory/adr/` as project-owned
+and skip ADR setup when the index already exists.
 
 Do not copy the repository metadata, documentation site, build output,
 dependencies, or unrelated root files.
