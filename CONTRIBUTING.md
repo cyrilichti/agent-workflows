@@ -34,7 +34,7 @@ A delivery skill contribution normally includes:
 | --- | --- |
 | `skills/<name>/SKILL.md` | Entry point, routing, approvals, and boundaries |
 | `skills/<name>/references/` | Detailed procedures and supporting material when needed |
-| `goals/<name>-complete.md` | Outcome, success criteria, validation, and stop conditions |
+| `goals/<name>.md` | Outcome, success criteria, validation, and stop conditions |
 | `skills/<name>/agents/openai.yaml` | Optional OpenAI/Codex display metadata |
 | `docs/skills/<name>.mdx` | User documentation for the delivery command |
 
