@@ -62,6 +62,14 @@ export default defineConfig({
             { label: '/done', slug: 'skills/done' },
           ],
         },
+        {
+          label: 'Orchestration',
+          items: [
+            { label: 'Overview', slug: 'orchestration' },
+            { label: 'work', slug: 'orchestration/work' },
+            { label: 'cleanup', slug: 'orchestration/cleanup' },
+          ],
+        },
       ],
       social: [
         {
