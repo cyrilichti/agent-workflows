@@ -1,0 +1,71 @@
+import { timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AppConfig } from '../types/app-config.types.ts';
+import { JsonHttpResponseService } from '../core/services/json-http-response.service.ts';
+import { HttpError } from '../core/errors/http.error.ts';
+import { TaskRequestService } from '../services/task-request.service.ts';
+import { isRecord } from '../helper.ts';
+
+type ConversationConfig = NonNullable<AppConfig['conversation']>;
+
+function identifier(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
+    throw new HttpError(400, 'invalid_message_identifier');
+  }
+  return value;
+}
+
+export function normalizeRocketEvent(input: unknown, config: ConversationConfig) {
+  const supplied = Buffer.from(isRecord(input) && typeof input.token === 'string' ? input.token : '');
+  const expected = Buffer.from(config.webhookToken);
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected) || !isRecord(input)) {
+    throw new HttpError(401, 'unauthorized');
+  }
+  if (input.channel_id !== config.roomId || input.user_id === config.agentId || input.bot === true || input.isEdited === true) {
+    return undefined;
+  }
+  if (typeof input.text !== 'string' || !input.text.trim()) return undefined;
+  const text = input.text.replace(/^@agent(?:\s+|$)/i, '').trim();
+  if (!text) return undefined;
+  const eventId = identifier(input.message_id);
+  return {
+    platform: 'rocketchat',
+    workspace_id: identifier(config.workspaceId),
+    conversation_id: identifier(input.channel_id),
+    thread_id: identifier(input.tmid ?? eventId),
+    user_id: identifier(input.user_id),
+    event_id: eventId,
+    text,
+  };
+}
+
+export class ConversationController {
+  private readonly requests = new TaskRequestService();
+  private readonly responses = new JsonHttpResponseService();
+  private readonly request: IncomingMessage;
+  private readonly response: ServerResponse;
+  private readonly config: AppConfig;
+  private readonly shutdown: AbortSignal;
+
+  constructor(request: IncomingMessage, response: ServerResponse, config: AppConfig, shutdown: AbortSignal) {
+    this.request = request;
+    this.response = response;
+    this.config = config;
+    this.shutdown = shutdown;
+  }
+
+  async receive(): Promise<void> {
+    const config = this.config.conversation;
+    if (!config) throw new HttpError(404, 'not_found');
+    const event = normalizeRocketEvent(await this.requests.parseTaskInput(this.request), config);
+    if (event) {
+      const response = await fetch(config.kestraWebhook, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),
+        signal: AbortSignal.any([this.shutdown, AbortSignal.timeout(5000)]),
+      }).catch(() => { throw new HttpError(503, 'conversation_unavailable'); });
+      await response.body?.cancel();
+      if (!response.ok) throw new HttpError(503, 'conversation_unavailable');
+    }
+    this.responses.send(this.response, 200, {});
+  }
+}

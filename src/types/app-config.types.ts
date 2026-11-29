@@ -6,6 +6,13 @@ export type AppConfig = {
   providerOptions: ProviderOptions;
   http: { host: string; port: number; token: string };
   execution: { enabled: boolean; timeoutMs: number };
+  conversation?: {
+    webhookToken: string;
+    kestraWebhook: string;
+    workspaceId: string;
+    roomId: string;
+    agentId: string;
+  };
   langfuse: {
     url: string; publicUrl: string; projectId: string; environment: string | undefined;
     publicKey: string; secretKey: string;

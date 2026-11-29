@@ -4,6 +4,7 @@ import { DEFAULT_TIMEOUT_MS, PROJECT_ROOT } from './keys.ts';
 import type { AppConfig } from '../types/app-config.types.ts';
 
 const env = { ...parseEnv(readFileSync('.env', 'utf8')), ...process.env };
+const conversationKey = Buffer.from(env.SECRET_CONVERSATION_WEBHOOK_KEY ?? '', 'base64').toString('utf8');
 
 export const appConfig = {
   providerName: env.AI_PROVIDER || 'codex',
@@ -24,6 +25,13 @@ export const appConfig = {
     enabled: env.INFERENCE_ENABLED === 'true',
     timeoutMs: Number(env.REQUEST_TIMEOUT_MS || DEFAULT_TIMEOUT_MS),
   },
+  conversation: env.ROCKETCHAT_WEBHOOK_TOKEN && conversationKey && env.ROCKETCHAT_ROOM_ID && env.ROCKETCHAT_AGENT_ID ? {
+    webhookToken: env.ROCKETCHAT_WEBHOOK_TOKEN,
+    kestraWebhook: `${(env.KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000').replace(/\/$/, '')}/api/v1/main/executions/webhook/agent-workflows/conversation/${encodeURIComponent(conversationKey)}`,
+    workspaceId: env.ROCKETCHAT_WORKSPACE_ID || 'local',
+    roomId: env.ROCKETCHAT_ROOM_ID,
+    agentId: env.ROCKETCHAT_AGENT_ID,
+  } : undefined,
   langfuse: {
     url: env.LANGFUSE_URL || 'http://localhost:3001',
     publicUrl: env.LANGFUSE_PUBLIC_URL || 'http://localhost:3001',
