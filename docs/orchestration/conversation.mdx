@@ -13,7 +13,7 @@ capacity. See [messaging setup](#configure-conversations).
 
 The messaging provider calls `receive-message` in Kestra. The `queue-message` task runs
 a command through `/scripts` to validate and save the event. The command
-calls `start-message-processing`, which runs `process-message` for that
+calls `start-message`, which runs `process-message` for that
 user. The `resume-message` schedule uses a separate command through
 `/scripts` to find pending queues and start their processing.
 
@@ -25,7 +25,7 @@ user. The `resume-message` schedule uses a separate command through
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
-    <small><code>start-message-processing</code></small>
+    <small><code>start-message</code></small>
     <strong>Start work for this user</strong>
     <span>Once the message is on disk, the intake command wakes the user's queue.</span>
   </div>
@@ -49,7 +49,7 @@ user. The `resume-message` schedule uses a separate command through
   <div class="write-flow__step write-flow__step--focus">
     <small><code>resume-message</code></small>
     <strong>Recover pending queues</strong>
-    <span>Once a minute, <code>resume-pending-messages</code> runs a TypeScript command through <code>/scripts</code>. The command checks the pending files and invokes <code>start-message-processing</code> for each user with work to resume.</span>
+    <span>Once a minute, <code>resume-pending</code> runs a TypeScript command through <code>/scripts</code>. The command checks the pending files and invokes <code>start-message</code> for each user with work to resume.</span>
   </div>
 </div>
 
@@ -65,7 +65,7 @@ user. The `resume-message` schedule uses a separate command through
     <tr>
       <td>2</td>
       <th scope="row">Select the queue</th>
-      <td><code>start-message-processing</code> starts <code>process-message</code>, which runs a command through <code>/scripts</code>. The command selects the queue by platform, workspace, and user.</td>
+      <td><code>start-message</code> starts <code>process-message</code>, which runs a command through <code>/scripts</code>. The command selects the queue by platform, workspace, and user.</td>
     </tr>
     <tr>
       <td>3</td>
@@ -80,7 +80,7 @@ user. The `resume-message` schedule uses a separate command through
     <tr>
       <td>5</td>
       <th scope="row">Resume pending work</th>
-      <td>Failed or interrupted work remains on disk. Every minute, <code>resume-message</code> runs <code>resume-pending-messages</code> through <code>/scripts</code>. The TypeScript command searches <code>memory/conversations/queue/pending/</code> and wakes each pending user through <code>start-message-processing</code>.</td>
+      <td>Failed or interrupted work remains on disk. Every minute, <code>resume-message</code> runs <code>resume-pending</code> through <code>/scripts</code>. The TypeScript command searches <code>memory/conversations/queue/pending/</code> and wakes each pending user through <code>start-message</code>.</td>
     </tr>
   </tbody>
 </table>
