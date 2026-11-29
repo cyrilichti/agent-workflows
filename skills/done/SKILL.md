@@ -1,8 +1,8 @@
 ---
 name: done
 description: >-
-  When explicitly invoked with `/done` or `$done`, squash-merge one linked
-  request and complete its official item.
+  Complete a pull or merge request on an explicit request in natural language
+  or an invocation of `/done` or `$done`.
 disable-model-invocation: true
 ---
 
@@ -25,8 +25,10 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | --- | --- |
 | `item` | Required item ID, native URL, title, or search phrase. |
 
-Invoking `/done` authorizes the eligible completion without another
-confirmation.
+An explicit request to complete a pull or merge request, including `/done`
+or `$done`, authorizes the eligible completion without another confirmation.
+If the intent to merge is unclear, clarify it before running the command.
+If the item reference is missing, ask for it before running the command.
 
 ---
 
