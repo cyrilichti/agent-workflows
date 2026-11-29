@@ -1,6 +1,7 @@
+import { normalizeSavedItem, parseMutationJson } from '../save-item.ts';
 import type { Input, Run } from '../../commands/save-item.ts';
 
-export function saveItem(input: Input, run: Run, parseJson: (output: string) => unknown): unknown {
+export function saveItem(input: Input, run: Run) {
   let output: unknown;
   const fields = 'success issue { id identifier title url state { name } }';
   if (input.mode === 'create') {
@@ -12,7 +13,7 @@ export function saveItem(input: Input, run: Run, parseJson: (output: string) => 
       ...(destination.project ? { projectId: destination.project } : {}),
       ...(input.parent_item_id ? { parentId: input.parent_item_id } : {}),
       title: input.title, description: input.body, useDefaultTemplate: false } };
-    output = parseJson(run('linear', ['api', '--variables-json',
+    output = parseMutationJson(run('linear', ['api', '--variables-json',
       JSON.stringify(variables), '--no-input'],
     `mutation CreateItem($payload: IssueCreateInput!) {
       issueCreate(input: $payload) { ${fields} }
@@ -21,7 +22,7 @@ export function saveItem(input: Input, run: Run, parseJson: (output: string) => 
     if (!input.item_id?.trim()) throw new Error('Existing item ID is required.');
     const variables = { id: input.item_id, payload: {
       title: input.title, description: input.body } };
-    output = parseJson(run('linear', ['api', '--variables-json',
+    output = parseMutationJson(run('linear', ['api', '--variables-json',
       JSON.stringify(variables), '--no-input'],
     `mutation UpdateItem($id: String!, $payload: IssueUpdateInput!) {
       issueUpdate(id: $id, input: $payload) { ${fields} }
@@ -33,5 +34,5 @@ export function saveItem(input: Input, run: Run, parseJson: (output: string) => 
   if (response.errors?.length || !mutation?.success || !mutation.issue) {
     throw new Error('Linear did not confirm the item mutation.');
   }
-  return mutation.issue;
+  return normalizeSavedItem(mutation.issue, input);
 }
