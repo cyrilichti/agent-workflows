@@ -99,7 +99,7 @@ continue to `/pick`.
 
 ### 5. Continue to Pick
 
-Follow `../../workflows/pick.md` with:
+Follow `../../skills/pick/SKILL.md` with:
 
 ```text
 item: saved item ID
