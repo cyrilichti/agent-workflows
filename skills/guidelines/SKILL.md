@@ -7,14 +7,14 @@ description: Record durable project conventions from user feedback, find convent
 
 Use the consuming project's repository root, including when these instructions
 are installed under `.agents/` or the project is checked out in a worktree.
-Keep the catalog in the project's `guidelines/` directory so it can be shared
-across sessions and preserved by workflow updates.
+Keep the catalog in the project's `memory/guidelines/` directory so it can
+be shared across sessions and preserved by workflow updates.
 
 ## Catalog
 
-`guidelines/index.md` is the entry point. Each entry is a relative Markdown
-link to a topic file followed by a brief condition that describes when to read
-it. For example:
+`memory/guidelines/index.md` is the entry point. Each entry is a relative
+Markdown link to a topic file followed by a brief condition that describes
+when to read it. For example:
 
 ```markdown
 - [HTTP controllers](http-controllers.md) — Adding or changing an HTTP endpoint or controller.
