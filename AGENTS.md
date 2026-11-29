@@ -7,7 +7,7 @@
    | Situation | Workflow |
    | --- | --- |
    | Prepare or tear down an isolated environment (`/sandbox` or `$sandbox`) | `workflows/sandbox.md` |
-   | Request to create or reformulate one ticket in natural language, or invoke `/write` or `$write` | `skills/write/SKILL.md` |
+   | Create or reformulate one item (`/write` or `$write`) | `skills/write/SKILL.md` |
    | Frame an urgent bug report and start delivery (`/hotfix` or `$hotfix`) | `skills/hotfix/SKILL.md` |
    | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `workflows/pick.md` |
    | Create an implementation plan (`/plan` or `$plan`) | `skills/plan/SKILL.md` |
