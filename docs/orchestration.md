@@ -108,30 +108,3 @@ the host bridge through `BRIDGE_URL`, which defaults to
 | Kestra | [http://localhost:3000](http://localhost:3000) | `KESTRA_ADMIN_EMAIL`, `KESTRA_ADMIN_PASSWORD` |
 | Langfuse | [http://localhost:3001](http://localhost:3001) | `LANGFUSE_ADMIN_EMAIL`, `LANGFUSE_ADMIN_PASSWORD` |
 | Bridge health | [http://localhost:8787/health](http://localhost:8787/health) | Public endpoint |
-
-## Configure Rocket.Chat conversations
-
-The optional `conversation` flow handles requests from the local `test-agent`
-room. It runs the conversation skill through Codex CLI and posts each answer as
-`agent` in the originating thread. The host bridge needs Python 3 and a
-writable local directory that supports Unix file locks.
-
-1. Set `ROCKETCHAT_WEBHOOK_TOKEN`, `ROCKETCHAT_ROOM_ID`, `ROCKETCHAT_AGENT_ID`,
-   and `ROCKETCHAT_AGENT_TOKEN` in `.env`. Use the outgoing integration's token
-   for the webhook and a personal access token belonging to `agent` for API
-   replies. The account must be a member of `test-agent`.
-2. Generate `SECRET_CONVERSATION_WEBHOOK_KEY` with the same base64 command used
-   for the bridge token. Run `docker compose up -d kestra workflow-init` to
-   install the optional flow, then restart the bridge with `npm start`.
-3. Set the Rocket.Chat outgoing integration for `#test-agent` to send message
-   events to `http://host.docker.internal:8787/webhooks/rocketchat` when the
-   Rocket.Chat container can reach the bridge there. Enable retries. With
-   `@agent` configured as a trigger word, include it on the initial message
-   and on each follow-up in the thread.
-
-The bridge acknowledges the webhook after writing the event to the host's
-`CONVERSATION_STATE_DIR`, which defaults to `.local/conversation`. One flow
-execution drains each user's queue in admission order. A scheduled run wakes
-pending queues after an interruption. The `memories` directory holds Markdown
-history per room, thread and user. Directory and file names include an ID
-suffix to distinguish IDs that differ only by case on macOS volumes.
