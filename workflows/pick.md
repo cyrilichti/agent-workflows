@@ -90,7 +90,8 @@ options:
 - Stop without changes
 ```
 
-On `Stop without changes`, stop. On `Refine item`, follow `./refine.md` with:
+On `Stop without changes`, stop. On `Refine item`, follow
+`../skills/refine/SKILL.md` with:
 
 ```text
 provider: resolved item provider

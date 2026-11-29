@@ -14,7 +14,7 @@
 
 ### 1. Draft the Decomposition
 
-Follow `./specialist.md` with:
+Follow `../../../workflows/specialist.md` with:
 
 ```text
 task_context:
@@ -25,7 +25,7 @@ task_context:
 Keep the selected specialist as sole author. It may inspect relevant technical
 context read-only.
 
-Have it load `../skills/to-tickets/SKILL.md` completely and apply only Steps
+Have it load `../../to-tickets/SKILL.md` completely and apply only Steps
 1–3 through `Draft vertical slices`. The provider-neutral draft must contain
 at least two useful children that can be delivered or verified separately and
 cover the parent scope exactly once. Prefer vertical slices for features; use
@@ -81,7 +81,7 @@ body exactly. Resolve `blocked_ref` to the child that displays `Blocked by` and
 is no blocker. Keep blocking relations outside child bodies. The preview does
 not include provider fields or imply creation.
 
-Then ask using `../templates/select-option.md` with:
+Then ask using `../../../templates/select-option.md` with:
 
 ```text
 question: What do you want to do with this decomposition?
@@ -99,7 +99,7 @@ options:
 
 ### 4. Create the Confirmed Decomposition
 
-Follow `./refine-create.md` with:
+Follow [Refine Create](create.md) with:
 
 ```text
 provider: resolved item provider

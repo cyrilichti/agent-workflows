@@ -23,7 +23,7 @@ input, report `stopped` without creating a child.
 For each child in preview order, run from this file's directory:
 
 ```sh
-node ../commands/create-child-item.ts <<'JSON'
+node ../../../commands/create-child-item.ts <<'JSON'
 {"parent_item":<complete official parent item JSON>,"child":{"title":"<confirmed child title>","body":"<confirmed child Markdown body>"}}
 JSON
 ```
@@ -37,7 +37,7 @@ When the official parent has the exact `agent-shaped` label, run from this
 file's directory once for every created child in preview order:
 
 ```sh
-node ../commands/apply-item-label.ts <<'JSON'
+node ../../../commands/apply-item-label.ts <<'JSON'
 {"item_id":"<created child item_reference>","label":"agent-shaped"}
 JSON
 ```
@@ -51,7 +51,7 @@ successful Step 2 results. For each group with a created blocked child and at
 least one created blocker, run from this file's directory:
 
 ```sh
-node ../commands/create-blocking-relations.ts <<'JSON'
+node ../../../commands/create-blocking-relations.ts <<'JSON'
 {"blocked_item_ref":"<created blocked child item_reference>","blocking_item_refs":["<created blocker item_reference>"]}
 JSON
 ```
