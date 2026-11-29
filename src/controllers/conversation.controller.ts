@@ -97,7 +97,18 @@ export class ConversationController {
       throw new HttpError(400, 'invalid_conversation_key');
     }
     const key = { platform: input.platform, workspace_id: input.workspace_id, user_id: identifier(input.user_id) };
-    const result = await runWorker('drain', config, key, this.shutdown, 3_540_000);
+    const { host, port, token } = this.config.http;
+    const loopback = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
+    const address = loopback.includes(':') ? `[${loopback}]` : loopback;
+    const result = await runWorker('drain', config, {
+      key,
+      answerUrl: `http://${address}:${port}/conversation/answer`,
+      bridgeToken: token,
+      answerTimeout: Math.min(this.config.execution.timeoutMs / 1000 + 5, 3535),
+      rocketUrl: config.rocketUrl,
+      agentId: config.agentId,
+      agentToken: config.agentToken,
+    }, this.connectedSignal(), 3_540_000);
     this.responses.send(this.response, 200, { processed: Number(result) });
   }
 
@@ -108,9 +119,16 @@ export class ConversationController {
     if (!isRecord(input) || typeof input.history !== 'string' || typeof input.text !== 'string' || !input.text.trim()) {
       throw new HttpError(400, 'invalid_conversation_prompt');
     }
-    const signal = AbortSignal.any([this.shutdown, AbortSignal.timeout(this.config.execution.timeoutMs)]);
+    const signal = AbortSignal.any([this.connectedSignal(), AbortSignal.timeout(this.config.execution.timeoutMs)]);
     const service = new ConversationInferenceService(this.config.providerOptions);
     this.responses.send(this.response, 200, { text: await service.answer(input.history, input.text, signal) });
+  }
+
+  private connectedSignal(): AbortSignal {
+    const disconnected = new AbortController();
+    this.response.once('close', () => disconnected.abort());
+    if (this.response.destroyed) disconnected.abort();
+    return AbortSignal.any([this.shutdown, disconnected.signal]);
   }
 
   private async wakeFlow(config: ConversationConfig, event: QueueKey): Promise<void> {

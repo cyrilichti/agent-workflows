@@ -12,8 +12,10 @@ export type AppConfig = {
     workspaceId: string;
     roomId: string;
     agentId: string;
+    agentToken: string;
+    rocketUrl: string;
     stateDirectory: string;
-  };
+  } | undefined;
   langfuse: {
     url: string; publicUrl: string; projectId: string; environment: string | undefined;
     publicKey: string; secretKey: string;

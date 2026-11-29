@@ -4,8 +4,10 @@ from pathlib import Path
 from threading import Event
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from conversation import admit, drain, queued_users, user_directory
+import conversation
+from conversation import admit, drain, history_path, path_key, process_event, queued_users, user_directory
 
 
 def event(message_id, user="Alice", thread="Root"):
@@ -27,20 +29,21 @@ class AdmissionTest(unittest.TestCase):
             outcomes = list(pool.map(lambda _: admit(self.root, message), range(5)))
         self.assertCountEqual(outcomes, ["queued", "pending", "pending", "pending", "pending"])
         pending = user_directory(self.root, "pending", message)
-        self.assertEqual(list(pending.glob("*.json")), [pending / "A1.json"])
+        self.assertEqual(list(pending.glob("*.json")), [pending / f'{path_key("A1")}.json'])
 
     def test_admission_order_and_completed_deduplication(self):
         first, second = event("z"), event("a")
         for message in (first, second):
             self.assertEqual(admit(self.root, message), "queued")
         pending = user_directory(self.root, "pending", first)
-        self.assertEqual(json.loads((pending / "z.json").read_text())["sequence"], 1)
-        self.assertEqual(json.loads((pending / "a.json").read_text())["sequence"], 2)
+        z, a = (f"{path_key(value)}.json" for value in ("z", "a"))
+        self.assertEqual(json.loads((pending / z).read_text())["sequence"], 1)
+        self.assertEqual(json.loads((pending / a).read_text())["sequence"], 2)
         completed = user_directory(self.root, "completed", first)
         completed.mkdir(parents=True)
-        (pending / "z.json").rename(completed / "z.json")
+        (pending / z).rename(completed / z)
         self.assertEqual(admit(self.root, first), "completed")
-        self.assertFalse((pending / "z.json").exists())
+        self.assertFalse((pending / z).exists())
 
     def test_rejects_unsafe_identifiers(self):
         with self.assertRaises(ValueError):
@@ -85,3 +88,59 @@ class AdmissionTest(unittest.TestCase):
         self.assertEqual(queued_users(self.root), [dict(platform="rocketchat", workspace_id="local", user_id="Alice")])
         self.assertEqual(drain(self.root, message, lambda *_: None), 1)
         self.assertEqual(admit(self.root, message), "completed")
+
+    def test_enqueue_during_unlock_is_picked_up_by_current_drainer(self):
+        a1, a2 = event("A1"), event("A2")
+        admit(self.root, a1)
+        original = conversation.fcntl.flock
+        enqueue = True
+
+        def flock(file, operation):
+            nonlocal enqueue
+            if enqueue and operation == conversation.fcntl.LOCK_UN:
+                enqueue = False
+                admit(self.root, a2)
+            return original(file, operation)
+
+        with patch("conversation.fcntl.flock", flock):
+            self.assertEqual(drain(self.root, a1, lambda *_: None), 2)
+
+    def test_recovers_an_uncertain_post_without_duplicate_inference_or_history(self):
+        a1, a2 = event("A1"), event("A2")
+        for message in (a1, a2):
+            admit(self.root, message)
+        config = {"answerUrl": "http://bridge/answer", "bridgeToken": "test", "answerTimeout": 5,
+                  "rocketUrl": "http://rocket", "agentId": "Agent", "agentToken": "test"}
+        requests, posts = [], {}
+
+        def request(url, _headers, payload=None, timeout=None):
+            if url == config["answerUrl"]:
+                requests.append(payload)
+                return 200, {"text": f'answer to {payload["text"]}'}
+            if "getMessage" in url:
+                stored = posts[url.split("msgId=")[-1]]
+                return 200, {"success": True, "message": stored}
+            reply = {**payload["message"], "u": {"_id": "Agent"}}
+            posts[reply["_id"]] = reply
+            if len(posts) == 1:
+                raise TimeoutError("the server accepted the reply before disconnecting")
+            return 200, {"success": True, "message": reply}
+
+        def process(message, path):
+            process_event(self.root, message, path, config)
+
+        with patch("conversation.request_json", request):
+            with self.assertRaises(TimeoutError):
+                drain(self.root, a1, process)
+            self.assertEqual(drain(self.root, a1, process), 2)
+
+        self.assertEqual([request["text"] for request in requests], ["A1", "A2"])
+        self.assertIn("answer to A1", requests[1]["history"])
+        self.assertEqual(len(posts), 2)
+        self.assertTrue(all(reply["tmid"] == "Root" for reply in posts.values()))
+        history = history_path(self.root, a1).read_text()
+        self.assertEqual(history.count("<!-- event:A1 -->"), 1)
+        self.assertEqual(history.count("<!-- event:A2 -->"), 1)
+        self.assertNotEqual(history_path(self.root, a1), history_path(self.root, event("A1", thread="Other")))
+        self.assertNotEqual(str(history_path(self.root, a1)).lower(),
+                            str(history_path(self.root, event("A1", user="alice"))).lower())
