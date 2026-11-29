@@ -43,12 +43,10 @@ Announce each newly loaded Skill.
 If a project convention could affect the deliverables, use the `guidelines`
 skill’s `find` mode before deciding what to deliver.
 
-Before choosing an approach, open `memory/adr/index.md` at the consuming
-project's repository root. Read the architecture decision records (ADRs)
-linked by titles relevant to the work and use the decisions in force to shape
-the approach. Resolve conflicts through Step 3 before presenting the plan
-for approval. If the index is missing, check existing numbered ADR files
-directly. Continue when no ADR applies.
+Before choosing an approach, open the project's `memory/adr/index.md`.
+Read the linked architecture decision records (ADRs) relevant to the work.
+Use the decisions in force and resolve conflicts through Step 3 before
+approval. If the index is missing, check numbered ADR files directly.
 
 Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
@@ -173,7 +171,7 @@ Use its bundled Nygard template and writing guide to draft each approved ADR
 with status `Accepted`. This procedure supplies the approved decision and
 owns the destination, numbering, and index.
 
-Create `memory/adr/` at the consuming project's repository root if needed.
+Create `memory/adr/` if needed.
 Number new ADR files sequentially above the highest existing number, starting
 at `0001`, and use filenames such as `0001-short-decision-title.md`. Preserve
 existing files and reuse matching records on retry.
