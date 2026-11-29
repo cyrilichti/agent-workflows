@@ -4,7 +4,6 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import * as github from '../providers/github/update-request.ts';
 import * as gitlab from '../providers/gitlab/update-request.ts';
 import { requestRemoteForProject, resolveRequestForProject } from './resolve-request.ts';
-import type { GitHubRepository, GitLabRepository } from './resolve-version-repository.ts';
 
 type Request = ReturnType<typeof resolveRequestForProject>;
 type Context = {
@@ -48,23 +47,7 @@ function checkPlan(content: string): void {
   }
 }
 
-function repository(request: Request): GitHubRepository | GitLabRepository {
-  const url = new URL(request.url);
-  const path = url.pathname.split('/').filter(Boolean);
-  if (request.kind === 'pull_request') {
-    if (path.length !== 4 || path[2] !== 'pull' || Number(path[3]) !== request.request_id) {
-      throw new Error('Invalid pull request identity.');
-    }
-    return { host: url.host, owner: path[0]!, repo: path[1]! };
-  }
-  const marker = '/-/merge_requests/';
-  const index = url.pathname.indexOf(marker);
-  if (index < 0 || Number(url.pathname.slice(index + marker.length)) !== request.request_id) {
-    throw new Error('Invalid merge request identity.');
-  }
-  return { host: url.host, path: decodeURIComponent(url.pathname.slice(1, index)),
-    url: request.url.slice(0, request.url.indexOf(marker)) };
-}
+const adapters = { pull_request: github, merge_request: gitlab };
 
 function sameBody(left: string, right: string): boolean {
   return left.replace(/[\r\n]+$/, '') === right.replace(/[\r\n]+$/, '');
@@ -121,26 +104,16 @@ export function updateRequest(context: Context) {
     }
 
     const expectedHead = request.head_sha;
-    const repo = repository(request);
+    const adapter = adapters[request.kind].bindRequest(request.url, request.request_id);
     if (!sameBody(request.body, body)) {
       stage = 'replace_description';
-      if (request.kind === 'pull_request') {
-        github.replaceDescription(repo as GitHubRepository, request.request_id, body);
-      } else {
-        gitlab.replaceDescription(repo as GitLabRepository, request.request_id, body);
-      }
+      adapter.replaceDescription(body);
     }
 
     const title = request.title.replace(/^Draft:\s*/, '');
     if (request.draft || title !== request.title) {
       stage = 'mark_ready';
-      if (request.kind === 'pull_request') {
-        github.markReady(repo as GitHubRepository, request.request_id,
-          title === request.title ? undefined : title, request.draft);
-      } else {
-        gitlab.markReady(repo as GitLabRepository, request.request_id,
-          title === request.title ? undefined : title);
-      }
+      adapter.markReady(title === request.title ? undefined : title, request.draft);
     }
     stage = 'observe_request';
     request = readRequest();

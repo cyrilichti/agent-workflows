@@ -1,3 +1,4 @@
+import type { WorkItem } from '../../commands/read-item.ts';
 import { execFileSync } from 'node:child_process';
 
 type NativeStatus = { id: string; name: string; type?: string };
@@ -59,4 +60,9 @@ export function readStatuses(itemId: string, officialItem?: Record<string, unkno
 export function applyStatus(itemId: string, target: ItemStatus): ItemStatus {
   execFileSync('linear', ['issue', 'update', itemId, '--state', target.name, '--no-input']);
   return target;
+}
+
+export function readStatusesForWorkItem(item: WorkItem) {
+  return readStatuses(item.id, { state: item.status,
+    team: (item.destination as { team: unknown }).team, identifier: item.identifier });
 }

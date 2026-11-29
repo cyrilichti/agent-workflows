@@ -1,9 +1,11 @@
+import { resolveDiffBase as github } from '../providers/github/read-local-review-snapshot.ts';
+import { resolveDiffBase as gitlab } from '../providers/gitlab/read-local-review-snapshot.ts';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { requestRemoteForProject, resolveRequestForProject } from './resolve-request.ts';
 
-type Comparison = { base_sha: string; head_sha: string; start_sha?: string };
+export type Comparison = { base_sha: string; head_sha: string; start_sha?: string };
 type Request = {
   request_id: number;
   kind: 'pull_request' | 'merge_request';
@@ -18,7 +20,7 @@ type Request = {
   comparison?: Comparison;
   review_activity?: unknown;
 };
-type Git = (...args: string[]) => string;
+export type Git = (...args: string[]) => string;
 
 function git(root: string, ...args: string[]): string {
   const result = spawnSync('git', args, {
@@ -75,6 +77,8 @@ function linesInPatch(patch: string): { old_lines: number[]; new_lines: number[]
   return { old_lines, new_lines };
 }
 
+const adapters = { pull_request: github, merge_request: gitlab };
+
 export function readLocalReviewSnapshot(root: string, request: Request,
   runGit: Git = (...args) => git(root, ...args), expectedHead?: string) {
   if (!request.comparison || !request.review_activity) {
@@ -95,22 +99,7 @@ export function readLocalReviewSnapshot(root: string, request: Request,
   }
   ensureCommit(root, comparison.base_sha, runGit);
   ensureCommit(root, comparison.head_sha, runGit);
-  let base = comparison.base_sha;
-  if (request.kind === 'pull_request') {
-    const bases = runGit('merge-base', '--all', base, comparison.head_sha).trim().split('\n');
-    if (bases.length !== 1 || !/^[0-9a-f]{40,64}$/i.test(bases[0]!)) {
-      throw new Error('GitHub request has no unique merge base.');
-    }
-    base = bases[0]!;
-  } else {
-    if (!comparison.start_sha || !/^[0-9a-f]{40,64}$/i.test(comparison.start_sha)) {
-      throw new Error('GitLab diff start SHA is unavailable.');
-    }
-    ensureCommit(root, comparison.start_sha, runGit);
-    if (runGit('merge-base', comparison.start_sha, comparison.head_sha).trim() !== base) {
-      throw new Error('GitLab diff base does not match local history.');
-    }
-  }
+  const base = adapters[request.kind](comparison, runGit, sha => ensureCommit(root, sha, runGit));
   const args = ['diff', '--no-ext-diff', '--no-color', '--find-renames'];
   const diff = runGit(...args, '--binary', '--unified=3', base, comparison.head_sha);
   const changed_files = runGit(...args, '--name-only', '-z', base, comparison.head_sha)

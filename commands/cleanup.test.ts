@@ -16,6 +16,9 @@ function run(t: TestContext, ...args: string[]) {
     'commands/read-item.ts', 'commands/resolve-item-provider.ts',
     'providers/clickup/read-item.ts', 'providers/linear/read-item.ts',
     'providers/clickup/cleanup-items.ts', 'providers/linear/cleanup-items.ts',
+    'providers/cleanup-request.ts', 'providers/github/cleanup-request.ts',
+    'providers/gitlab/cleanup-request.ts', 'providers/github/resolve-version-repository.ts',
+    'providers/gitlab/resolve-version-repository.ts',
   ]) {
     const destination = join(root, file);
     mkdirSync(dirname(destination), { recursive: true });

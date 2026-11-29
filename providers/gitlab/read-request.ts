@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import type { GitLabRepository } from '../../commands/resolve-version-repository.ts';
-import type { ReadFields } from '../github/read-request.ts';
+import type { ReadFields } from '../../commands/resolve-request.ts';
 
 type MergeRequest = {
   iid: number;
@@ -80,4 +80,17 @@ export function readRequest(repository: GitLabRepository, requestId: number, fie
       head_sha: latest.head_commit_sha },
     review_activity: { discussions, approvals, reviewers },
   };
+}
+
+export function backlinkRequestId(value: string, repository: GitLabRepository): number | undefined {
+  const url = new URL(value);
+  const path = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const segments = repository.path.split('/');
+  if (url.host === repository.host && path.length === segments.length + 3 &&
+      segments.every((part, index) => path[index] === part) &&
+      path[segments.length] === '-' && path[segments.length + 1] === 'merge_requests' &&
+      /^\d+$/.test(path[segments.length + 2]!)) {
+    return Number(path[segments.length + 2]);
+  }
+  return undefined;
 }

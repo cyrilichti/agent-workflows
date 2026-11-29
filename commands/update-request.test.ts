@@ -30,7 +30,7 @@ if (args[0] === 'status') {
   if (args[2] === 'branch.fix/cta.remote') process.stdout.write('origin\\n');
   else process.exitCode = 1;
 } else if (args[0] === 'remote') {
-  process.stdout.write('https://github.com/acme/repo.git\\n');
+  process.stdout.write(process.env.TEST_REMOTE + '\\n');
 } else {
   process.stderr.write('Unexpected git command: ' + args.join(' '));
   process.exitCode = 2;
@@ -54,8 +54,27 @@ if (args[0] === 'api' && args.includes('PATCH')) {
   process.exitCode = 2;
 }
 `;
+const glabCli = `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const file = process.env.TEST_REQUEST_STATE;
+const state = JSON.parse(readFileSync(file, 'utf8'));
+if (args[0] === 'api' && args.at(-1) === 'projects/acme%2Fgroup%2Frepo/merge_requests/7') {
+  process.stdout.write(JSON.stringify(state));
+} else if (args[0] === 'mr' && args[1] === 'update' && args[2] === '7' &&
+    args[3] === '--repo' && args[4] === 'https://gitlab.example/acme/group/repo') {
+  if (args[5] === '--description') state.description = args[6];
+  else if (args[5] === '--ready') {
+    state.draft = false;
+    if (args[6] === '--title') state.title = args[7];
+  } else process.exit(2);
+  writeFileSync(file, JSON.stringify(state));
+} else {
+  process.exitCode = 2;
+}
+`;
 
-function fixture(t: test.TestContext) {
+function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'github') {
   const root = mkdtempSync(join(tmpdir(), 'update-request-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'commands'));
@@ -68,22 +87,30 @@ function fixture(t: test.TestContext) {
     copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
   }
   for (const provider of ['github', 'gitlab']) {
-    for (const name of ['read-request', 'update-request']) {
+    for (const name of ['read-request', 'update-request', 'resolve-version-repository']) {
       copyFileSync(resolve(`providers/${provider}/${name}.ts`),
         join(root, 'providers', provider, `${name}.ts`));
     }
   }
   writeFileSync(join(root, 'plans/cta.plan.md'), plan);
-  writeFileSync(join(root, 'agent-workflows.yaml'), 'version:\n  provider: github\n');
+  writeFileSync(join(root, 'agent-workflows.yaml'), `version:\n  provider: ${versionProvider}\n`);
   writeFileSync(join(root, 'bin/git'), gitCli, { mode: 0o755 });
   writeFileSync(join(root, 'bin/gh'), ghCli, { mode: 0o755 });
-  writeFileSync(join(root, 'request.json'), JSON.stringify({
+  writeFileSync(join(root, 'bin/glab'), glabCli, { mode: 0o755 });
+  const remote = versionProvider === 'github' ? 'https://github.com/acme/repo' :
+    'https://gitlab.example/acme/group/repo';
+  const request = versionProvider === 'github' ? {
     number: 7, title: 'Draft: Fix CTA', state: 'open', merged: false, draft: true,
     head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main' }, body: '',
-    html_url: 'https://github.com/acme/repo/pull/7',
-  }));
+    html_url: `${remote}/pull/7`,
+  } : {
+    iid: 7, title: 'Draft: Fix CTA', state: 'opened', draft: true,
+    source_branch: 'fix/cta', target_branch: 'main', sha: 'abc', description: '',
+    web_url: `${remote}/-/merge_requests/7`,
+  };
+  writeFileSync(join(root, 'request.json'), JSON.stringify(request));
   const env = { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`,
-    TEST_REQUEST_STATE: join(root, 'request.json') };
+    TEST_REQUEST_STATE: join(root, 'request.json'), TEST_REMOTE: `${remote}.git` };
   const context = { plan: 'plans/cta.plan.md', item: { id: 'ITEM-1' }, branch: 'fix/cta',
     request: { request_id: 7 } };
   return {
@@ -106,6 +133,18 @@ test('request update promotes a completed plan and returns the same request cont
   assert.equal(output.status, 'promoted');
   assert.equal(output.delivery_context.request.request_id, 7);
   assert.equal(f.state().body, plan);
+  assert.equal(f.state().draft, false);
+  assert.equal(f.state().title, 'Fix CTA');
+});
+
+test('request update publishes and promotes the configured GitLab request in a subgroup', (t) => {
+  const f = fixture(t, 'gitlab');
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const output = JSON.parse(result.stdout);
+  assert.equal(output.status, 'promoted');
+  assert.equal(output.delivery_context.request.url, 'https://gitlab.example/acme/group/repo/-/merge_requests/7');
+  assert.equal(f.state().description, plan);
   assert.equal(f.state().draft, false);
   assert.equal(f.state().title, 'Fix CTA');
 });

@@ -115,6 +115,7 @@ function fixture(itemProvider: 'clickup' | 'linear', versionProvider: 'github' |
     ['clickup', 'add-request-backlink'], ['linear', 'add-request-backlink'],
     ['clickup', 'apply-item-label'], ['linear', 'apply-item-label'],
     ['github', 'create-request'], ['gitlab', 'create-request'],
+    ['github', 'resolve-version-repository'], ['gitlab', 'resolve-version-repository'],
   ];
   for (const [provider, name] of adapterFiles) {
     const directory = join(root, 'providers', provider);
