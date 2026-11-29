@@ -11,7 +11,7 @@
 
 ### 1. Assess the Delivery Unit
 
-Run `../commands/assess-refinement-need.md` with:
+Run `../../../commands/assess-refinement-need.md` with:
 
 ```text
 context: task_context
@@ -21,7 +21,7 @@ Continue only on `refinement-not-needed`. On `needs-refinement`, return the exac
 findings to the caller in `workflow` mode, or report them and stop in
 `standalone` mode. Create no plan file before this decision.
 
-Follow `./specialist.md` once with `task_context` to activate the plan author.
+Follow `../../../workflows/specialist.md` once with `task_context` to activate the plan author.
 The author may inspect technical context read-only. Run the same assessment
 again if that inspection reveals separately deliverable units.
 
@@ -34,12 +34,12 @@ unverified external versioned fact; use it only to verify and cite that fact.
 Omit paths for Skills already active, and skip the command when none remain:
 
 ```sh
-cat ../skills/planning-and-task-breakdown/SKILL.md ../skills/source-driven-development/SKILL.md
+cat ../../planning-and-task-breakdown/SKILL.md ../../source-driven-development/SKILL.md
 ```
 
 Announce each newly loaded Skill.
 
-Write the plan under `../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
+Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
 when the filename exists. Its project-relative path is the canonical plan
 reference and its H1 is the plan name. Use only supplied or inspected context,
@@ -126,7 +126,7 @@ completion, or `/done`. In `standalone` mode, explain that approval covers the
 plan and, for an official item, publication and labeling, without starting
 delivery.
 
-Ask once with `../templates/select-option.md`:
+Ask once with `../../../templates/select-option.md`:
 
 ```text
 question: What do you want to do with this plan?

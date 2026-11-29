@@ -13,14 +13,14 @@ are known. Otherwise, from this file's directory, read only the files below
 that are not already active:
 
 ```sh
-cat ../agents/item-writer.md ../templates/item.md
+cat ../../../agents/item-writer.md ../../../templates/item.md
 ```
 
 Apply `item-writer` to the request, relevant conversation, and only references
 identified by the user. Ask it to return one lightweight item following
-`../templates/item.md`: a meaningful title and a free-form Markdown body
+`../../../templates/item.md`: a meaningful title and a free-form Markdown body
 containing the objective, problem, and expected outcome. Keep that item as
 transient context.
 
-Follow `./plan-execute.md` with the complete conversational or transient item
+Follow [Plan Execute](execute.md) with the complete conversational or transient item
 context as `task_context` and `entry_mode: standalone`.

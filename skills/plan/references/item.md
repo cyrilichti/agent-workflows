@@ -13,7 +13,7 @@ complete supplied item. If a required field is missing, run from this file's
 directory with its official ID or identifier:
 
 ```sh
-node ../commands/resolve-existing-item.ts --with-relations "<item ID or identifier>"
+node ../../../commands/resolve-existing-item.ts --with-relations "<item ID or identifier>"
 ```
 
 Add missing fields from the returned `resolved` item to the supplied context,
@@ -22,13 +22,13 @@ preserving its existing fields and provider. On failure, report `stage` and
 
 ## Steps
 
-1. Follow `./plan-execute.md` with the complete `item` as `task_context` and
+1. Follow [Plan Execute](execute.md) with the complete `item` as `task_context` and
    the supplied `entry_mode`. On `needs-refinement`, return its exact findings
    and unchanged official item context.
 2. For an approved plan, publish its exact authoritative file content:
 
    ```sh
-   node ../commands/publish-item-plan.ts <<'JSON'
+   node ../../../commands/publish-item-plan.ts <<'JSON'
    {"item_id":"<official item ID>","plan_path":"<canonical plan path>"}
    JSON
    ```
@@ -37,7 +37,7 @@ preserving its existing fields and provider. On failure, report `stage` and
 3. Apply `agent-planned` using the same official item ID:
 
    ```sh
-   node ../commands/apply-item-label.ts <<'JSON'
+   node ../../../commands/apply-item-label.ts <<'JSON'
    {"item_id":"<official item ID>","label":"agent-planned"}
    JSON
    ```
