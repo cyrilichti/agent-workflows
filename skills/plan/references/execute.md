@@ -176,5 +176,3 @@ reuse matching records on retry.
 
 Add one relative link per new ADR to `memory/adr/index.md`, using its title
 as the link text.
-
-Return the approved plan.
