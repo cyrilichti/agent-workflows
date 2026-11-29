@@ -1,7 +1,76 @@
-import { fixture } from './test-support/work-item-fixture.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyItemLabel } from './apply-item-label.ts';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const fakeCli = `#!/usr/bin/env node
+import { appendFileSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+const program = basename(process.argv[1]);
+const args = process.argv.slice(2);
+const input = readFileSync(0, 'utf8');
+appendFileSync(join(process.env.TEST_ROOT, 'calls.jsonl'), JSON.stringify({ program, args, input }) + '\\n');
+
+function output(value) {
+  process.stdout.write(JSON.stringify(value) + '\\n');
+}
+
+if (program === 'clickup-cli' && args[1] === 'add-tag') {
+  output({ success: true });
+} else if (program === 'linear' && args[0] === '--no-input' && args[1] === 'api' &&
+    input.includes('query FindLabel')) {
+  const { name } = JSON.parse(args[3]);
+  output({ data: {
+    issue: { identifier: 'ITEM-1', team: { id: 'team-1' } },
+    issueLabels: { nodes: [{ id: 'label-1', name }], pageInfo: { hasNextPage: false } },
+  } });
+} else if (program !== 'linear' || args[0] !== 'issue' || args[1] !== 'update') {
+  process.exit(2);
+}
+`;
+
+function fixture(provider: 'clickup' | 'linear') {
+  const root = mkdtempSync(join(tmpdir(), 'apply-item-label-'));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  for (const file of [
+    'commands/resolve-item-provider.ts',
+    'commands/apply-item-label.ts',
+    'providers/clickup/apply-item-label.ts',
+    'providers/linear/apply-item-label.ts',
+  ]) {
+    const destination = join(root, file);
+    mkdirSync(dirname(destination), { recursive: true });
+    copyFileSync(join(import.meta.dirname, '..', file), destination);
+  }
+  writeFileSync(join(root, 'agent-workflows.yaml'), `item:\n  provider: ${provider}\n`);
+  for (const name of ['clickup-cli', 'linear']) {
+    writeFileSync(join(bin, name), fakeCli, { mode: 0o755 });
+  }
+  const env = { ...process.env, TEST_ROOT: root, PATH: `${bin}:${process.env.PATH}` };
+  return {
+    run(input: unknown) {
+      return spawnSync(process.execPath, [join(root, 'commands/apply-item-label.ts')], {
+        cwd: root, env: env, encoding: 'utf8', input: JSON.stringify(input),
+      });
+    },
+    calls(): Array<{ program: string; args: string[]; input: string }> {
+      try {
+        return readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
+      }
+    },
+    cleanup() {
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
 
 test('Linear reuses an existing workspace label before adding it to the item', () => {
   const calls: string[][] = [];
@@ -95,9 +164,9 @@ test('ClickUp adds an existing tag and classifies a missing tag', () => {
 
 test('apply-item-label selects the configured item provider', () => {
   for (const provider of ['linear', 'clickup'] as const) {
-    const f = fixture(provider, 'github');
+    const f = fixture(provider);
     try {
-      const result = f.run('apply-item-label.ts', { item_id: 'ITEM-1', label: 'agent-inspected' });
+      const result = f.run({ item_id: 'ITEM-1', label: 'agent-inspected' });
       assert.equal(result.status, 0, result.stderr || result.stdout);
       assert.deepEqual(JSON.parse(result.stdout), { status: 'applied', applied: true });
       const { program, args } = f.calls().at(-1)!;
