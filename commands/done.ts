@@ -1,10 +1,9 @@
 import { basename, dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
 import { resolveConfiguredProvider } from './resolve-item-provider.ts';
 import { resolveExistingItem } from './resolve-existing-item.ts';
 import { readItem } from './read-item.ts';
 import type { ItemProvider } from './read-item.ts';
-import { requestIdFromUrl, requestRepositoryForProject, resolveRequest } from './resolve-request.ts';
+import { requestRepositoryForProject, resolveRequest } from './resolve-request.ts';
 import { readRequest as readGitHubRequest } from '../providers/github/read-request.ts';
 import { readRequest as readGitLabRequest } from '../providers/gitlab/read-request.ts';
 import { squashMerge as mergeGitHub } from '../providers/github/merge-request.ts';
@@ -36,8 +35,7 @@ function readDelivery(context: RepositoryContext, id: number): DeliveryRequest {
     unknown as DeliveryRequest;
 }
 
-export function completeDone(root: string, reference = '', query = '',
-  requestUrl?: string): DoneResult {
+export function completeDone(root: string, reference = '', query = ''): DoneResult {
   const result: DoneResult = {
     status: 'stopped', request: { state: 'not attempted' }, item: { status: 'not attempted' },
   };
@@ -69,10 +67,6 @@ export function completeDone(root: string, reference = '', query = '',
       unknown as DeliveryRequest;
     result.request = { id: request.request_id,
       repository: `${context.provider}/${repositoryName}`, state: request.state };
-    if (requestUrl !== undefined &&
-        requestIdFromUrl(context.provider, context.repository, requestUrl) !== request.request_id) {
-      throw new Error('The explicitly requested pull or merge request does not match the item link.');
-    }
     if (request.draft || !request.source_branch || !request.target_branch) {
       throw new Error('The linked request identity or delivery state is incomplete.');
     }
@@ -163,19 +157,9 @@ export function completeDone(root: string, reference = '', query = '',
 if (import.meta.main) {
   const parent = dirname(import.meta.dirname);
   const root = basename(parent) === '.agents' ? dirname(parent) : parent;
-  let result: DoneResult;
-  try {
-    const { values, positionals } = parseArgs({ allowPositionals: true,
-      options: { query: { type: 'string' }, 'request-url': { type: 'string' } } });
-    if (positionals.length > 1 || (positionals.length && values.query !== undefined)) {
-      throw new Error('Supply one item reference or one --query.');
-    }
-    result = completeDone(root, positionals[0], values.query, values['request-url']);
-  } catch (error) {
-    result = { status: 'stopped', request: { state: 'not attempted' },
-      item: { status: 'not attempted' }, stage: 'resolve_item',
-      reason: error instanceof Error ? error.message : String(error) };
-  }
+  const [input, query] = process.argv.slice(2);
+  const result = completeDone(root, input === '--query' ? '' : input,
+    input === '--query' ? query : '');
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (result.status !== 'complete') process.exitCode = 1;
 }

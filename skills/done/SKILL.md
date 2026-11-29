@@ -37,7 +37,24 @@ from the user's reference. Ask for clarification if the reference is ambiguous.
 
 ## Steps
 
-### 1. Complete the Request and Item
+### 1. Verify an Explicitly Named Request
+
+When the user identifies a specific request, resolve the official item and its
+backlinks before completing it. Run from this file's directory with the supplied
+item reference or title phrase:
+
+```sh
+node ../../commands/resolve-existing-item.ts "<item>"
+node ../../commands/resolve-existing-item.ts --query "<item>"
+```
+
+Use the applicable command above. Require one unambiguous linked request in
+`item.request_backlinks` and compare its provider, repository, and request
+number with the request the user named. Stop before completion if the link
+cannot be verified or the identities differ. On a match, use the resolved
+official item ID for the completion command.
+
+### 2. Complete the Request and Item
 
 Run from this file's directory. For an ID or native URL:
 
@@ -51,10 +68,7 @@ For a title or search phrase:
 node ../../commands/done.ts --query "<item>"
 ```
 
-When the user identifies a specific request, append `--request-url "<request>"`
-to the command so it verifies the target against the item's linked request.
-
-### 2. Report
+### 3. Report
 
 Use the final result contract below. On failure, put the returned `stage` and
 `reason` after the block.

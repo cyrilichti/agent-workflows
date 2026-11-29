@@ -124,7 +124,7 @@ function fixture(overrides: Record<string, unknown> = {}, versionProvider: 'gith
       const code = `import { readFileSync } from 'node:fs';
 import { completeDone } from '${resolve('commands/done.ts')}';
 const input = JSON.parse(readFileSync(0, 'utf8'));
-const result = completeDone(process.argv[1], input.reference, input.query, input.requestUrl);
+const result = completeDone(process.argv[1], input.reference, input.query);
 process.stdout.write(JSON.stringify(result));
 process.exitCode = result.status === 'complete' ? 0 : 1;`;
       const proc = spawnSync(process.execPath, ['--input-type=module', '-e', code, root], {
@@ -155,27 +155,11 @@ test('done squash merges an unchanged request and completes its item', () => {
 test('done uses GitLab squash merge with the frozen head SHA', () => {
   const f = fixture({}, 'gitlab');
   try {
-    const result = f.run({ reference: 'ICY-1',
-      requestUrl: 'https://gitlab.example/acme/repo/-/merge_requests/7' });
+    const result = f.run();
     assert.equal(result.value.status, 'complete', JSON.stringify(result));
     assert.deepEqual(f.state().mergeArgs, ['mr', 'merge', '7', '--repo',
       'https://gitlab.example/acme/repo', '--squash', '--sha', 'head-1',
       '--auto-merge=false', '--yes']);
-  } finally { f.cleanup(); }
-});
-
-test('done stops before mutation when the named request differs from the item link', () => {
-  const f = fixture();
-  try {
-    for (const requestUrl of ['https://github.com/acme/repo/pull/8',
-      'https://github.com/acme/other/pull/7']) {
-      const result = f.run({ reference: 'ICY-1', requestUrl });
-      assert.equal(result.value.status, 'stopped', JSON.stringify(result));
-      assert.equal(result.value.stage, 'resolve_request');
-      assert.match(result.value.reason, /does not match the item link/);
-      assert.equal(f.state().mergeCalls, 0);
-      assert.equal(f.state().itemUpdates, 0);
-    }
   } finally { f.cleanup(); }
 });
 
