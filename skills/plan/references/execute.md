@@ -168,15 +168,13 @@ cat ../../architecture-decision-record-skill/SKILL.md
 ```
 
 Use its bundled Nygard template and writing guide to draft each approved ADR
-with status `Accepted`. This procedure supplies the approved decision and
-owns the destination, numbering, and index.
+with status `Accepted`.
 
-Number new ADR files sequentially above the highest existing number, starting
-at `0001`, and use filenames such as `0001-short-decision-title.md`. Preserve
-existing files and reuse matching records on retry.
+Write each ADR to `memory/adr/NNNN-short-decision-title.md`. Start at `0001`
+or increment the highest existing number. Preserve existing files and
+reuse matching records on retry.
 
 Add one relative link per new ADR to `memory/adr/index.md`, using its title
-as the link text. Return the approved plan once the ADRs are recorded and
-indexed.
+as the link text.
 
 Return the approved plan to the calling context branch after this step.
