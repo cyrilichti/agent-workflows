@@ -1,8 +1,6 @@
 ---
 name: done
-description: >-
-  Complete the pull or merge request linked to an item when explicitly asked
-  in natural language or invoked with `/done` or `$done`.
+description: Merge an item's linked request and complete the item.
 disable-model-invocation: true
 ---
 
