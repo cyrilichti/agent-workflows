@@ -48,15 +48,11 @@ Use the same delivery workflows with your agent or through orchestration. This n
 
 ## Run work in parallel
 
-`/sandbox` prepares an isolated Git worktree for an item with an approved plan.
-If validation needs running services and the project has a Compose configuration,
-the skill resolves README dependencies recursively and starts Compose in a Docker
-sandbox with a configurable disk size. Use the returned host port mappings to
-reach services from outside the Docker sandbox.
-
-Pass the returned `sandbox_context` to `/work` so delivery can clean up when it
-succeeds, stops, or fails. You can also pass that context to `/sandbox` to remove
-the environment yourself or retry a failed cleanup.
+`/sandbox` lets items in one project run side by side in separate Git
+worktrees. It copies local files, resolves README dependencies recursively,
+and starts Compose services when the plan's checks need them. The Docker disk
+size is configurable, and the environment is removed after delivery or on
+request.
 
 [Prepare or remove a sandbox →][sandbox]
 

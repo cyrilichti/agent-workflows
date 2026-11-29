@@ -58,12 +58,8 @@ export const skillUrl = (skill) =>
 to complete. It executes and validates the todos, then continues automatically
 to `/ready` and inspection.
 
-Pass the exact `sandbox_context` returned by
-[`/sandbox`](/agent-workflows/skills/sandbox/) to `/work` to validate in the
-isolated worktree. Use the mapped `host` ports to reach services from outside the
-Docker sandbox. Delivery carries the context unchanged through `/ready` and
-`/inspect` and uses it to clean up when delivery succeeds, stops, or fails. Keep
-the context if cleanup fails so you can retry with `/sandbox`.
+If you used [`/sandbox`](/agent-workflows/skills/sandbox/), pass its
+`sandbox_context` to `/work` for validation and cleanup.
 
 ## How `/work` executes a plan
 
