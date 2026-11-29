@@ -35,10 +35,13 @@ if (args[0] === 'branch' && args[1] === '--show-current') {
   for (const name of JSON.parse(names || '[]')) output('a'.repeat(40) + '\\trefs/heads/' + name);
 } else if (args[0] === 'ls-remote') {
   output('ref: refs/heads/main\\tHEAD');
+} else if (args[0] === 'status' && process.env.TEST_STATUS_ENTRIES) {
+  const entries = JSON.parse(process.env.TEST_STATUS_ENTRIES);
+  process.stdout.write(entries.join('\\0') + '\\0');
 } else if (args[0] === 'status' && process.env.TEST_DIRTY === '1') {
   output(' M file.txt');
 } else if (args[0] === 'switch' || args[0] === 'pull' || args[0] === 'fetch' ||
-           args[0] === 'status' || args[0] === 'commit' || args[0] === 'push') {
+           args[0] === 'status' || args[0] === 'add' || args[0] === 'commit' || args[0] === 'push') {
   // Successful Git mutation or clean status.
 } else {
   process.stderr.write('Unexpected git command: ' + args.join(' ') + '\\n');
@@ -84,6 +87,8 @@ function fixture() {
   const bin = join(root, 'bin');
   mkdirSync(commands);
   mkdirSync(bin);
+  mkdirSync(join(root, 'plans'));
+  writeFileSync(join(root, 'plans/plan.md'), '# Plan\n');
   copyFileSync(resolve('commands/work-new.ts'), join(commands, 'work-new.ts'));
   copyFileSync(resolve('commands/resolve-item-provider.ts'),
     join(commands, 'resolve-item-provider.ts'));
@@ -268,6 +273,48 @@ test('work-new stops before branch creation when the base remains dirty', () => 
     assert.equal(JSON.parse(result.stdout).stage, 'prepare_base');
     assert.deepEqual(f.commandCalls().map(call => call.name), ['transition-item-status.ts']);
     assert.equal(f.gitCalls().some(args => args[0] === 'commit' || args[0] === 'push'), false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('work-new includes only approved new ADRs in the initial commit', () => {
+  const f = fixture();
+  try {
+    const path = 'memory/adr/0001-storage.md';
+    mkdirSync(join(f.root, 'memory/adr'), { recursive: true });
+    writeFileSync(join(f.root, path), '# Storage\n');
+    writeFileSync(join(f.root, 'plans/plan.md'), `## Expected Outcome\n\n[New ADR](${path})\n`);
+
+    const unapprovedAdr = '?? memory/adr/0002-unrelated.md';
+    writeFileSync(join(f.root, unapprovedAdr.slice(3)), '# Unrelated\n');
+    for (const unrelated of [' M file.txt', unapprovedAdr]) {
+      const result = f.run({ TEST_STATUS_ENTRIES: JSON.stringify([`?? ${path}`, unrelated]) });
+      assert.equal(result.status, 1, result.stdout);
+      assert.equal(JSON.parse(result.stdout).stage, 'prepare_base');
+      assert.equal(f.gitCalls().some(args => args[0] === 'switch'), false);
+    }
+
+    const result = f.run({ TEST_STATUS_ENTRIES: JSON.stringify([`?? ${path}`]) });
+    assert.equal(result.status, 0, result.stdout);
+    assert.deepEqual(f.gitCalls().filter(args => ['switch', 'add', 'commit'].includes(args[0]!)), [
+      ['switch', '-c', 'fix/reparer-le-plan', 'FETCH_HEAD'],
+      ['add', '--', path],
+      ['commit', '--allow-empty', '-m', 'Initialize Réparer le plan'],
+    ]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('work-new stops before branch creation when an approved ADR is missing', () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.root, 'plans/plan.md'), '[New ADR](memory/adr/0001-storage.md)\n');
+    const result = f.run();
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(JSON.parse(result.stdout).reason, /Approved ADR is missing/);
+    assert.equal(f.gitCalls().some(args => args[0] === 'switch'), false);
   } finally {
     f.cleanup();
   }

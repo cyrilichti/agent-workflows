@@ -127,6 +127,12 @@ Present the complete final plan, then show:
 - **Todos:** <number of steps>
 ```
 
+If the final plan contains new decisions that meet the criteria in Step 5,
+summarize them and link each planned file in Expected Outcome using
+`[New ADR](memory/adr/0001-short-decision-title.md)` with its assigned path.
+Assign numbers starting one above the highest existing ADR number, or at
+`0001` when there are none. Use a lowercase kebab-case slug in each filename.
+
 Use `Approve plan and autonomous delivery` in `workflow` mode, or `Approve
 plan` in `standalone` mode. In `workflow` mode, explain that approval
 authorizes non-empty commits, normal pushes, request creation and promotion,
@@ -146,5 +152,22 @@ options:
 ```
 
 On `Adjust plan`, give the adjustment to the active author, then present the
-revised complete plan and ask again. Return only an explicitly approved plan
-to the calling context branch.
+revised complete plan and ask again.
+
+### 5. Record Approved Decisions
+
+After explicit plan approval, record a new decision as an ADR only when all
+three conditions apply:
+
+- Reversing it would carry a meaningful cost.
+- Someone reading the code without context would wonder why it was chosen.
+- The choice reflects a real trade-off between viable alternatives.
+
+If a decision qualifies, create `memory/adr/` at the consuming project's
+repository root if needed. Write each ADR at its approved path using a short
+title and a few sentences on the context, the decision, and why it was made.
+Preserve existing files, including matching records from an earlier attempt.
+If a planned path contains a different record, revise the path and confirm
+the plan again before recording the ADR there.
+
+Return the approved plan to the calling context branch after this step.
