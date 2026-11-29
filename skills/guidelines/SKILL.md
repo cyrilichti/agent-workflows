@@ -1,6 +1,6 @@
 ---
 name: guidelines
-description: Record durable project conventions from user feedback, find applicable conventions before work, or reorganize the catalog on request.
+description: Record durable project conventions from user feedback, find conventions relevant to a task, or reorganize the catalog on request.
 ---
 
 # Guidelines
@@ -22,9 +22,9 @@ it. For example:
 
 ## Find
 
-Use the todo or planning decision and its known component or paths to match
-the conditions in the index. Open only the matching topic files and use their
-applicable conventions as context for the current work. If the index is absent
+Use the task or decision at hand, along with any known component or file
+paths, to match the conditions in the index. Open only the matching topic
+files and use their applicable conventions as context. If the index is absent
 or nothing applies, continue with the existing project context. This mode is
 read-only.
 
