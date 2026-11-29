@@ -45,8 +45,8 @@ skill’s `find` mode before deciding what to deliver.
 
 Before choosing an approach, open the project's `memory/adr/index.md`.
 Read the linked architecture decision records (ADRs) relevant to the work.
-Use the decisions in force and resolve conflicts through Step 3 before
-approval.
+Follow `Superseded by` links and apply only ADRs with status `Accepted`.
+Resolve conflicts through Step 3 before approval.
 
 Write the plan under `../../../plans/{YYYY-MM-DD}-{objective-slug}.plan.md` with a
 lowercase kebab-case slug of at most 40 characters; append `-2`, `-3`, etc.
@@ -171,8 +171,11 @@ Use its bundled Nygard template and writing guide to draft each approved ADR
 with status `Accepted`.
 
 Write each ADR to `memory/adr/NNNN-short-decision-title.md`. Start at `0001`
-or increment the highest existing number. Preserve existing files and
-reuse matching records on retry.
+or increment the highest existing number. Reuse matching records on retry.
+
+When an approved decision replaces an earlier ADR, set the earlier ADR's
+status to `Superseded by` with a link to the new ADR. Link back from the new
+ADR.
 
 Add one relative link per new ADR to `memory/adr/index.md`, using its title
 as the link text.
