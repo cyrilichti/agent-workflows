@@ -1,8 +1,6 @@
 ---
 name: refine
-description: >-
-  When explicitly invoked with `/refine` or `$refine`, decompose one oversized
-  official item into confirmed provider-backed child items.
+description: Split an oversized item into child items.
 disable-model-invocation: true
 ---
 

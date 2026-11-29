@@ -1,8 +1,6 @@
 ---
 name: plan
-description: >-
-  When explicitly invoked with `/plan` or `$plan`, turn one delivery unit into
-  an approved implementation plan.
+description: Create an implementation plan for a delivery unit.
 disable-model-invocation: true
 ---
 
