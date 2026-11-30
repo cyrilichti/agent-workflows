@@ -24,9 +24,12 @@ export class ConfigValidator implements Validator<AppConfig> {
       if (!setting) throw new Error(`Missing configuration: ${name}. Set it in .env.`);
     }
     new SecurityService(http.token as string);
-    const { timeoutMs } = execution;
+    const { timeoutMs, maxConcurrent } = execution;
     if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) {
       throw new Error(`REQUEST_TIMEOUT_MS must be 1–${MAX_TIMEOUT_MS}.`);
+    }
+    if (typeof maxConcurrent !== 'number' || !Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1) {
+      throw new Error('INFERENCE_CONCURRENCY must be a positive integer.');
     }
     const { port } = http;
     if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {

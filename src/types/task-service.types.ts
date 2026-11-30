@@ -10,9 +10,10 @@ export type TaskServiceOptions = {
   projectId: string;
   enabled: boolean;
   timeoutMs?: number;
+  maxConcurrent?: number;
 };
 
 export type TaskExecutionOptions = Pick<
   TaskServiceOptions,
-  'provider' | 'providerName' | 'model' | 'enabled' | 'timeoutMs'
+  'provider' | 'providerName' | 'model' | 'enabled' | 'timeoutMs' | 'maxConcurrent'
 >;

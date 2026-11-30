@@ -44,18 +44,20 @@ test('configuration preserves host CLI environment without injecting .env secret
   assert.equal(config.providerOptions.directory, projectRoot);
   assert.equal(config.http.token, 'test-token-'.repeat(4));
   assert.equal(config.execution.enabled, false);
+  assert.equal(config.execution.maxConcurrent, 1);
   assert.equal(config.execution.timeoutMs, 1_800_000);
   assert.equal(config.langfuse.projectId, 'agent-workflows');
 });
 
 test('configuration rejects invalid execution settings', (t) => {
-  for (const extra of ['BRIDGE_PORT=0', 'REQUEST_TIMEOUT_MS=3600001']) {
+  for (const extra of ['BRIDGE_PORT=0', 'REQUEST_TIMEOUT_MS=3600001', 'INFERENCE_CONCURRENCY=0', 'INFERENCE_CONCURRENCY=2.5']) {
     assert.notEqual(readConfig(envFile(t, extra)).status, 0);
   }
   const result = readConfig(envFile(t));
   assert.equal(result.status, 0, result.stderr);
   const config = JSON.parse(result.stdout);
   assert.equal(config.providerOptions.directory, projectRoot);
+  assert.equal(JSON.parse(readConfig(envFile(t, 'INFERENCE_CONCURRENCY=10\n')).stdout).execution.maxConcurrent, 10);
   const projectConfig = readConfig(envFile(t, 'CODEX_WORKING_DIRECTORY=/host/project with spaces\n'));
   assert.equal(JSON.parse(projectConfig.stdout).providerOptions.directory, '/host/project with spaces');
 });

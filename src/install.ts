@@ -45,7 +45,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       password: process.env.KESTRA_ADMIN_PASSWORD,
       namespace: 'agent-workflows',
     };
-    for (const id of ['work', 'cleanup']) {
+    const workflows = ['work', 'cleanup', 'conversation'];
+    for (const id of workflows) {
       const source = readFileSync(new URL(`../orchestration/${id}.yaml`, import.meta.url), 'utf8');
       const status = await installWorkflow({
         ...connection,

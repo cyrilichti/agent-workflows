@@ -1,0 +1,119 @@
+---
+title: Conversation
+description: Answer incoming messages in their original thread and carry forward conversation history.
+---
+
+The `agent-workflows.conversation` flow replies in the original thread and
+keeps track of earlier messages. Mention the bot to start, then continue
+in the same thread without repeating the mention. The flow answers each user's
+messages in order.
+
+## How Conversation runs
+
+<div class="write-flow" role="group" aria-label="Conversation webhook, queue processing, threaded reply, and recovery">
+  <div class="write-flow__step write-flow__step--focus">
+    <small><code>receive-message</code></small>
+    <strong>Receive an incoming message</strong>
+    <span>Kestra calls <code>queue-message</code> through <code>/scripts</code>. The command checks the webhook token and stores the accepted message on disk.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small><code>start-message</code></small>
+    <strong>Start work for this user</strong>
+    <span>Once the message is on disk, the intake command wakes the user's queue.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small><code>process-message</code></small>
+    <strong>Is the user's queue free?</strong>
+    <span>Free → lock the queue and process its messages. Busy → finish this execution while the active worker continues with the queue.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>Queue locked</small><span aria-hidden="true">↓</span></div>
+  <div class="write-flow__step">
+    <strong>Answer in the original thread</strong>
+    <span>The command reads the user's Markdown history, sends a request for the current message to the model, saves the exchange, and posts the answer through the configured bot.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <strong>Continue with the next message</strong>
+    <span>The worker repeats until the queue is empty, then releases the lock and checks for a message that arrived during release.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>Independent schedule</small></div>
+  <div class="write-flow__step write-flow__step--focus">
+    <small><code>resume-message</code></small>
+    <strong>Recover pending queues</strong>
+    <span>Once a minute, <code>resume-pending</code> runs a TypeScript command through <code>/scripts</code>. The command checks the pending files and invokes <code>start-message</code> for each user with work to resume.</span>
+  </div>
+</div>
+
+## What Conversation does
+
+<table class="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Accept the event</th>
+      <td>The intake command checks the provider's webhook token and filters bot events. Kestra waits for the intake command to finish. The event ID deduplicates webhook retries.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Select the queue</th>
+      <td><code>start-message</code> starts <code>process-message</code>, which runs a command through <code>/scripts</code>. The command selects the queue by platform and user.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Generate and save the answer</th>
+      <td>The command loads the history for the user and thread from <code>memory/conversations/</code>, then sends the current message and context to the generic model endpoint <code>/</code>. The bridge collects the inference trace. If the bridge is busy, the message stays queued until the scheduled recovery. A completed answer is saved before publishing.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Post and confirm the reply</th>
+      <td>The bot posts the answer in the original channel and thread. Once the messaging provider confirms publication, the worker removes the queue file. The Markdown history retains the event ID to deduplicate retries. If confirmation was interrupted, the worker checks the stable reply ID before trying again.</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <th scope="row">Resume pending work</th>
+      <td>Failed or interrupted work remains on disk. Every minute, <code>resume-message</code> runs <code>resume-pending</code> through <code>/scripts</code>. The TypeScript command searches <code>memory/conversations/queue/pending/</code> and wakes each pending user through <code>start-message</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+## Configure conversations
+
+1. **Create a messaging account named `agent`.** Add it to the channels where it
+   should reply. Find its user ID and generate a personal access token for it.
+
+2. **Create an outgoing message webhook.** Select the channels to listen to and
+   leave trigger-word filtering disabled so follow-ups reach Kestra. Generate a
+   key with `openssl rand -hex 32` and replace `<key>` in the URL with that key.
+   Keep the webhook token for the next step.
+
+   ```text
+   http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
+   ```
+
+3. **Fill in `.env`.** Select the installed provider adapter and set the
+   messaging server URL. Use the outgoing webhook token and the account ID
+   and personal access token from the previous steps.
+
+   ```dotenv
+   CONVERSATION_PROVIDER=
+   CONVERSATION_WEBHOOK_TOKEN=
+   CONVERSATION_BOT_USER_ID=
+   CONVERSATION_BOT_TOKEN=
+   CONVERSATION_PROVIDER_URL=
+   SECRET_CONVERSATION_WEBHOOK_KEY=
+   ```
+
+   Put the Base64 value of the key from the webhook URL in
+   `SECRET_CONVERSATION_WEBHOOK_KEY`.
+
+   ```sh
+   printf '%s' 'PASTE_KEY_HERE' | openssl base64 -A
+   ```
+
+4. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
+   and start the bridge with `npm start` if it is not already running.
+
+Start with `@agent`, then continue in the same thread without repeating the
+mention. Set `CONVERSATION_BOT_MENTION` if the bot uses a different mention.

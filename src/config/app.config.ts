@@ -22,6 +22,7 @@ export const appConfig = {
   },
   execution: {
     enabled: env.INFERENCE_ENABLED === 'true',
+    maxConcurrent: Number(env.INFERENCE_CONCURRENCY || 1),
     timeoutMs: Number(env.REQUEST_TIMEOUT_MS || DEFAULT_TIMEOUT_MS),
   },
   langfuse: {

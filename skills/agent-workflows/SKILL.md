@@ -39,6 +39,12 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 - Exclude test files from every deployed managed directory: files whose names
   match `*.test.*` or `*.spec.*`, and files inside directories named `test`,
   `tests`, or `__tests__`. Keep these files in the downloaded source only.
+- Exclude the files used by the Kestra Conversation flow from consuming
+  projects. Keep them in the Agent Workflows checkout.
+  - `commands/conversation-*.ts`
+  - `commands/resume-conversation-messages.ts`
+  - `providers/rocketchat/`
+  - `skills/conversation/`
 - Treat `.agents/plans` as project-owned content. Never copy source-repository
   plans into a consuming project or remove consuming-project plans.
 - Do not create commits.
@@ -78,8 +84,8 @@ object. Calculate the result using Merge Skill Dependencies before deployment.
 For every fully managed directory listed in Rules:
 
 1. remove the matching directory under `.agents` completely;
-2. recreate it from the matching downloaded source directory, excluding the
-   test files defined in Rules.
+2. recreate it from the matching downloaded source directory, applying the
+   exclusions in Rules.
 
 Create the consuming project's root `AGENTS.md` from the downloaded file.
 Prefix `.agents/` to each backtick-quoted path under a managed directory:
@@ -109,7 +115,7 @@ dependencies, or unrelated root files.
 Preserve the consuming project's root `.gitignore`, or create it when absent.
 Derive the Agent Workflows ignore block from the downloaded `.gitignore` rules
 for `plans/*`, `!plans/.gitkeep`, `skills/*`, and every
-`!skills/<native-skill>/` exception. Prefix each derived path with `.agents/`,
+`!skills/<native-skill>/` exception for deployed skills. Prefix each derived path with `.agents/`,
 producing the current equivalent of:
 
 ```gitignore
@@ -231,9 +237,9 @@ Before reporting success, verify:
 
 - the root `AGENTS.md` differs from the downloaded source only by those
   `.agents/` prefixes, and all referenced installed paths exist;
-- every deployed directory matches its downloaded source after excluding
-  the test files defined in Rules and accounting for dependencies restored under
-  `.agents/skills`;
+- every deployed directory matches its downloaded source after applying the
+  exclusions in Rules and accounting for dependencies restored
+  under `.agents/skills`;
 - `.agents/plans` still contains every pre-existing consuming-project plan;
 - `memory/adr/index.md` exists and any pre-existing index is preserved;
 - `memory/guidelines/index.md` exists and any pre-existing guidelines files

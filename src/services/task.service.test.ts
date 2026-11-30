@@ -186,6 +186,35 @@ test('concurrent requests receive busy even with the same request ID', async () 
   assert.equal(calls, 2);
 });
 
+test('admits ten concurrent inferences, reuses a released slot and cancels the rest', async () => {
+  const releases: Array<() => void> = [];
+  const f = fixture({
+    maxConcurrent: 10,
+    provider: {
+      generate: (_prompt, { signal }) => new Promise<TaskResultEntity>((resolve, reject) => {
+        releases.push(() => resolve(new TaskResultEntity({ text: 'OK', model: 'test' })));
+        signal.addEventListener('abort', () => reject(new ProviderError('timeout', 'Cancelled')), { once: true });
+      }),
+    },
+  });
+  const running = Array.from({ length: 10 }, () => f.service.executeTask(input));
+  try {
+    assert.equal(releases.length, 10);
+    await assert.rejects(f.service.executeTask(input), { code: 'busy' });
+    const [release] = releases;
+    const [first] = running;
+    assert.ok(release && first);
+    release();
+    assert.equal((await first).status, 'completed');
+    running.push(f.service.executeTask(input));
+    assert.equal(releases.length, 11);
+  } finally {
+    f.service.cancelActiveTask();
+    await Promise.allSettled(running);
+  }
+  assert.equal((await Promise.all(running.slice(1))).filter(result => result.status === 'unknown').length, 10);
+});
+
 test('untrusted provider exceptions do not expose credentials', async () => {
   const f = fixture({
     provider: {
