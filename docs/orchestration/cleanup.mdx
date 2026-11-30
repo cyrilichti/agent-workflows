@@ -3,7 +3,7 @@ title: Clean
 description: Remove delivered branches for items completed in each cleanup interval.
 ---
 
-The `agent-workflows.cleanup` flow finds completed items with merged requests
+The `agent-workflows.clean` flow finds completed items with merged requests
 and removes their delivered branches. Start it in Kestra and stop the
 execution to end the loop. Kestra rejects a second concurrent execution.
 
@@ -80,3 +80,15 @@ execution to end the loop. Kestra rejects a second concurrent execution.
     </tr>
   </tbody>
 </table>
+
+## Upgrade from `cleanup`
+
+1. From the updated checkout, run `docker compose run --rm workflow-init` to
+   register `agent-workflows.clean`.
+2. Compare the new flow with `agent-workflows.cleanup` in Kestra. Carry over any
+   custom settings you still need, including the previous `variables.activatedAt`
+   if you want to keep the original activation cutoff.
+3. Disable `agent-workflows.cleanup`, stop its active execution, and wait for it
+   to finish stopping. Keep the disabled flow to retain its execution history.
+4. Update any external callers to use `clean`, then start
+   `agent-workflows.clean` with your desired `intervalSeconds`.
