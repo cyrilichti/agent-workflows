@@ -58,6 +58,16 @@ Use the same delivery workflows with your agent or through orchestration. This n
 - [Clean](https://cyrilichti.github.io/agent-workflows/orchestration/cleanup/) removes delivery branches for completed tickets with merged requests.
 - [Conversation](https://cyrilichti.github.io/agent-workflows/orchestration/conversation/) responds in the original message thread using its conversation history.
 
+## Project memory (RAG)
+
+`/plan` looks up relevant project guidelines and accepted architecture decision
+records (ADRs). `/work` looks up the guidelines that apply to each todo. Confirmed
+corrections that establish a lasting convention update the guidelines, and
+qualifying architecture decisions are recorded as ADRs after plan approval.
+
+[See how planning uses project memory](https://cyrilichti.github.io/agent-workflows/skills/plan/) ·
+[See how implementation applies guidelines](https://cyrilichti.github.io/agent-workflows/skills/work/)
+
 ## Run work in parallel
 
 `/sandbox` lets items in one project run side by side in separate Git
@@ -133,7 +143,7 @@ Choose a work tracker and a code host. Orchestration also needs an AI provider.
 - [x] Reduce token use by limiting the context reinjected after each command.
 - [x] Add a hotfix skill.
 - [x] Use sandboxes when running agent workflows.
-- [ ] Define RAG for installed projects.
+- [x] Define RAG for installed projects.
 
 ## Contribute
 
