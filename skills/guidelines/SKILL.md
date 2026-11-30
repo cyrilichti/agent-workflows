@@ -7,8 +7,8 @@ description: Record durable project conventions from user feedback, find convent
 
 ## Required Context
 
-From this file's directory, run one command for the rules that are not already
-active. Skip it when all are active:
+From this file's directory, read only the files below that are not already
+active. Omit active paths from the `cat` command and skip it when none remain:
 
 ```sh
 cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/user-facing-output.md
