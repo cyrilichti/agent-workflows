@@ -3,19 +3,9 @@ title: Conversation
 description: Answer incoming messages in their original thread and carry forward conversation history.
 ---
 
-The `agent-workflows.conversation` flow answers requests from the configured messaging provider
-through the conversation skill in Codex CLI. It processes each user's messages
-in admission order and keeps Markdown history per user and thread. Each user
-has a separate queue and model requests share the bridge's existing inference
-capacity. See [messaging setup](#configure-conversations).
+The Conversation flow answers messages in their original thread using earlier exchanges.
 
 ## How Conversation runs
-
-The messaging provider calls `receive-message` in Kestra. The `queue-message` task runs
-a command through `/scripts` to validate and save the event. The command
-calls `start-message`, which runs `process-message` for that
-user. The `resume-message` schedule uses a separate command through
-`/scripts` to find pending queues and start their processing.
 
 <div class="write-flow" role="group" aria-label="Conversation webhook, queue processing, threaded reply, and recovery">
   <div class="write-flow__step write-flow__step--focus">
