@@ -68,7 +68,7 @@ messages in order.
     <tr>
       <td>4</td>
       <th scope="row">Post and confirm the reply</th>
-      <td>The configured bot posts the answer in the original channel and thread. After Rocket.Chat confirms publication, the worker removes the queue file. The Markdown history retains the event ID to deduplicate retries. If confirmation was interrupted, the worker checks the stable reply ID before trying again.</td>
+      <td>The bot posts the answer in the original channel and thread. Once the messaging provider confirms publication, the worker removes the queue file. The Markdown history retains the event ID to deduplicate retries. If confirmation was interrupted, the worker checks the stable reply ID before trying again.</td>
     </tr>
     <tr>
       <td>5</td>
@@ -80,36 +80,40 @@ messages in order.
 
 ## Configure conversations
 
-1. **Fill in the conversation settings in `.env`.** For local Rocket.Chat, use the
-   outgoing integration token and the ID and personal access token of the bot.
-   Add the bot to the channels where it should reply.
+1. **Create a messaging account named `agent`.** Add it to the channels where it
+   should reply. Find its user ID and generate a personal access token for it.
+
+2. **Create an outgoing message webhook.** Select the channels to listen to and
+   leave trigger-word filtering disabled so follow-ups reach Kestra. Generate a
+   key with `openssl rand -hex 32` and replace `<key>` in the URL with that key.
+   Keep the webhook token for the next step.
+
+   ```text
+   http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
+   ```
+
+3. **Fill in `.env`.** Select the installed provider adapter and set the
+   messaging server URL. Use the outgoing webhook token and the account ID
+   and personal access token from the previous steps.
 
    ```dotenv
-   CONVERSATION_PROVIDER=rocketchat
+   CONVERSATION_PROVIDER=
    CONVERSATION_WEBHOOK_TOKEN=
    CONVERSATION_BOT_USER_ID=
    CONVERSATION_BOT_TOKEN=
-   CONVERSATION_PROVIDER_URL=http://127.0.0.1:3100
+   CONVERSATION_PROVIDER_URL=
    SECRET_CONVERSATION_WEBHOOK_KEY=
    ```
 
-   Generate a key with `openssl rand -hex 32`. Keep the original key for the URL
-   below and put its Base64 value in `SECRET_CONVERSATION_WEBHOOK_KEY`.
+   Put the Base64 value of the key from the webhook URL in
+   `SECRET_CONVERSATION_WEBHOOK_KEY`.
 
    ```sh
    printf '%s' 'PASTE_KEY_HERE' | openssl base64 -A
    ```
 
-2. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
+4. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
    and start the bridge with `npm start` if it is not already running.
-
-3. **Configure the outgoing webhook in Rocket.Chat.** Use `all_public_channels`
-   to listen across public channels. Leave **Trigger Words** empty so Rocket.Chat
-   forwards replies as well. Replace `<key>` in the URL with the original key.
-
-   ```text
-   http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
-   ```
 
 Start with `@agent`, then continue in the same thread without repeating the
 mention. Set `CONVERSATION_BOT_MENTION` if the bot uses a different mention.
