@@ -50,6 +50,24 @@ test('disabled inference consumes no provider calls', async () => {
   assert.equal(f.calls(), 0);
 });
 
+test('text-only inference returns the answer while tracing metadata without message content', async () => {
+  let traced: TaskEntity | undefined;
+  const f = fixture({
+    provider: { async generate(prompt, options) {
+      assert.equal(prompt, input.prompt);
+      assert.equal(options.textOnly, true);
+      return new TaskResultEntity({ text: 'Reply', model: 'test' });
+    } },
+    trace: async outcome => { traced = outcome; },
+  });
+  const response = await f.service.executeTask({ ...input, textOnly: true, directory: '/private' });
+  assert.equal(response.text, 'Reply');
+  assert.equal(response.traceStatus, 'accepted');
+  assert.equal(traced?.prompt, '');
+  assert.equal(traced?.text, undefined);
+  assert.equal(traced?.directory, undefined);
+});
+
 test('caller trace labels are validated and forwarded to tracing', async () => {
   let traced: TaskEntity | undefined;
   const f = fixture({ trace: async (outcome) => { traced = outcome; } });

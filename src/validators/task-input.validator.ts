@@ -15,6 +15,9 @@ export class TaskInputValidator implements Validator<TaskInput> {
     if (value.directory !== undefined && (typeof value.directory !== 'string' || !value.directory.trim())) {
       throw new ProviderError('invalid_input', 'directory must be a nonempty string.');
     }
+    if (value.textOnly !== undefined && typeof value.textOnly !== 'boolean') {
+      throw new ProviderError('invalid_input', 'textOnly must be a boolean.');
+    }
     if (value.timeoutMs !== undefined && (typeof value.timeoutMs !== 'number' || !Number.isInteger(value.timeoutMs) || value.timeoutMs < 1 || value.timeoutMs > MAX_TIMEOUT_MS)) {
       throw new ProviderError('invalid_input', `timeoutMs must be 1–${MAX_TIMEOUT_MS}.`);
     }

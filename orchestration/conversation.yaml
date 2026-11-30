@@ -1,7 +1,7 @@
 id: conversation
 namespace: agent-workflows
 description: |
-  This flow answers **incoming messages in their original thread**. The
+  This flow answers **incoming messages in their original thread** using thread context and approved project sources. The
   `queue-message` saves messages before acknowledging the messaging webhook.
   Each user has a separate queue and messages are processed in admission order.
   Model requests share the bridge's existing inference capacity.
@@ -9,7 +9,7 @@ description: |
   | Step | Execution |
   | --- | --- |
   | 1. Receive | `receive-message` receives the messaging webhook. `queue-message` runs a command to validate and persist the event, then starts `start-message` for the user. |
-  | 2. Process | `process-message` runs a command to process the user's queue under a file lock. The command loads the history, requests reasoning for the current message through the generic model endpoint, and saves the reply. |
+  | 2. Process | `process-message` loads the thread and conversation playbooks under a per-user queue lock. The command runs scoped read-only lookups when needed and saves the reply. |
   | 3. Publish | The command posts the reply through the configured provider in the channel and thread of the incoming message. |
   | 4. Resume | `resume-message` runs every minute. `resume-pending` scans on disk and starts processing for each user with messages still pending. |
 triggers:
@@ -72,8 +72,9 @@ tasks:
     runIf: "{{ trigger._context.id == 'start-message' }}"
     description: |
       Run the processing command through `/scripts`. The command reads and
-      writes files and publishes replies. Only its request to the generic
-      model endpoint invokes inference. If the endpoint is busy, the current
+      writes files and publishes replies. When asked for current project state,
+      the command reads an approved checkout or provider before preparing the
+      reply through the generic model endpoint. If the endpoint is busy, the current
       message stays queued for the scheduled recovery.
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST

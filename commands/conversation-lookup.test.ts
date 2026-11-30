@@ -22,6 +22,10 @@ const cli = ${JSON.stringify(cli)};
 let result;
 if (cli === 'linear' && args[0] === 'api') {
   const query = require('node:fs').readFileSync(0, 'utf8');
+  if (args.includes('query=slow')) {
+    setTimeout(() => {}, 8000);
+    return;
+  }
   if (query.includes('SearchItems')) {
     const id = args.find(arg => arg.startsWith('projectId='))?.split('=')[1];
     if (!id) process.exit(1);
@@ -38,6 +42,8 @@ if (cli === 'linear' && args[0] === 'api') {
   result = [{ id: 'task', name: 'Listed ticket' }];
 } else if (cli === 'gh' && args.at(-1) === 'repos/owner/repo/pulls/3') {
   result = { number: 3, state: 'closed', merged: true, head: { sha: '123', ref: 'branch' }, base: { ref: 'main' } };
+} else if (cli === 'gh' && args.at(-1) === 'repos/owner/repo/branches/release%2Fstable') {
+  result = { name: 'release/stable', commit: { sha: '123' } };
 } else if (cli === 'glab' && args.at(-1) === 'projects/group%2Frepo/repository/branches?per_page=20') {
   result = [{ name: 'main' }];
 } else process.exit(1);
@@ -45,8 +51,14 @@ process.stdout.write(JSON.stringify(result));
 `, { mode: 0o700 });
   }
   const previous = process.env.PATH;
+  const previousGitDir = process.env.GIT_DIR;
   process.env.PATH = root + ':' + previous;
-  t.after(() => { process.env.PATH = previous; });
+  process.env.GIT_DIR = join(root, 'outside-repository');
+  t.after(() => {
+    process.env.PATH = previous;
+    if (previousGitDir === undefined) delete process.env.GIT_DIR;
+    else process.env.GIT_DIR = previousGitDir;
+  });
   let project = { project: 'Test', path: root, itemDestination: '76ceaefa-ff3b-493f-a128-330ad88d827f',
     remote: 'https://github.com/owner/repo.git' };
   const lookup = (operation: LookupOperation, value?: string) =>
@@ -65,6 +77,9 @@ process.stdout.write(JSON.stringify(result));
   assert.equal((await lookup('item', 'ABC-1')).status, 'error');
   assert.match((await lookup('request', '3')).evidence ?? '', /merged/);
   assert.equal((await lookup('request', '4')).status, 'error');
+  assert.match((await lookup('branches', 'release/stable')).evidence ?? '', /release\/stable/);
+  const slow = await runLookup(project, { project: 'Test', operation: 'item-search', value: 'slow' }, Date.now() + 400);
+  assert.deepEqual(slow, { status: 'error' });
   project = { ...project, itemDestination: '123', remote: 'https://gitlab.example/group/repo.git' };
   writeFileSync(config, 'item:\n  provider: clickup\nversion:\n  provider: gitlab\n');
   assert.match((await lookup('item-search', 'ticket')).evidence ?? '', /Matching ticket/);

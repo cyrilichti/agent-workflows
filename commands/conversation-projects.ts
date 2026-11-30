@@ -19,7 +19,8 @@ export function parseProjectAccess(raw = '[]'): ProjectAccess[] {
     !entry || typeof entry.project !== 'string' || !entry.project.trim() || entry.project.length > 100 ||
     typeof entry.path !== 'string' || !isAbsolute(entry.path) ||
     !Array.isArray(entry.conversations) || entry.conversations.some(id => typeof id !== 'string' || !id.trim()) ||
-    (entry.itemDestination !== undefined && !/^[\w-]+$/.test(entry.itemDestination)) ||
+    (entry.itemDestination !== undefined &&
+      (typeof entry.itemDestination !== 'string' || !/^[\w-]+$/.test(entry.itemDestination))) ||
     (entry.remote !== undefined && (typeof entry.remote !== 'string' || !entry.remote.trim())))) {
     throw new Error('Invalid CONVERSATION_PROJECT_ACCESS.');
   }

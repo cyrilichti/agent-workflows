@@ -23,10 +23,11 @@ export type Lookup = { project: string; operation: LookupOperation; value?: stri
 export type LookupResult = { status: 'found' | 'empty' | 'error'; evidence?: string };
 
 function git(root: string, args: string[], emptyOnNoMatch = false): string {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   try {
     return execFileSync('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false',
       '-c', 'core.hooksPath=/dev/null', ...args], {
-      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 * 1024,
+      cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 * 1024,
     });
   } catch (error) {
     if (emptyOnNoMatch && (error as { status?: number }).status === 1) return '';
@@ -54,7 +55,9 @@ function field(value: unknown, key: string): unknown {
 function itemEvidence(project: ConversationProject, lookup: Lookup) {
   const provider = resolveItemProvider(join(project.path, 'agent-workflows.yaml'));
   const destination = project.itemDestination;
-  if (!destination || (provider !== 'linear' && provider !== 'clickup')) {
+  const validLinear = provider === 'linear' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(destination ?? '');
+  const validClickUp = provider === 'clickup' && /^\d+$/.test(destination ?? '');
+  if (!destination || !(validLinear || validClickUp)) {
     throw new Error('No approved ticket destination.');
   }
   if (lookup.operation === 'item-search') return searchItems(provider, lookup.value!, destination);
@@ -75,6 +78,11 @@ function versionEvidence(project: ConversationProject, lookup: Lookup) {
   const provider = requireVersionProvider(join(project.path, 'agent-workflows.yaml'));
   if (!project.remote) throw new Error('No approved remote repository.');
   const repository = resolveVersionRepository(project.remote, provider);
+  const segments = 'owner' in repository ? [repository.owner, repository.repo] : repository.path.split('/');
+  if (!/^[\w.-]+(?::\d+)?$/.test(repository.host) || segments.length < 2 ||
+    segments.some(segment => !segment || segment === '.' || segment === '..' || !/^[\w.-]+$/.test(segment))) {
+    throw new Error('Invalid approved remote repository.');
+  }
   if (lookup.operation === 'request') {
     const request = Number(lookup.value);
     if (!/^\d+$/.test(lookup.value ?? '') || !Number.isSafeInteger(request) || request < 1) {
@@ -83,7 +91,12 @@ function versionEvidence(project: ConversationProject, lookup: Lookup) {
     return readVersionRequest(provider, repository, request, 'delivery_state');
   }
   const resource = lookup.operation as 'repository' | 'branches' | 'requests';
-  const result = 'owner' in repository ? readGitHub(repository, resource) : readGitLab(repository, resource);
+  const branch = resource === 'branches' ? lookup.value?.trim() : undefined;
+  if (branch && branch.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new Error('Invalid branch name.');
+  }
+  const result = 'owner' in repository ? readGitHub(repository, resource, branch) : readGitLab(repository, resource, branch);
+  if (branch) return { name: field(result, 'name'), commit: field(field(result, 'commit'), 'sha') ?? field(field(result, 'commit'), 'id') };
   if (resource === 'repository') {
     return {
       name: field(result, 'full_name') ?? field(result, 'path_with_namespace'),
@@ -111,7 +124,7 @@ export function collectEvidence(project: ConversationProject, lookup: Lookup): L
         break;
       case 'file': data = trackedFile(project.path, value); break;
       case 'git-status':
-        data = git(project.path, ['status', '--short', '--branch', '--untracked-files=no', '--ignore-submodules=all']);
+        data = git(project.path, ['status', '--short', '--branch', '--untracked-files=normal', '--ignore-submodules=all']);
         break;
       case 'local-branches': data = git(project.path, ['branch', '--list', '--no-color', '--no-column']); break;
       case 'item':

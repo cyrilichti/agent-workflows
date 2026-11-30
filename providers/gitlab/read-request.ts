@@ -95,7 +95,8 @@ export function backlinkRequestId(value: string, repository: GitLabRepository): 
   return undefined;
 }
 
-export function readRepository(repository: GitLabRepository, resource: 'repository' | 'branches' | 'requests') {
-  const endpoints = { repository: '', branches: '/repository/branches?per_page=20', requests: '/merge_requests?per_page=20' };
+export function readRepository(repository: GitLabRepository, resource: 'repository' | 'branches' | 'requests', branch?: string) {
+  const endpoints = { repository: '', requests: '/merge_requests?per_page=20',
+    branches: branch ? `/repository/branches/${encodeURIComponent(branch)}` : '/repository/branches?per_page=20' };
   return api(repository, `projects/${encodeURIComponent(repository.path)}${endpoints[resource]}`);
 }

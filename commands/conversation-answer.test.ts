@@ -38,7 +38,8 @@ test('leaves busy messages queued and reconciles an uncertain reply without anot
     if (url === config.modelUrl) {
       modelCalls++;
       if (busy) return new Response(null, { status: 429 });
-      const { prompt } = JSON.parse(String(options?.body));
+      const { prompt, textOnly } = JSON.parse(String(options?.body));
+      assert.equal(textOnly, true);
       assert.match(prompt, /# Thread reply/);
       assert.match(prompt, /# Project lookup/);
       assert.match(prompt, /request a fresh lookup/);
@@ -89,18 +90,26 @@ test('uses the thread to clarify a project and obtains fresh evidence before rep
   const config = {
     historyDirectory: join(root, 'history'), modelUrl: 'http://bridge/', bridgeToken: 'test',
     providerUrl: 'http://rocket', botUserId: 'Agent', botToken: 'test',
-    projects: () => [{ project: 'Backend', path: root }, { project: 'Frontend', path: '/not-used' }],
+    projects: () => allowed ? [{ project: 'Backend', path: root }, { project: 'Frontend', path: '/not-used' }] : [],
   };
+  let allowed = true;
   const start = { platform: 'rocketchat', conversation_id: 'Room', thread_id: 'Root', user_id: 'Alice' };
+  writeAtomic(historyPath(config.historyDirectory, { ...start, event_id: 'Old', text: '' }),
+    'Earlier check: no pending changes.\n');
   const replies: string[] = [];
   const fetchImpl: typeof fetch = async (_resource, options) => {
     const { prompt } = JSON.parse(String(options?.body));
     const input = JSON.parse(prompt.split('\n').at(-1));
     let text = '{"lookup":true}';
+    if (input.text === 'Résume le fil') {
+      assert.doesNotMatch(input.history, /README\.md|Backend|Frontend/);
+      return Response.json({ status: 'completed', text: 'Le projet est indisponible.' });
+    }
     if (input.projects && input.text === 'Quels changements sont en attente ?') {
       text = 'Quel projet, Backend ou Frontend ?';
     } else if (input.projects) {
       assert.match(input.history, /Quel projet, Backend ou Frontend/);
+      assert.match(input.history, /Earlier check: no pending changes/);
       if (input.evidence.length === 0) text = '{"project":"Backend","operation":"git-status"}';
       else {
         assert.match(input.evidence[0].evidence, /A  README\.md/);
@@ -111,8 +120,15 @@ test('uses the thread to clarify a project and obtains fresh evidence before rep
   };
   const publish = async (_event: unknown, answer: string) => { replies.push(answer); };
   const path = join(root, 'pending.json');
-  await answerMessage({ event: { ...start, event_id: 'A1', text: 'Quels changements sont en attente ?' } },
+  await answerMessage({ sequence: 1, event: { ...start, event_id: 'A1', text: 'Quels changements sont en attente ?' } },
     path, config, publish, fetchImpl);
-  await answerMessage({ event: { ...start, event_id: 'A2', text: 'Backend' } }, path, config, publish, fetchImpl);
+  await answerMessage({ sequence: 2, event: { ...start, event_id: 'A2', text: 'Backend' } }, path, config, publish, fetchImpl);
   assert.deepEqual(replies, ['Quel projet, Backend ou Frontend ?', 'README.md est indexé.']);
+  const cached = JSON.parse(readFileSync(path, 'utf8'));
+  allowed = false;
+  await answerMessage(cached, path, config, publish, fetchImpl);
+  assert.doesNotMatch(replies.at(-1) ?? '', /README\.md/);
+  await answerMessage({ sequence: 3, event: { ...start, event_id: 'A3', text: 'Résume le fil' } },
+    path, config, publish, fetchImpl);
+  assert.equal(replies.at(-1), 'Le projet est indisponible.');
 });

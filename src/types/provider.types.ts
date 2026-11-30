@@ -20,6 +20,7 @@ export type CodexProviderOptions = {
 export type CodexRunContext = {
   directory: string; prompt: string; traceId?: string | undefined;
   phase?: string | undefined; requestId?: string | undefined;
+  textOnly?: boolean | undefined;
 };
 
 export type CodexRunState = {

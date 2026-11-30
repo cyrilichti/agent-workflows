@@ -15,9 +15,15 @@ export class CodexProcessService {
 
   execute(context: CodexRunContext, signal: AbortSignal, options: CodexProviderOptions): Promise<TaskResultEntity> {
     const spawnImpl = options.spawnImpl ?? spawn;
-    const child = spawnImpl(options.executable ?? 'codex', this.commands.build(options, context.directory), {
+    const inherited = options.environment ?? process.env;
+    const environment = context.textOnly
+      ? Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'CODEX_HOME', 'CODEX_API_KEY', 'OPENAI_API_KEY']
+        .flatMap(key => inherited[key] === undefined ? [] : [[key, inherited[key]]]))
+      : { ...inherited };
+    const child = spawnImpl(options.executable ?? 'codex',
+      this.commands.build(options, context.directory, context.textOnly), {
       cwd: context.directory, detached: true, stdio: ['pipe', 'pipe', 'ignore'],
-      env: { ...(options.environment ?? process.env) },
+      env: environment,
     });
     const state: CodexRunState = { output: '', outputBytes: 0, pendingLine: '', itemCompletedAt: [] };
     return new Promise((resolve, reject) => {

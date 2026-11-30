@@ -22,6 +22,7 @@ export class TaskInferenceService {
       traceId: outcome.traceId,
       phase: input.trace?.observationName,
       requestId: input.requestId,
+      ...(input.textOnly ? { textOnly: true } : {}),
       ...(input.directory !== undefined ? { directory: input.directory } : {}),
     });
     this.validator.validate(result);

@@ -8,9 +8,12 @@ export class TaskTraceService {
     this.send = send;
   }
 
-  async record(outcome: TaskEntity): Promise<void> {
+  async record(outcome: TaskEntity, metadataOnly = false): Promise<void> {
     try {
-      await this.send(outcome);
+      const error = outcome.error && { code: outcome.error.code, message: 'Inference failed' };
+      await this.send(metadataOnly
+        ? { ...outcome, prompt: '', text: undefined, directory: undefined, error }
+        : outcome);
       outcome.traceStatus = 'accepted';
     } catch (error) {
       outcome.traceStatus = 'failed';

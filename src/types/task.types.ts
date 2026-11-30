@@ -14,6 +14,7 @@ export type TaskInput = {
   prompt: string;
   directory?: string;
   timeoutMs?: number;
+  textOnly?: boolean;
   trace?: TraceLabels;
 };
 
@@ -31,6 +32,7 @@ export type AiProvider = {
   generate(prompt: string, options: {
     signal: AbortSignal; directory?: string | undefined; traceId?: string | undefined;
     phase?: string | undefined; requestId?: string | undefined;
+    textOnly?: boolean | undefined;
   }): Promise<TaskResultEntity>;
 };
 
