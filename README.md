@@ -52,6 +52,8 @@ Use the same delivery workflows with your agent or through orchestration. This n
 - Start delivery with [`/pick`](https://cyrilichti.github.io/agent-workflows/skills/pick/) to select, plan, and start a ticket, [`/hotfix`](https://cyrilichti.github.io/agent-workflows/skills/hotfix/) to report and start an urgent fix, or [`/sandbox`][sandbox] to set up or remove an isolated environment.
 - Implement and review with [`/work`](https://cyrilichti.github.io/agent-workflows/skills/work/) to execute the approved plan, [`/ready`](https://cyrilichti.github.io/agent-workflows/skills/ready/) to prepare the changes for review, [`/inspect`](https://cyrilichti.github.io/agent-workflows/skills/inspect/) to review the request, and [`/done`](https://cyrilichti.github.io/agent-workflows/skills/done/) to merge and close the ticket.
 
+- Maintain project conventions with [`/guidelines`](https://cyrilichti.github.io/agent-workflows/skills/guidelines/) to find, record, or organize them.
+
 ## Kestra workflows
 
 - [Work](https://cyrilichti.github.io/agent-workflows/orchestration/work/) runs a planned ticket through implementation and review.
@@ -65,16 +67,15 @@ records (ADRs). `/work` looks up the guidelines that apply to each todo. Confirm
 corrections that establish a lasting convention update the guidelines, and
 qualifying architecture decisions are recorded as ADRs after plan approval.
 
-[See how planning uses project memory](https://cyrilichti.github.io/agent-workflows/skills/plan/) ·
-[See how implementation applies guidelines](https://cyrilichti.github.io/agent-workflows/skills/work/)
-
 ## Run work in parallel
 
-`/sandbox` lets items in one project run side by side in separate Git
-worktrees. It copies local files, resolves README dependencies recursively,
-and starts Compose services when the plan's checks need them. The Docker disk
-size is configurable, and the environment is removed after delivery or on
-request.
+`/sandbox` runs work items in isolated environments so they can run side by side.
+It creates a Git worktree and copies local files, including any existing `.env`
+files. When the approved plan needs running services and Compose is configured,
+it resolves the repositories listed in the READMEs recursively, prepares their
+worktrees with their local files, and starts the projects' Compose services in
+a Docker sandbox, dependencies first. The Docker disk size is configurable.
+The environment is removed after delivery or on request.
 
 [Prepare or remove a sandbox →][sandbox]
 

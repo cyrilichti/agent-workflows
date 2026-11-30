@@ -1,0 +1,65 @@
+---
+title: /guidelines
+description: Find, record, and organize durable project conventions.
+editUrl: false
+---
+
+`/guidelines` finds and maintains the conventions an agent should follow in your project.
+
+## How `/guidelines` works
+
+<div class="write-flow" role="img" aria-label="The guidelines skill opens the project catalog, then finds relevant conventions for a task, records a confirmed lasting convention, or reorganizes the topics and their links.">
+  <div class="write-flow__step write-flow__step--focus">
+    <strong>Open the project catalog</strong>
+    <span>Start at <code>memory/guidelines/index.md</code> in the project repository.</span>
+  </div>
+
+  <div class="plan-flow__scope plan-flow__scope--three">
+    <section class="plan-flow__scope-path">
+      <small class="pick-flow__path-label">Task or decision</small>
+      <div class="write-flow__step write-flow__step--focus">
+        <strong>Find</strong>
+        <span>Match the task to the index conditions and load the applicable conventions.</span>
+      </div>
+    </section>
+    <section class="plan-flow__scope-path">
+      <small class="pick-flow__path-label">Confirmed durable convention</small>
+      <div class="write-flow__step write-flow__step--focus">
+        <strong>Record</strong>
+        <span>Update the relevant topic or add a new one and link it from the index.</span>
+      </div>
+    </section>
+    <section class="plan-flow__scope-path">
+      <small class="pick-flow__path-label">Request to reorganize guidelines</small>
+      <div class="write-flow__step write-flow__step--focus">
+        <strong>Curate</strong>
+        <span>Merge, split, or group topics and update their links.</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+## What each mode does
+
+<table class="workflow-steps">
+  <thead>
+    <tr>
+      <th scope="col">Mode</th>
+      <th scope="col">Execution</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">Find</th>
+      <td>Matches the task, component, or file paths against the index and reads only matching topics. <a href="/agent-workflows/skills/plan/"><code>/plan</code></a> uses this when a convention could affect the deliverables, and <a href="/agent-workflows/skills/work/"><code>/work</code></a> uses it for each todo. The catalog stays unchanged.</td>
+    </tr>
+    <tr>
+      <th scope="row">Record</th>
+      <td>Records a lasting convention you state or confirm, including its scope and source when available. It updates the topic's index condition and raises any contradiction that needs your decision.</td>
+    </tr>
+    <tr>
+      <th scope="row">Curate</th>
+      <td>Reorganizes the catalog on request, preserving each rule's scope and source. It checks the updated links and brings conflicting conventions to you for a decision.</td>
+    </tr>
+  </tbody>
+</table>

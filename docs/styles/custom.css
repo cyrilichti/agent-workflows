@@ -1942,6 +1942,15 @@ a.write-flow__step:hover {
   content: "";
 }
 
+.plan-flow__scope--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.plan-flow__scope--three::before {
+  right: calc(16.6667% - 0.3333rem);
+  left: calc(16.6667% - 0.3333rem);
+}
+
 .plan-flow__scope::after {
   position: absolute;
   top: 0;
