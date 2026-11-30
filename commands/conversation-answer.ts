@@ -47,7 +47,7 @@ function recordTurn(path: string, event: ConversationEvent, answer: string) {
 function modelPrompt(history: string, text: string) {
   const directory = new URL('../skills/conversation/', import.meta.url);
   const skill = readFileSync(new URL('SKILL.md', directory), 'utf8').split('---').slice(2).join('---').trim();
-  const references = ['references/thread.md', 'references/project.md']
+  const references = ['references/thread.md', 'references/item.md', 'references/version.md', 'references/project.md']
     .map(file => readFileSync(new URL(file, directory), 'utf8').trim());
   const workflowRoot = fileURLToPath(new URL('../', import.meta.url));
   const instructions = [skill, ...references].join('\n\n');

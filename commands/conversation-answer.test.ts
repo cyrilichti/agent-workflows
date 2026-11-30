@@ -40,8 +40,10 @@ test('leaves busy messages queued and reconciles an uncertain reply without anot
       if (busy) return new Response(null, { status: 429 });
       const { prompt } = JSON.parse(String(options?.body));
       assert.match(prompt, /# Thread reply/);
+      assert.match(prompt, /# Item lookup/);
+      assert.match(prompt, /# Version lookup/);
       assert.match(prompt, /# Project lookup/);
-      assert.match(prompt, /For current state, check the source/);
+      assert.match(prompt, /Check current state at the source/);
       const input = JSON.parse(prompt.split('\n').at(-1));
       assert.equal(input.workflowRoot, fileURLToPath(new URL('../', import.meta.url)));
       prompts.push(input);
