@@ -84,9 +84,3 @@ export function backlinkRequestId(value: string, repository: GitHubRepository): 
   }
   return undefined;
 }
-
-export function readRepository(repository: GitHubRepository, resource: 'repository' | 'branches' | 'requests', branch?: string) {
-  const endpoints = { repository: '', requests: '/pulls?state=all&per_page=20',
-    branches: branch ? `/branches/${encodeURIComponent(branch)}` : '/branches?per_page=20' };
-  return api(repository, `repos/${repository.owner}/${repository.repo}${endpoints[resource]}`);
-}

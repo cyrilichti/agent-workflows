@@ -3,8 +3,8 @@ title: Conversation
 description: Answer incoming messages in their original thread and carry forward conversation history.
 ---
 
-The `agent-workflows.conversation` flow answers in the original thread using earlier messages and approved project sources.
-Mention the bot to start, then continue
+The `agent-workflows.conversation` flow replies in the original thread and
+keeps track of earlier messages. Mention the bot to start, then continue
 in the same thread without repeating the mention. The flow answers each user's
 messages in order.
 
@@ -31,7 +31,7 @@ messages in order.
   <div class="write-flow__connector write-flow__connector--labeled"><small>Queue locked</small><span aria-hidden="true">↓</span></div>
   <div class="write-flow__step">
     <strong>Answer in the original thread</strong>
-    <span>The command loads the thread and playbooks, consults approved project sources when needed, saves the exchange, and posts through the configured bot.</span>
+    <span>The command reads the user's Markdown history, sends a request for the current message to the model, saves the exchange, and posts the answer through the configured bot.</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
@@ -63,7 +63,7 @@ messages in order.
     <tr>
       <td>3</td>
       <th scope="row">Generate and save the answer</th>
-      <td>The command loads the user's thread and asks the generic model endpoint <code>/</code> to answer or request a bounded lookup. The command checks access before consulting a project and before publishing the reply. Inference traces record metadata without the prompt or reply. If the bridge is busy, scheduled recovery resumes the queued message.</td>
+      <td>The command loads the history for the user and thread from <code>memory/conversations/</code>, then sends the current message and context to the generic model endpoint <code>/</code>. The bridge collects the inference trace. If the bridge is busy, the message stays queued until the scheduled recovery. A completed answer is saved before publishing.</td>
     </tr>
     <tr>
       <td>4</td>
@@ -117,27 +117,3 @@ messages in order.
 
 Start with `@agent`, then continue in the same thread without repeating the
 mention. Set `CONVERSATION_BOT_MENTION` if the bot uses a different mention.
-
-### Enable project lookups
-
-Set `CONVERSATION_PROJECT_ACCESS` in the bridge's `.env` to grant project
-access to specific messaging rooms. The default `[]` supports replies based
-on the thread alone.
-
-```dotenv
-CONVERSATION_PROJECT_ACCESS='[{"project":"Example","path":"/workspace/example","conversations":["rocketchat-room-id"],"itemDestination":"123456789","remote":"https://gitlab.example.com/team/example.git"}]'
-```
-
-Use the room ID and the absolute path to the Git checkout with Agent Workflows
-installed. Grant each project only to rooms whose members can read its sources.
-For ticket questions, set `itemDestination` to the Linear project ID or ClickUp
-list ID. For remote branches and pull or merge requests, set `remote` to the
-approved repository URL. The provider selection comes from the checkout's
-`agent-workflows.yaml` and uses the CLI authentication on the bridge host.
-
-The bot can search tracked, indexed files and read current local Git status.
-Project questions use the thread to identify the relevant checkout, with a
-clarification when the choice affects the answer. Questions about current
-state trigger a fresh lookup. Provider CLI fallbacks apply to operations
-without a matching workflow command. Empty results and failures are reported
-in the thread.

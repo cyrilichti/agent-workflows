@@ -97,8 +97,3 @@ export function readItem(reference: string, includeRelations = false): Omit<Work
 export function extraItemFields(): Record<string, never> {
   return {};
 }
-
-export function listItems(project: string): unknown {
-  return JSON.parse(execFileSync('linear', ['issue', 'list', '--project', project, '--all-assignees',
-    '--all-states', '--limit', '10', '--json', '--no-input'], { encoding: 'utf8' }));
-}

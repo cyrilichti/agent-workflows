@@ -1,15 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import type { ItemMatch } from '../../commands/search-items.ts';
 
-export function searchItems(query: string, destinationId?: string): ItemMatch[] {
-  const projectVariable = destinationId ? ', $projectId: ID!' : '';
-  const projectFilter = destinationId ? ', project: {id: {eq: $projectId}}' : '';
-  const args = ['api', '--variable', `query=${query}`, '--no-input'];
-  if (destinationId) args.push('--variable', `projectId=${destinationId}`);
+export function searchItems(query: string): ItemMatch[] {
   const result = JSON.parse(
-    execFileSync('linear', args, {
-      input: `query SearchItems($query: String!${projectVariable}) {
-  issues(filter: {title: {containsIgnoreCase: $query}${projectFilter}},
+    execFileSync('linear', ['api', '--variable', `query=${query}`, '--no-input'], {
+      input: `query SearchItems($query: String!) {
+  issues(filter: {title: {containsIgnoreCase: $query}},
          includeArchived: false, orderBy: updatedAt, first: 5) {
     nodes {
       id title
@@ -32,7 +28,7 @@ export function searchItems(query: string, destinationId?: string): ItemMatch[] 
           title: string;
           state?: { name: string };
           team: unknown;
-          project: { id?: string } | null;
+          project: unknown;
         }>;
       };
     };
@@ -40,7 +36,7 @@ export function searchItems(query: string, destinationId?: string): ItemMatch[] 
   if (result.errors?.length || !result.data?.issues) {
     throw new Error('Linear title search failed.');
   }
-  return result.data.issues.nodes.filter(issue => !destinationId || issue.project?.id === destinationId).map((issue) => {
+  return result.data.issues.nodes.map((issue) => {
     return {
       provider_id: issue.id,
       title: issue.title,

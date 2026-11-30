@@ -15,7 +15,6 @@ export type QueuedMessage = {
   sequence: number;
   event: ConversationEvent;
   answer?: string;
-  sourceGrants?: string[];
   attempted?: boolean;
 };
 

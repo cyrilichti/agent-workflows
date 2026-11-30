@@ -34,7 +34,7 @@ export class TaskService {
     this.inputValidator.validate(body);
     const input = new TaskInputEntity(body);
     const outcome = await this.execution.run(input);
-    await this.traces.record(outcome, input.textOnly);
+    await this.traces.record(outcome);
     return this.responses.build(outcome, this.options.publicUrl, this.options.projectId);
   }
 }

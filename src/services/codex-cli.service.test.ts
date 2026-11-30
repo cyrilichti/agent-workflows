@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,36 +95,6 @@ test('Codex cancellation terminates the subprocess group', async (t) => {
   });
   await new Promise((resolve) => setTimeout(resolve, 400));
   assert.equal(existsSync(marker), false);
-});
-
-test('text-only inference uses an isolated directory and excludes provider credentials and tools', async () => {
-  const { spawn } = await import('node:child_process');
-  let workingDirectory = '';
-  const provider = new CodexCliService({
-    environment: { PATH: process.env.PATH, GH_TOKEN: 'sensitive', LINEAR_API_KEY: 'sensitive', HOME: tmpdir() },
-    spawnImpl: (_file, args, options) => {
-      workingDirectory = String(options.cwd);
-      assert.notEqual(workingDirectory, projectRoot);
-      assert.ok(args.includes('--ignore-user-config'));
-      assert.ok(args.includes('shell_tool'));
-      assert.ok(args.includes('unified_exec'));
-      assert.ok(args.includes('apps'));
-      assert.ok(args.includes('mcp_servers={}'));
-      assert.equal(options.env?.GH_TOKEN, undefined);
-      assert.equal(options.env?.LINEAR_API_KEY, undefined);
-      return spawn(process.execPath, ['-e',
-        `process.stdin.resume(); process.stdin.on('end', () => {
-          console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'OK'}}));
-          console.log(JSON.stringify({type:'turn.completed'}));
-        });`,
-      ], options);
-    },
-  });
-  const result = await provider.generate('Say OK', {
-    signal: new AbortController().signal, textOnly: true, directory: projectRoot,
-  });
-  assert.equal(result.text, 'OK');
-  assert.equal(existsSync(workingDirectory), false);
 });
 
 test('local CLI uses the same default or explicit directory for -C and cwd', async (t) => {

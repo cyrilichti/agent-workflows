@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
 import { answerMessage, type ConversationPublisher } from './conversation-answer.ts';
-import { availableProjects, parseProjectAccess } from './conversation-projects.ts';
 import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
 import { admitMessage, drainMessages, type ConversationEvent, type QueueKey } from './conversation-queue.ts';
 import { processingWebhook, wakeConversationQueue } from './resume-conversation-messages.ts';
@@ -63,14 +62,12 @@ if (import.meta.main) {
       const host = process.env.BRIDGE_HOST || '127.0.0.1';
       const loopback = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
       const address = loopback.includes(':') ? '[' + loopback + ']' : loopback;
-      const access = parseProjectAccess(process.env.CONVERSATION_PROJECT_ACCESS);
       const config = {
         historyDirectory: conversationDirectory,
         modelUrl: `http://${address}:${process.env.BRIDGE_PORT || '8787'}/`,
         bridgeToken: Buffer.from(requiredEnv('SECRET_BRIDGE_TOKEN'), 'base64').toString('utf8'),
         botUserId, botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
         providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
-        projects: (conversation: string) => availableProjects(access, conversation),
       };
       const processed = await drainMessages(conversationQueueDirectory, key, (message, path) =>
         answerMessage(message, path, config, adapter.publishConversationReply));

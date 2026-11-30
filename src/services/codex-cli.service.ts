@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { PROJECT_ROOT } from '../config/keys.ts';
 import { ProviderError } from '../errors/provider.error.ts';
 import type { TaskResultEntity } from '../entities/task-result.entity.ts';
@@ -16,23 +13,17 @@ export class CodexCliService implements AiProvider {
     this.options = options;
   }
 
-  async generate(prompt: string, options: Parameters<AiProvider['generate']>[1]): Promise<TaskResultEntity> {
+  generate(prompt: string, options: Parameters<AiProvider['generate']>[1]): Promise<TaskResultEntity> {
     if (options.signal.aborted) {
       throw new ProviderError('timeout', 'Execution cancelled before launch.');
     }
-    const isolated = options.textOnly ? mkdtempSync(join(tmpdir(), 'codex-text-')) : undefined;
-    try {
-      const context: CodexRunContext = {
-        prompt,
-        directory: isolated ?? options.directory ?? this.options.directory ?? PROJECT_ROOT,
-        traceId: options.traceId,
-        phase: options.phase,
-        requestId: options.requestId,
-        textOnly: options.textOnly,
-      };
-      return await this.processes.execute(context, options.signal, this.options);
-    } finally {
-      if (isolated) rmSync(isolated, { recursive: true, force: true });
-    }
+    const context: CodexRunContext = {
+      prompt,
+      directory: options.directory ?? this.options.directory ?? PROJECT_ROOT,
+      traceId: options.traceId,
+      phase: options.phase,
+      requestId: options.requestId,
+    };
+    return this.processes.execute(context, options.signal, this.options);
   }
 }
