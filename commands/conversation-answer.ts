@@ -44,8 +44,11 @@ function recordTurn(path: string, event: ConversationEvent, answer: string) {
 }
 
 function modelPrompt(history: string, text: string) {
-  const skill = readFileSync(new URL('../skills/conversation/SKILL.md', import.meta.url), 'utf8').split('---').slice(2).join('---').trim();
-  const render = (context: string) => `${skill}\n\nConversation input (JSON)\n${JSON.stringify({ history: context, text })}`;
+  const directory = new URL('../skills/conversation/', import.meta.url);
+  const skill = readFileSync(new URL('SKILL.md', directory), 'utf8').split('---').slice(2).join('---').trim();
+  const references = ['references/thread.md', 'references/project.md']
+    .map(file => readFileSync(new URL(file, directory), 'utf8').trim());
+  const render = (context: string) => `${[skill, ...references].join('\n\n')}\n\nConversation input (JSON)\n${JSON.stringify({ history: context, text })}`;
   const allowance = 16_000 - render('').length;
   if (allowance < 0) return;
   let context = allowance ? history.slice(-allowance) : '';

@@ -38,6 +38,9 @@ test('leaves busy messages queued and reconciles an uncertain reply without anot
       modelCalls++;
       if (busy) return new Response(null, { status: 429 });
       const { prompt } = JSON.parse(String(options?.body));
+      assert.match(prompt, /# Thread reply/);
+      assert.match(prompt, /# Project lookup/);
+      assert.match(prompt, /request a fresh lookup/);
       const input = JSON.parse(prompt.split('\n').at(-1));
       prompts.push(input);
       return Response.json({ status: 'completed', text: 'Answer to ' + input.text });
