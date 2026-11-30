@@ -5,35 +5,39 @@ description: Record durable project conventions from user feedback, find convent
 
 # Guidelines
 
-Use the consuming project's repository root, including when these instructions
-are installed under `.agents/` or the project is checked out in a worktree.
-Keep the catalog in the project's `memory/guidelines/` directory so it can
-be shared across sessions and preserved by workflow updates.
+## Required Context
 
-## Catalog
+From this file's directory, read only the files below that are not already
+active. Omit active paths from the `cat` command and skip it when none remain:
 
-`memory/guidelines/index.md` is the entry point. The
-[`/agent-workflows` bootstrap](../agent-workflows/SKILL.md) initializes it
-during installation and updates. Each entry is a relative Markdown link to a
-topic file followed by a brief condition that describes when to read it. For
-example:
-
-```markdown
-- [HTTP controllers](http-controllers.md) — Adding or changing an HTTP endpoint or controller.
+```sh
+cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/user-facing-output.md
 ```
+
+## Input
+
+| Input | Description |
+| --- | --- |
+| `mode` | `find`, `record`, or `curate`. Infer it from the request when clear. |
+| `task_context` | Task or decision and known component or file paths for `find`, confirmed durable convention for `record`, or requested catalog scope for `curate`. |
+
+## Branch Routing
+
+Select exactly one branch:
+
+| Situation | Procedure |
+| --- | --- |
+| Find applicable project conventions | [Find](#find) |
+| Record a durable convention | [Record](references/record.md) |
+| Reorganize the catalog | [Curate](references/curate.md) |
+
+Read the selected procedure completely and follow it. Resolve
+`memory/guidelines/` from the consuming project's repository root, even when
+this skill is installed under `.agents/` or used from a worktree.
 
 ## Find
 
-Open `memory/guidelines/index.md` and use the task or decision at hand, along
-with any known component or file paths, to match the conditions in the index.
-Open only the matching topic files and use their applicable conventions as
-context. If nothing applies, continue with the existing project context. This
-mode is read-only.
-
-## Other Modes
-
-For these modes, follow `../../rules/skill-activation.md` for the announcement,
-then read the selected procedure.
-
-- For a durable convention, read and follow [Record](references/record.md).
-- On a request to reorganize the catalog, read and follow [Curate](references/curate.md).
+Open `memory/guidelines/index.md`. Match its topic conditions against
+`task_context`, open only matching topic files, and apply their relevant
+conventions. Continue with the existing context if nothing matches. This mode
+is read-only.
