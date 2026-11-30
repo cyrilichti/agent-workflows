@@ -128,6 +128,7 @@ function lookupRequest(reply: string): Lookup | undefined {
   } catch {
     // A normal threaded reply is plain text.
   }
+  return undefined;
 }
 
 function projectGrant(project: ConversationProject) {

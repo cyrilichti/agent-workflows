@@ -62,7 +62,8 @@ process.stdout.write(JSON.stringify(result));
   let project = { project: 'Test', path: root, itemDestination: '76ceaefa-ff3b-493f-a128-330ad88d827f',
     remote: 'https://github.com/owner/repo.git' };
   const lookup = (operation: LookupOperation, value?: string) =>
-    runLookup(project, { project: 'Test', operation, value }, Date.now() + 8_000);
+    runLookup(project, { project: 'Test', operation, ...(value === undefined ? {} : { value }) },
+      Date.now() + 8_000);
   const config = join(root, 'agent-workflows.yaml');
   writeFileSync(config, 'item:\n  provider: linear\nversion:\n  provider: github\n');
   assert.match((await lookup('search-code', 'architecture')).evidence ?? '', /README\.md/);

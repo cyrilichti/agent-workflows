@@ -46,7 +46,9 @@ export function availableProjects(access: ProjectAccess[], conversation: string)
       if (!path || !projectFile(path, 'agent-workflows.yaml')) return [];
       const skill = 'skills/agent-workflows/SKILL.md';
       if (!projectFile(path, path === PROJECT_ROOT ? skill : '.agents/' + skill)) return [];
-      return [{ project: entry.project, path, itemDestination: entry.itemDestination, remote: entry.remote }];
+      return [{ project: entry.project, path,
+        ...(entry.itemDestination === undefined ? {} : { itemDestination: entry.itemDestination }),
+        ...(entry.remote === undefined ? {} : { remote: entry.remote }) }];
     } catch {
       return [];
     }
