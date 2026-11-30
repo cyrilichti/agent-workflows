@@ -1,4 +1,4 @@
-id: cleanup
+id: clean
 namespace: agent-workflows
 description: |
   This flow cleans up **delivered branches** one cycle at a time. Start it in

@@ -169,7 +169,7 @@ services:
     volumes:
       - ./src/install.ts:/app/src/install.ts:ro
       - ./orchestration/work.yaml:/app/orchestration/work.yaml:ro
-      - ./orchestration/cleanup.yaml:/app/orchestration/cleanup.yaml:ro
+      - ./orchestration/clean.yaml:/app/orchestration/clean.yaml:ro
       - ./orchestration/conversation.yaml:/app/orchestration/conversation.yaml:ro
     networks: [workflow]
   langfuse-web:
