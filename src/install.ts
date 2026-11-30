@@ -45,13 +45,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       password: process.env.KESTRA_ADMIN_PASSWORD,
       namespace: 'agent-workflows',
     };
-    const workflows = ['work', 'cleanup', 'conversation'];
+    const workflows = ['work', 'clean', 'conversation'];
     for (const id of workflows) {
       const source = readFileSync(new URL(`../orchestration/${id}.yaml`, import.meta.url), 'utf8');
       const status = await installWorkflow({
         ...connection,
         id,
-        workflow: id === 'cleanup' ? source.replace('__CLEANUP_ACTIVATED_AT__', new Date().toISOString()) : source,
+        workflow: id === 'clean' ? source.replace('__CLEANUP_ACTIVATED_AT__', new Date().toISOString()) : source,
       });
       console.log(`Workflow agent-workflows/${id} ${status}. Kestra: http://localhost:3000.`);
     }

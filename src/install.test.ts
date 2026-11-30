@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { installWorkflow } from './install.ts';
 const config = {
   url: 'http://kestra:8080',
@@ -8,6 +13,47 @@ const config = {
   workflow: 'id: demo\nnamespace: demo\n',
 };
 const demoConfig = { ...config, namespace: 'demo', id: 'demo' };
+
+test('the installer registers clean with its activation timestamp', async (t) => {
+  const lookups: string[] = [];
+  const imports: string[] = [];
+  const server = createServer(async (request, response) => {
+    if (request.method === 'GET') {
+      lookups.push(request.url ?? '');
+      response.writeHead(404).end();
+      return;
+    }
+
+    request.setEncoding('utf8');
+    let source = '';
+    for await (const chunk of request) source += chunk;
+    imports.push(source);
+    response.writeHead(200).end();
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+
+  await promisify(execFile)(process.execPath, [fileURLToPath(new URL('./install.ts', import.meta.url))], {
+    env: {
+      ...process.env,
+      KESTRA_URL: `http://127.0.0.1:${address.port}`,
+      KESTRA_ADMIN_EMAIL: config.email,
+      KESTRA_ADMIN_PASSWORD: config.password,
+    },
+  });
+
+  assert.ok(lookups.includes('/api/v1/main/flows/agent-workflows/clean'));
+  assert.ok(!lookups.includes('/api/v1/main/flows/agent-workflows/cleanup'));
+  const clean = imports.find((source) => source.startsWith('id: clean\n'));
+  assert.ok(clean);
+  const activatedAt = clean.match(/^  activatedAt: "([^"]+)"$/m)?.[1];
+  assert.ok(activatedAt);
+  assert.equal(new Date(activatedAt).toISOString(), activatedAt);
+});
+
 test('first initialization imports the YAML with local authentication', async () => {
   const calls: { url: RequestInfo | URL; options: RequestInit }[] = [];
   const fetchImpl: typeof fetch = async (url, options) => {

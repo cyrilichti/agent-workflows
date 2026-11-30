@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 // Exercise the flow's jq program with the toJson encoding applied to the
 // HTTP response body. This checks routing without starting a Kestra instance.
 const flow = readFileSync(new URL('../orchestration/work.yaml', import.meta.url), 'utf8');
-const cleanupFlow = readFileSync(new URL('../orchestration/cleanup.yaml', import.meta.url), 'utf8');
+const cleanFlow = readFileSync(new URL('../orchestration/clean.yaml', import.meta.url), 'utf8');
 const selection = flow.slice(flow.indexOf('          - id: has-item'), flow.indexOf('                - id: has-project'));
 const filter = selection.match(/jq\('([\s\S]*?)'\)/)?.[1];
 assert.ok(filter, 'Selection switch must contain its jq filter');
@@ -31,7 +31,7 @@ function projectRoute(body: string): string {
 }
 
 test('Kestra flows launch with a single integer interval input defaulting to five minutes', () => {
-  for (const source of [flow, cleanupFlow]) {
+  for (const source of [flow, cleanFlow]) {
     const inputs = source.slice(source.indexOf('inputs:\n'), source.indexOf('\nconcurrency:'));
     assert.deepEqual([...inputs.matchAll(/^  - id: (\S+)$/gm)].map((match) => match[1]), ['intervalSeconds']);
     assert.match(inputs, /^    type: INT$/m);
