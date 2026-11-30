@@ -39,8 +39,12 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 - Exclude test files from every deployed managed directory: files whose names
   match `*.test.*` or `*.spec.*`, and files inside directories named `test`,
   `tests`, or `__tests__`. Keep these files in the downloaded source only.
-- Exclude `skills/conversation/` from consuming projects. Kestra uses this
-  skill in the Agent Workflows checkout.
+- Exclude the files used by the Kestra Conversation flow from consuming
+  projects. Keep them in the Agent Workflows checkout.
+  - `commands/conversation-*.ts`
+  - `commands/resume-conversation-messages.ts`
+  - `providers/rocketchat/`
+  - `skills/conversation/`
 - Treat `.agents/plans` as project-owned content. Never copy source-repository
   plans into a consuming project or remove consuming-project plans.
 - Do not create commits.
@@ -81,7 +85,7 @@ For every fully managed directory listed in Rules:
 
 1. remove the matching directory under `.agents` completely;
 2. recreate it from the matching downloaded source directory, applying the
-   test and skill exclusions in Rules.
+   exclusions in Rules.
 
 Create the consuming project's root `AGENTS.md` from the downloaded file.
 Prefix `.agents/` to each backtick-quoted path under a managed directory:
@@ -230,9 +234,8 @@ Before reporting success, verify:
 - the root `AGENTS.md` differs from the downloaded source only by those
   `.agents/` prefixes, and all referenced installed paths exist;
 - every deployed directory matches its downloaded source after applying the
-  test and skill exclusions in Rules and accounting for dependencies restored
+  exclusions in Rules and accounting for dependencies restored
   under `.agents/skills`;
-- `.agents/skills/conversation/` is absent;
 - `.agents/plans` still contains every pre-existing consuming-project plan;
 - `memory/adr/index.md` exists and any pre-existing index is preserved;
 - the root `.gitignore` contains exactly one derived block and preserves every

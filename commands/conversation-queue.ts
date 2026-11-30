@@ -16,7 +16,6 @@ export type QueuedMessage = {
   event: ConversationEvent;
   answer?: string;
   attempted?: boolean;
-  published?: boolean;
 };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {

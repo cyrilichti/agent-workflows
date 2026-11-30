@@ -73,8 +73,8 @@ tasks:
     description: |
       Run the processing command through `/scripts`. The command reads and
       writes files and publishes replies. Only its request to the generic
-      model endpoint invokes inference. If the endpoint stays busy, the
-      current message remains pending for a later run.
+      model endpoint invokes inference. If the endpoint is busy, the current
+      message stays queued for the scheduled recovery.
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json

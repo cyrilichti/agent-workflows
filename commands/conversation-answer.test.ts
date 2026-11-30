@@ -8,7 +8,7 @@ import { answerMessage } from './conversation-answer.ts';
 import { historyPath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
 import { admitMessage, drainMessages, pendingUserDirectory } from './conversation-queue.ts';
 
-test('reuses existing history and reconciles an uncertain reply without another model call', async t => {
+test('leaves busy messages queued and reconciles an uncertain reply without another model call', { timeout: 5000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-answer-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const config = {
@@ -28,11 +28,15 @@ test('reuses existing history and reconciles an uncertain reply without another 
   await admitMessage(queueDirectory, config.historyDirectory, { ...message, event_id: 'A2', text: 'Follow-up' });
 
   const prompts: { history: string; text: string }[] = [];
+  let busy = true;
+  let modelCalls = 0;
   type Reply = { _id: string; rid: string; tmid: string; msg: string };
   const posts = new Map<string, Reply>();
   const fetchImpl: typeof fetch = async (resource, options) => {
     const url = String(resource);
     if (url === config.modelUrl) {
+      modelCalls++;
+      if (busy) return new Response(null, { status: 429 });
       const { prompt } = JSON.parse(String(options?.body));
       const input = JSON.parse(prompt.split('\n').at(-1));
       prompts.push(input);
@@ -52,6 +56,11 @@ test('reuses existing history and reconciles an uncertain reply without another 
   const drain = () => drainMessages(queueDirectory, message,
     (record, path) => answerMessage(record, path, config, publishConversationReply, fetchImpl));
 
+  await assert.rejects(drain(), /message remains queued/);
+  assert.equal(modelCalls, 1);
+  assert.equal(pendingFiles(pendingUserDirectory(queueDirectory, message)).length, 2);
+  assert.equal(readFileSync(history, 'utf8'), 'Previous answer\n');
+  busy = false;
   await assert.rejects(drain(), /Lost connection/);
   assert.equal(await drain(), 2);
   assert.deepEqual(pendingFiles(pendingUserDirectory(queueDirectory, message)), []);

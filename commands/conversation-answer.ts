@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { eventMarker, hasEventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import type { ConversationEvent, QueuedMessage } from './conversation-queue.ts';
 
@@ -77,26 +76,22 @@ async function generateAnswer(config: AnswerConfig, event: ConversationEvent, hi
         sessionId: modelId(event.platform, event.conversation_id, event.thread_id, event.user_id),
       },
     });
-    const deadline = performance.now() + 15_000;
-    while (true) {
-      const response = await fetchImpl(config.modelUrl, {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + config.bridgeToken, 'Content-Type': 'application/json' },
-        body,
-        signal: AbortSignal.timeout(125_000),
-        redirect: 'error',
-      });
-      if (response.status === 429 && performance.now() < deadline) {
-        await response.body?.cancel();
-        await delay(1000);
-        continue;
-      }
+    const response = await fetchImpl(config.modelUrl, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + config.bridgeToken, 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(125_000),
+      redirect: 'error',
+    });
+    if (response.ok) {
       const result = await response.json() as { status?: string; text?: string };
-      if (response.ok && result.status === 'completed' && typeof result.text === 'string' && result.text.trim()) {
+      if (result.status === 'completed' && typeof result.text === 'string' && result.text.trim()) {
         return result.text.trim();
       }
-      throw new Error('The model did not return a response. The message remains queued.');
+    } else {
+      await response.body?.cancel();
     }
+    throw new Error('The model did not return a response. The message remains queued.');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -109,7 +104,6 @@ export async function answerMessage(
   publish: ConversationPublisher,
   fetchImpl = fetch,
 ) {
-  if (message.published) return;
   const { event } = message;
   const history = historyPath(config.historyDirectory, event);
   if (message.answer === undefined) {
@@ -127,6 +121,4 @@ export async function answerMessage(
   const identity = [event.platform, event.conversation_id, event.event_id];
   const replyId = 'agent' + createHash('sha256').update(identity.join('/')).digest('hex').slice(0, 32);
   await publish(event, message.answer, replyId, config, attempted, fetchImpl);
-  message.published = true;
-  writeAtomic(path, JSON.stringify(message));
 }

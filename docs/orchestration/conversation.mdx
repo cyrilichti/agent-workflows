@@ -70,7 +70,7 @@ user. The `resume-message` schedule uses a separate command through
     <tr>
       <td>3</td>
       <th scope="row">Generate and save the answer</th>
-      <td>The command loads the history for the user and thread from <code>memory/conversations/</code>, then sends the current message and context to the generic model endpoint <code>/</code>. The bridge collects the inference trace. A busy endpoint leaves the message pending. A completed answer is saved before publishing.</td>
+      <td>The command loads the history for the user and thread from <code>memory/conversations/</code>, then sends the current message and context to the generic model endpoint <code>/</code>. The bridge collects the inference trace. If the bridge is busy, the message stays queued until the scheduled recovery. A completed answer is saved before publishing.</td>
     </tr>
     <tr>
       <td>4</td>
