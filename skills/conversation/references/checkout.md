@@ -21,10 +21,10 @@ the Agent Workflows source checkout). A configured Git remote is optional.
 Apply the same check to a checkout identified in the thread and to the
 bridge's checkout.
 
-Match the project named or described in the question to the candidates. Read
-their README files when the names are insufficient. Ask a focused question if
-no project can be identified or if choosing among plausible projects would
-change the answer.
+Match the question and thread to the candidates. Read their README files when
+the names are insufficient. If several projects remain plausible, ask which
+one the user means and wait for the answer before continuing. If none matches,
+ask the user to identify the project.
 
 Run project commands from the selected checkout. In command examples,
 replace `<commands>` with `.agents/commands`, or `commands` in the source
