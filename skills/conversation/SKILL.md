@@ -37,8 +37,9 @@ Select exactly one branch:
 | The thread contains the answer and the question does not ask about current state | [Thread reply](references/thread.md) |
 | Ticket lookup | [Item lookup](references/item.md) |
 | Repository, branch, Git status, or PR/MR lookup | [Version lookup](references/version.md) |
-| Project code or behavior lookup | [Project lookup](references/project.md) |
+| Question about a project | [Project lookup](references/checkout.md) |
 
-For a lookup, first follow [Resolve the Checkout](references/checkout.md).
-Then read the selected procedure completely and follow it. Report lookup
-errors, empty results, or unavailable access plainly.
+For ticket and version lookups, follow the first two steps of
+[Project lookup](references/checkout.md) to select the checkout. Read the
+selected procedure completely and follow it. Report lookup errors, empty
+results, or unavailable access plainly.

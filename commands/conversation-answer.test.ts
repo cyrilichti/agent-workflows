@@ -44,11 +44,11 @@ test('leaves busy messages queued and reconciles an uncertain reply without anot
       assert.match(prompt, /^# Default Language$/m);
       assert.match(prompt, /^# Git Authorization$/m);
       assert.match(prompt, /^# User-Facing Output$/m);
-      assert.match(prompt, /^# Resolve the Checkout$/m);
+      assert.match(prompt, /\| Question about a project \| \[Project lookup\]\(references\/checkout\.md\) \|/);
       assert.match(prompt, /# Thread reply/);
       assert.match(prompt, /# Item lookup/);
       assert.match(prompt, /# Version lookup/);
-      assert.match(prompt, /# Project lookup/);
+      assert.match(prompt, /^# Project lookup$/m);
       assert.match(prompt, /Check current state at the source/);
       const input = JSON.parse(prompt.split('\n').at(-1));
       assert.deepEqual(Object.keys(input).sort(), ['history', 'text']);

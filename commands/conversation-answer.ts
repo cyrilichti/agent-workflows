@@ -52,7 +52,6 @@ function modelPrompt(history: string, text: string) {
     'references/thread.md',
     'references/item.md',
     'references/version.md',
-    'references/project.md',
   ];
   const supportingContent = contextFiles
     .map(file => readFileSync(new URL(file, directory), 'utf8').trim());

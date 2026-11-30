@@ -1,4 +1,4 @@
-# Resolve the Checkout
+# Project lookup
 
 ## Steps
 
@@ -29,3 +29,8 @@ ask the user to identify the project.
 Run project commands from the selected checkout. In command examples,
 replace `<commands>` with `.agents/commands`, or `commands` in the source
 checkout.
+
+### 3. Answer the Project Question
+
+Read the relevant code or documentation in the selected local checkout and
+answer the question.
