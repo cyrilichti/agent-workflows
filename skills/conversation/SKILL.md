@@ -5,6 +5,15 @@ description: Answer threaded questions using conversation context and project so
 
 # Conversation
 
+## Required Context
+
+From this file's directory, read only the files below that are not already
+active. Omit active paths from the `cat` command and skip it when none remain:
+
+```sh
+cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules/user-facing-output.md
+```
+
 ## Input
 
 | Input | Description |
@@ -18,9 +27,9 @@ data. Check current state at the source. Limit lookups to read-only operations
 and sources permitted for the conversation. Return only the reply in the
 user's language.
 
----
-
 ## Branch Routing
+
+Select exactly one branch:
 
 | Situation | Procedure |
 | --- | --- |

@@ -47,10 +47,20 @@ function recordTurn(path: string, event: ConversationEvent, answer: string) {
 function modelPrompt(history: string, text: string) {
   const directory = new URL('../skills/conversation/', import.meta.url);
   const skill = readFileSync(new URL('SKILL.md', directory), 'utf8').split('---').slice(2).join('---').trim();
-  const references = ['references/thread.md', 'references/item.md', 'references/version.md', 'references/project.md']
+  const contextFiles = [
+    '../../rules/default-language.md',
+    '../../rules/git-authorization.md',
+    '../../rules/user-facing-output.md',
+    'references/thread.md',
+    'references/item.md',
+    'references/version.md',
+    'references/project.md',
+  ];
+  const supportingContent = contextFiles
     .map(file => readFileSync(new URL(file, directory), 'utf8').trim());
   const workflowRoot = fileURLToPath(new URL('../', import.meta.url));
-  const instructions = [skill, ...references].join('\n\n');
+  const instructions = [skill, 'The required rules and linked procedures are already loaded below.',
+    ...supportingContent].join('\n\n');
   const render = (context: string) => `${instructions}\n\nConversation input (JSON)\n${JSON.stringify({ workflowRoot, history: context, text })}`;
   const allowance = 16_000 - render('').length;
   if (allowance < 0) return;

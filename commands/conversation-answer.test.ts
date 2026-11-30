@@ -39,6 +39,10 @@ test('leaves busy messages queued and reconciles an uncertain reply without anot
       modelCalls++;
       if (busy) return new Response(null, { status: 429 });
       const { prompt } = JSON.parse(String(options?.body));
+      assert.match(prompt, /Select exactly one branch/);
+      assert.match(prompt, /^# Default Language$/m);
+      assert.match(prompt, /^# Git Authorization$/m);
+      assert.match(prompt, /^# User-Facing Output$/m);
       assert.match(prompt, /# Thread reply/);
       assert.match(prompt, /# Item lookup/);
       assert.match(prompt, /# Version lookup/);
