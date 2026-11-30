@@ -27,5 +27,6 @@ console.log(resolveItemProvider("agent-workflows.yaml") ?? "");
 JS
 ```
 
-Use `clickup-cli` for `clickup` or `linear` for `linear`. If neither is
-configured, report that the item provider is unavailable.
+Use read-only operations in `clickup-cli` for `clickup` or `linear` for
+`linear`. If neither is configured, report that the item provider is
+unavailable.

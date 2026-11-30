@@ -10,12 +10,12 @@ Use local Git in the selected checkout. For its current status:
 git --no-optional-locks status --short --branch
 ```
 
-For remote information, use a compatible read command. For an open pull or
-merge request:
+For remote information, use a compatible read command. To read the state of
+an existing pull or merge request that is already open:
 
 ```sh
 node "<commands>/resolve-request.ts" <<'JSON'
-{"request_id":<request number>}
+{"request_id":<request number>,"fields":"delivery_state"}
 JSON
 ```
 
@@ -30,5 +30,5 @@ console.log(requireVersionProvider("agent-workflows.yaml"));
 JS
 ```
 
-Use `gh` for `github` or `glab` for `gitlab`. If resolution fails, report
-the reason.
+Use read-only operations in `gh` for `github` or `glab` for `gitlab`. If
+resolution fails, report the reason.
