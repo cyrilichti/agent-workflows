@@ -56,11 +56,11 @@ export default defineConfig({
             { label: '/hotfix', slug: 'skills/hotfix' },
             { label: '/pick', slug: 'skills/pick' },
             { label: '/sandbox', slug: 'skills/sandbox' },
+            { label: '/guidelines', slug: 'skills/guidelines' },
             { label: '/work', slug: 'skills/work' },
             { label: '/ready', slug: 'skills/ready' },
             { label: '/inspect', slug: 'skills/inspect' },
             { label: '/done', slug: 'skills/done' },
-            { label: '/guidelines', slug: 'skills/guidelines' },
           ],
         },
         {
