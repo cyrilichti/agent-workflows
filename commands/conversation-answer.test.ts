@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
 import { answerMessage } from './conversation-answer.ts';
@@ -38,18 +37,21 @@ test('leaves busy messages queued and reconciles an uncertain reply without anot
     if (url === config.modelUrl) {
       modelCalls++;
       if (busy) return new Response(null, { status: 429 });
-      const { prompt } = JSON.parse(String(options?.body));
+      const request = JSON.parse(String(options?.body));
+      assert.equal(Object.hasOwn(request, 'directory'), false);
+      const { prompt } = request;
       assert.match(prompt, /Select exactly one branch/);
       assert.match(prompt, /^# Default Language$/m);
       assert.match(prompt, /^# Git Authorization$/m);
       assert.match(prompt, /^# User-Facing Output$/m);
+      assert.match(prompt, /^# Resolve the Checkout$/m);
       assert.match(prompt, /# Thread reply/);
       assert.match(prompt, /# Item lookup/);
       assert.match(prompt, /# Version lookup/);
       assert.match(prompt, /# Project lookup/);
       assert.match(prompt, /Check current state at the source/);
       const input = JSON.parse(prompt.split('\n').at(-1));
-      assert.equal(input.workflowRoot, fileURLToPath(new URL('../', import.meta.url)));
+      assert.deepEqual(Object.keys(input).sort(), ['history', 'text']);
       prompts.push(input);
       return Response.json({ status: 'completed', text: 'Answer to ' + input.text });
     }

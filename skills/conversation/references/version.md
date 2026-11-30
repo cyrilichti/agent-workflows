@@ -2,8 +2,7 @@
 
 ## Steps
 
-1. Follow [Resolve the Checkout](project.md#1-resolve-the-checkout). Use local
-   Git for local branches and checkout status.
+1. Use local Git in the selected checkout for local branches and checkout status.
 2. For remote information, read `version.provider` in the checkout's
    `agent-workflows.yaml` and use a compatible read command, such as
    `resolve-request.ts` for an open request. Look under `.agents/commands/`,

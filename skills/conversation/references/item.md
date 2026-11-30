@@ -2,8 +2,7 @@
 
 ## Steps
 
-1. Follow [Resolve the Checkout](project.md#1-resolve-the-checkout) and read
-   `item.provider` in its `agent-workflows.yaml`.
+1. Read `item.provider` in the selected checkout's `agent-workflows.yaml`.
 2. Use a compatible read command from the checkout, such as
    `resolve-existing-item.ts` with an ID, URL, or `--query`. Look under
    `.agents/commands/`, or `commands/` in the Agent Workflows source checkout.
