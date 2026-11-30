@@ -2,9 +2,30 @@
 
 ## Steps
 
-1. Read `item.provider` in the selected checkout's `agent-workflows.yaml`.
-2. Use a compatible read command from the checkout, such as
-   `resolve-existing-item.ts` with an ID, URL, or `--query`. Look under
-   `.agents/commands/`, or `commands/` in the Agent Workflows source checkout.
-   When no read command covers the request, use the configured provider's
-   `clickup-cli` or Linear CLI (`linear`) in read-only mode.
+### 1. Read the Item
+
+Use a compatible read command. For an ID or native URL:
+
+```sh
+node "<commands>/resolve-existing-item.ts" "<item>"
+```
+
+For a title or search phrase:
+
+```sh
+node "<commands>/resolve-existing-item.ts" --query "<item>"
+```
+
+### 2. Use the Provider CLI When Needed
+
+When no read command covers the request, resolve the configured provider:
+
+```sh
+node --input-type=module <<'JS'
+import { resolveItemProvider } from "./<commands>/resolve-item-provider.ts";
+console.log(resolveItemProvider("agent-workflows.yaml") ?? "");
+JS
+```
+
+Use `clickup-cli` for `clickup` or `linear` for `linear`. If neither is
+configured, report that the item provider is unavailable.

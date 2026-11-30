@@ -2,10 +2,27 @@
 
 ## Steps
 
-1. Use local Git in the selected checkout for local branches and checkout status.
-2. For remote information, read `version.provider` in the checkout's
-   `agent-workflows.yaml` and use a compatible read command, such as
-   `resolve-request.ts` for an open request. Look under `.agents/commands/`,
-   or `commands/` in the Agent Workflows source checkout. When no read command
-   covers the request, use the configured provider's `gh` or `glab` in
-   read-only mode.
+### 1. Read the Version Information
+
+Use local Git for local branches and checkout status. For remote information,
+use a compatible read command. For an open pull or merge request:
+
+```sh
+node "<commands>/resolve-request.ts" <<'JSON'
+{"request_id":<request number>}
+JSON
+```
+
+### 2. Use the Provider CLI When Needed
+
+When no read command covers the request, resolve the configured provider:
+
+```sh
+node --input-type=module <<'JS'
+import { requireVersionProvider } from "./<commands>/resolve-item-provider.ts";
+console.log(requireVersionProvider("agent-workflows.yaml"));
+JS
+```
+
+Use `gh` for `github` or `glab` for `gitlab`. If resolution fails, report
+the reason.
