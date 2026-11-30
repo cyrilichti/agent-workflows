@@ -3,6 +3,7 @@ import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eventMarker, hasEventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
+import type { ConversationProject } from './conversation-projects.ts';
 import type { ConversationEvent, QueuedMessage } from './conversation-queue.ts';
 
 type ReplyConfig = { providerUrl: string; botUserId: string; botToken: string };
@@ -10,6 +11,7 @@ type AnswerConfig = ReplyConfig & {
   historyDirectory: string;
   modelUrl: string;
   bridgeToken: string;
+  projects?: (conversation: string) => ConversationProject[];
 };
 
 export type ConversationPublisher = (
@@ -43,12 +45,12 @@ function recordTurn(path: string, event: ConversationEvent, answer: string) {
   writeAtomic(path, `${previous}${marker}\n\n### User\n\n${question}\n\n### Agent\n\n${reply}\n\n`);
 }
 
-function modelPrompt(history: string, text: string) {
+function modelPrompt(history: string, input: { text: string; projects?: string[] }, instructions: string) {
   const directory = new URL('../skills/conversation/', import.meta.url);
   const skill = readFileSync(new URL('SKILL.md', directory), 'utf8').split('---').slice(2).join('---').trim();
   const references = ['references/thread.md', 'references/project.md']
     .map(file => readFileSync(new URL(file, directory), 'utf8').trim());
-  const render = (context: string) => `${[skill, ...references].join('\n\n')}\n\nConversation input (JSON)\n${JSON.stringify({ history: context, text })}`;
+  const render = (context: string) => `${[skill, ...references, instructions].join('\n\n')}\n\nConversation input (JSON)\n${JSON.stringify({ history: context, ...input })}`;
   const allowance = 16_000 - render('').length;
   if (allowance < 0) return;
   let context = allowance ? history.slice(-allowance) : '';
@@ -64,15 +66,18 @@ function modelId(...parts: string[]) {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
-async function generateAnswer(config: AnswerConfig, event: ConversationEvent, history: string, fetchImpl: typeof fetch) {
-  const prompt = modelPrompt(history, event.text);
+async function askModel(config: AnswerConfig, event: ConversationEvent, history: string,
+  input: { text: string; projects?: string[] }, instructions: string, round: number,
+  deadline: number, fetchImpl: typeof fetch) {
+  const prompt = modelPrompt(history, input, instructions);
   if (!prompt) return 'Ce message est trop long pour un seul échange. Peux-tu le raccourcir ?';
 
   const directory = mkdtempSync(join(tmpdir(), 'conversation-model-'));
   try {
+    const remaining = Math.max(1, deadline - Date.now());
     const body = JSON.stringify({
-      requestId: 'chat-' + modelId(event.platform, event.conversation_id, event.event_id).slice(0, 32),
-      directory, prompt, timeoutMs: 120_000,
+      requestId: 'chat-' + modelId(event.platform, event.conversation_id, event.event_id, String(round)).slice(0, 32),
+      directory, prompt, timeoutMs: remaining,
       trace: {
         name: 'conversation', observationName: 'answer-message',
         tags: [event.platform, 'conversation'],
@@ -83,7 +88,7 @@ async function generateAnswer(config: AnswerConfig, event: ConversationEvent, hi
       method: 'POST',
       headers: { Authorization: 'Bearer ' + config.bridgeToken, 'Content-Type': 'application/json' },
       body,
-      signal: AbortSignal.timeout(125_000),
+      signal: AbortSignal.timeout(remaining + 1_000),
       redirect: 'error',
     });
     if (response.ok) {
@@ -98,6 +103,20 @@ async function generateAnswer(config: AnswerConfig, event: ConversationEvent, hi
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+async function generateAnswer(config: AnswerConfig, event: ConversationEvent, history: string, fetchImpl: typeof fetch) {
+  const deadline = Date.now() + 120_000;
+  const input = { text: event.text };
+  const reply = await askModel(config, event, history, input,
+    'If the project lookup playbook applies, return exactly {"lookup":true}. Otherwise return the reply.', 0,
+    deadline, fetchImpl);
+  if (!/^\{\s*"lookup"\s*:\s*true\s*\}$/.test(reply)) return reply;
+
+  const projects = config.projects?.(event.conversation_id).map(project => project.project) ?? [];
+  return askModel(config, event, history, { ...input, projects },
+    'The projects field lists the available projects. If none apply, say the information is unavailable. Use their names and the thread to identify the relevant project. Ask a focused question only if choosing among plausible projects would change the answer.',
+    1, deadline, fetchImpl);
 }
 
 export async function answerMessage(

@@ -86,9 +86,9 @@ function inspectParents(paths: string[]): { repositories: string[]; incomplete: 
   return { repositories, incomplete };
 }
 
-function discoverLocalRepositories(paths: string[]): string[] {
+export function discoverLocalRepositories(paths: string[], includeSiblings = true): string[] {
   const configured = inspectConfigured(paths);
-  const parents = inspectParents(paths);
+  const parents = includeSiblings ? inspectParents(paths) : { repositories: [], incomplete: false };
   if (configured.incomplete || parents.incomplete) {
     throw new Error('Local repository discovery is incomplete.');
   }
@@ -174,16 +174,18 @@ async function result(paths: string[], list: string, itemId: string): Promise<Se
   return { path: chooseRepository(candidates, plan, content) };
 }
 
-const [list, itemId, paths] = process.argv.slice(2);
-try {
-  if (list === '--list-clones') {
-    process.stdout.write(`${JSON.stringify(discoverLocalRepositories(configuredPaths(itemId)))}\n`);
-  } else {
-    if (!list?.trim()) throw new Error('Missing list.');
-    if (!itemId?.trim()) throw new Error('Missing item ID.');
-    process.stdout.write(`${JSON.stringify(await result(configuredPaths(paths), list, itemId))}\n`);
+if (import.meta.main) {
+  const [list, itemId, paths] = process.argv.slice(2);
+  try {
+    if (list === '--list-clones') {
+      process.stdout.write(`${JSON.stringify(discoverLocalRepositories(configuredPaths(itemId)))}\n`);
+    } else {
+      if (!list?.trim()) throw new Error('Missing list.');
+      if (!itemId?.trim()) throw new Error('Missing item ID.');
+      process.stdout.write(`${JSON.stringify(await result(configuredPaths(paths), list, itemId))}\n`);
+    }
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
   }
-} catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-  process.exitCode = 1;
 }
