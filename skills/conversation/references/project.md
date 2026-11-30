@@ -1,3 +1,5 @@
 # Project lookup
 
-Read the relevant files in the selected checkout.
+## Steps
+
+Read the relevant code or documentation in the selected project's Git checkout.

@@ -4,8 +4,14 @@
 
 ### 1. Read the Version Information
 
-Use local Git for local branches and checkout status. For remote information,
-use a compatible read command. For an open pull or merge request:
+Use local Git in the selected checkout. For its current status:
+
+```sh
+git --no-optional-locks status --short --branch
+```
+
+For remote information, use a compatible read command. For an open pull or
+merge request:
 
 ```sh
 node "<commands>/resolve-request.ts" <<'JSON'
