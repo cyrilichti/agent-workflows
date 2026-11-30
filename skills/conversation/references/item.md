@@ -4,6 +4,7 @@
 
 ### 1. Read the Item
 
+Select the checkout using steps 1 and 2 of [Checkout selection](checkout.md).
 Use a compatible read command. For an ID or native URL:
 
 ```sh

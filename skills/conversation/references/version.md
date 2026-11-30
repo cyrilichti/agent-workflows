@@ -4,6 +4,7 @@
 
 ### 1. Read the Version Information
 
+Select the checkout using steps 1 and 2 of [Checkout selection](checkout.md).
 Use local Git in the selected checkout. For its current status:
 
 ```sh
