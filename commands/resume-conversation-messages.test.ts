@@ -11,9 +11,12 @@ const key = (id: string) => id + '-' + createHash('sha256').update(id).digest('h
 test('wakes only queues with pending files and reports failed wake-ups', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'conversation-resume-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const config = { provider: 'testchat', queueDirectory: directory, workspaceId: 'local', kestraWebhook: 'http://localhost/receive' };
+  const config = { provider: 'testchat', queueDirectory: directory, kestraWebhook: 'http://localhost/receive' };
   assert.deepEqual(await resumeConversationMessages(config, () => assert.fail('Empty state should not wake Kestra')), { resumed: 0, failed: 0 });
-  const root = join(directory, 'pending', config.provider, key('local'));
+  const root = join(directory, 'pending', config.provider);
+  const oldQueue = join(root, key('local'), key('Old'));
+  await mkdir(oldQueue, { recursive: true });
+  await writeFile(join(oldQueue, 'pending.json'), '{}');
   await mkdir(join(root, key('Empty')), { recursive: true });
   await writeFile(join(root, key('Empty'), 'sequence'), '1');
   for (const user of ['Alice', 'Bob', 'bad-dir']) {
@@ -27,7 +30,7 @@ test('wakes only queues with pending files and reports failed wake-ups', async (
     assert.equal(options?.method, 'POST');
     assert.equal(typeof options?.body, 'string');
     const body = JSON.parse(String(options?.body));
-    assert.deepEqual(body, { platform: config.provider, workspace_id: 'local', user_id: body.user_id });
+    assert.deepEqual(body, { platform: config.provider, user_id: body.user_id });
     users.push(body.user_id);
     return new Response(null, { status: body.user_id === 'Alice' ? 200 : 503 });
   });

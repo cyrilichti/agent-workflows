@@ -1,9 +1,9 @@
-import { existsSync, globSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ensureDirectory, fileError, hasEventMarker, historyPath, identifier, pathKey, pendingFiles, readHistory, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
 
-export type QueueKey = { platform: string; workspace_id: string; user_id: string };
+export type QueueKey = { platform: string; user_id: string };
 export type ConversationEvent = QueueKey & {
   conversation_id: string;
   thread_id: string;
@@ -19,8 +19,8 @@ export type QueuedMessage = {
   published?: boolean;
 };
 
-export function userDirectory(root: string, kind: 'pending' | 'completed', key: QueueKey) {
-  return join(root, kind, identifier(key.platform), pathKey(key.workspace_id), pathKey(key.user_id));
+export function pendingUserDirectory(root: string, key: QueueKey) {
+  return join(root, 'pending', identifier(key.platform), pathKey(key.user_id));
 }
 
 function hasPendingThread(directory: string, event: ConversationEvent) {
@@ -40,8 +40,7 @@ export async function admitMessage(root: string, historyDirectory: string, event
   const name = pathKey(event.event_id) + '.json';
   if (!event.text.trim()) throw new Error('Empty conversation message.');
 
-  const pending = userDirectory(root, 'pending', event);
-  const completed = userDirectory(root, 'completed', event);
+  const pending = pendingUserDirectory(root, event);
   ensureDirectory(pending);
   const deadline = performance.now() + 5000;
   while (true) {
@@ -49,7 +48,6 @@ export async function admitMessage(root: string, historyDirectory: string, event
     if (release) {
       try {
         if (existsSync(join(pending, name))) return 'pending';
-        if (existsSync(join(completed, name))) return 'completed';
         if (hasEventMarker(readHistory(history), event.event_id)) return 'completed';
         // Check for a pending opener before rechecking history, since it may
         // finish processing while the pending files are being scanned.
@@ -72,27 +70,12 @@ export async function admitMessage(root: string, historyDirectory: string, event
   }
 }
 
-export function cleanCompletedMessages(root: string, historyDirectory: string) {
-  const completed = join(root, 'completed');
-  for (const name of globSync('*/*/*/*.json', { cwd: completed })) {
-    const path = join(completed, name);
-    try {
-      const { event, published } = JSON.parse(readFileSync(path, 'utf8')) as QueuedMessage;
-      if (published !== true || !event || !hasEventMarker(readHistory(historyPath(historyDirectory, event)), event.event_id)) continue;
-      rmSync(path, { force: true });
-    } catch (error) {
-      if (error instanceof SyntaxError || fileError(error, 'ENOENT')) continue;
-      throw error;
-    }
-  }
-}
-
 export async function drainMessages(
   root: string,
   key: QueueKey,
   processMessage: (message: QueuedMessage, path: string) => Promise<void>,
 ) {
-  const pending = userDirectory(root, 'pending', key);
+  const pending = pendingUserDirectory(root, key);
   if (!existsSync(pending)) return 0;
   let count = 0;
   do {

@@ -7,7 +7,7 @@ import { admitMessage, drainMessages, type ConversationEvent, type QueueKey } fr
 import { processingWebhook, wakeConversationQueue } from './resume-conversation-messages.ts';
 
 export type ConversationAdapterConfig = {
-  webhookToken: string; workspaceId: string; botUserId: string; botMention: string;
+  webhookToken: string; botUserId: string; botMention: string;
 };
 
 function requiredEnv(name: string): string {
@@ -21,19 +21,18 @@ function record(input: unknown): Record<string, unknown> {
   return input as Record<string, unknown>;
 }
 
-export function readQueueKey(input: unknown, config: { provider: string; workspaceId: string }): QueueKey {
+export function readQueueKey(input: unknown, provider: string): QueueKey {
   const payload = record(input);
-  if (payload.platform !== config.provider || payload.workspace_id !== config.workspaceId) {
+  if (payload.platform !== provider) {
     throw new Error('Invalid conversation queue scope.');
   }
-  return { platform: config.provider, workspace_id: config.workspaceId, user_id: identifier(payload.user_id) };
+  return { platform: provider, user_id: identifier(payload.user_id) };
 }
 
 if (import.meta.main) {
   try {
     loadEnvFile(join(PROJECT_ROOT, '.env'));
     const provider = identifier(process.env.CONVERSATION_PROVIDER);
-    const workspaceId = process.env.CONVERSATION_WORKSPACE_ID || 'local';
     const [operation, raw] = process.argv.slice(2);
     const input = record(JSON.parse(raw ?? 'null'));
     const adapter: {
@@ -46,7 +45,7 @@ if (import.meta.main) {
       const webhook = processingWebhook(process.env.KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000',
         requiredEnv('SECRET_CONVERSATION_WEBHOOK_KEY'));
       const incoming = adapter.normalizeConversationEvent(input, {
-        workspaceId, botUserId,
+        botUserId,
         botMention: process.env.CONVERSATION_BOT_MENTION || '',
         webhookToken: requiredEnv('CONVERSATION_WEBHOOK_TOKEN'),
       });
@@ -54,12 +53,12 @@ if (import.meta.main) {
       else {
         const { event, requiresExistingThread } = incoming;
         const status = await admitMessage(conversationQueueDirectory, conversationDirectory, event, requiresExistingThread);
-        const { platform, workspace_id, user_id } = event;
-        const started = (status === 'queued' || status === 'pending') && await wakeConversationQueue(webhook, { platform, workspace_id, user_id });
+        const { platform, user_id } = event;
+        const started = (status === 'queued' || status === 'pending') && await wakeConversationQueue(webhook, { platform, user_id });
         process.stdout.write(JSON.stringify({ status, started }) + '\n');
       }
     } else if (operation === 'process') {
-      const key = readQueueKey(input, { provider, workspaceId });
+      const key = readQueueKey(input, provider);
       const host = process.env.BRIDGE_HOST || '127.0.0.1';
       const loopback = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
       const address = loopback.includes(':') ? '[' + loopback + ']' : loopback;

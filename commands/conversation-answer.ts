@@ -58,9 +58,8 @@ function modelPrompt(history: string, text: string) {
   return prompt;
 }
 
-// Keep the existing correlation IDs, including the spacing of the prior JSON format.
 function modelId(...parts: string[]) {
-  return createHash('sha256').update('[' + parts.map(part => JSON.stringify(part)).join(', ') + ']').digest('hex');
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
 async function generateAnswer(config: AnswerConfig, event: ConversationEvent, history: string, fetchImpl: typeof fetch) {
@@ -70,12 +69,12 @@ async function generateAnswer(config: AnswerConfig, event: ConversationEvent, hi
   const directory = mkdtempSync(join(tmpdir(), 'conversation-model-'));
   try {
     const body = JSON.stringify({
-      requestId: 'chat-' + modelId(event.workspace_id, event.event_id).slice(0, 32),
+      requestId: 'chat-' + modelId(event.platform, event.conversation_id, event.event_id).slice(0, 32),
       directory, prompt, timeoutMs: 120_000,
       trace: {
         name: 'conversation', observationName: 'answer-message',
         tags: [event.platform, 'conversation'],
-        sessionId: modelId(event.workspace_id, event.thread_id, event.user_id),
+        sessionId: modelId(event.platform, event.conversation_id, event.thread_id, event.user_id),
       },
     });
     const deadline = performance.now() + 15_000;
@@ -125,7 +124,7 @@ export async function answerMessage(
     writeAtomic(path, JSON.stringify(message));
   }
 
-  const identity = [event.platform, event.workspace_id, event.conversation_id, event.event_id];
+  const identity = [event.platform, event.conversation_id, event.event_id];
   const replyId = 'agent' + createHash('sha256').update(identity.join('/')).digest('hex').slice(0, 32);
   await publish(event, message.answer, replyId, config, attempted, fetchImpl);
   message.published = true;

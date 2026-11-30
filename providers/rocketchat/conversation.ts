@@ -21,7 +21,7 @@ export function normalizeConversationEvent(input: Record<string, unknown>, confi
   return {
     requiresExistingThread: !mentioned,
     event: {
-      platform: 'rocketchat' as const, workspace_id: identifier(config.workspaceId),
+      platform: 'rocketchat' as const,
       conversation_id: identifier(input.channel_id), thread_id: identifier(input.tmid ?? eventId),
       user_id: identifier(input.user_id), event_id: eventId, text,
     },

@@ -8,7 +8,7 @@ export const conversationDirectory = join(PROJECT_ROOT, 'memory', 'conversations
 export const conversationQueueDirectory = join(conversationDirectory, 'queue');
 
 export function historyPath(root: string, event: ConversationEvent) {
-  return join(root, identifier(event.platform), pathKey(event.workspace_id), pathKey(event.conversation_id),
+  return join(root, identifier(event.platform), pathKey(event.conversation_id),
     pathKey(event.thread_id), pathKey(event.user_id) + '.md');
 }
 

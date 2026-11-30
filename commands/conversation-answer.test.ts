@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
 import { answerMessage } from './conversation-answer.ts';
-import { historyPath, pendingFiles, writeAtomic } from './conversation-files.ts';
-import { admitMessage, drainMessages, userDirectory } from './conversation-queue.ts';
+import { historyPath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
+import { admitMessage, drainMessages, pendingUserDirectory } from './conversation-queue.ts';
 
 test('reuses existing history and reconciles an uncertain reply without another model call', async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-answer-'));
@@ -17,10 +17,11 @@ test('reuses existing history and reconciles an uncertain reply without another 
     providerUrl: 'http://rocket', botUserId: 'Agent', botToken: 'test',
   };
   const message = {
-    platform: 'rocketchat', workspace_id: 'local', conversation_id: 'Room',
+    platform: 'rocketchat', conversation_id: 'Room',
     thread_id: 'Root', user_id: 'Alice', event_id: 'A1', text: 'First question',
   };
   const history = historyPath(config.historyDirectory, message);
+  assert.equal(history, join(config.historyDirectory, 'rocketchat', pathKey('Room'), pathKey('Root'), pathKey('Alice') + '.md'));
   const queueDirectory = join(config.historyDirectory, 'queue');
   writeAtomic(history, 'Previous answer\n');
   await admitMessage(queueDirectory, config.historyDirectory, message);
@@ -53,8 +54,8 @@ test('reuses existing history and reconciles an uncertain reply without another 
 
   await assert.rejects(drain(), /Lost connection/);
   assert.equal(await drain(), 2);
-  assert.deepEqual(pendingFiles(userDirectory(queueDirectory, 'pending', message)), []);
-  assert.deepEqual(pendingFiles(userDirectory(queueDirectory, 'completed', message)), []);
+  assert.deepEqual(pendingFiles(pendingUserDirectory(queueDirectory, message)), []);
+  assert.equal(existsSync(join(queueDirectory, 'completed')), false);
   assert.equal(await admitMessage(queueDirectory, config.historyDirectory, message), 'completed');
   assert.deepEqual(prompts.map(prompt => prompt.text), ['First question', 'Follow-up']);
   assert.match(prompts[0]?.history ?? '', /Previous answer/);
