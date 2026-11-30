@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { eventMarker, hasEventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import type { ConversationEvent, QueuedMessage } from './conversation-queue.ts';
 
@@ -44,8 +42,22 @@ function recordTurn(path: string, event: ConversationEvent, answer: string) {
 }
 
 function modelPrompt(history: string, text: string) {
-  const skill = readFileSync(new URL('../skills/conversation/SKILL.md', import.meta.url), 'utf8').split('---').slice(2).join('---').trim();
-  const render = (context: string) => `${skill}\n\nConversation input (JSON)\n${JSON.stringify({ history: context, text })}`;
+  const directory = new URL('../skills/conversation/', import.meta.url);
+  const skill = readFileSync(new URL('SKILL.md', directory), 'utf8').split('---').slice(2).join('---').trim();
+  const contextFiles = [
+    '../../rules/default-language.md',
+    '../../rules/git-authorization.md',
+    '../../rules/user-facing-output.md',
+    'references/checkout.md',
+    'references/thread.md',
+    'references/item.md',
+    'references/version.md',
+  ];
+  const supportingContent = contextFiles
+    .map(file => readFileSync(new URL(file, directory), 'utf8').trim());
+  const instructions = [skill, 'The required rules and linked procedures are already loaded below.',
+    ...supportingContent].join('\n\n');
+  const render = (context: string) => `${instructions}\n\nConversation input (JSON)\n${JSON.stringify({ history: context, text })}`;
   const allowance = 16_000 - render('').length;
   if (allowance < 0) return;
   let context = allowance ? history.slice(-allowance) : '';
@@ -65,36 +77,31 @@ async function generateAnswer(config: AnswerConfig, event: ConversationEvent, hi
   const prompt = modelPrompt(history, event.text);
   if (!prompt) return 'Ce message est trop long pour un seul échange. Peux-tu le raccourcir ?';
 
-  const directory = mkdtempSync(join(tmpdir(), 'conversation-model-'));
-  try {
-    const body = JSON.stringify({
-      requestId: 'chat-' + modelId(event.platform, event.conversation_id, event.event_id).slice(0, 32),
-      directory, prompt, timeoutMs: 120_000,
-      trace: {
-        name: 'conversation', observationName: 'answer-message',
-        tags: [event.platform, 'conversation'],
-        sessionId: modelId(event.platform, event.conversation_id, event.thread_id, event.user_id),
-      },
-    });
-    const response = await fetchImpl(config.modelUrl, {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + config.bridgeToken, 'Content-Type': 'application/json' },
-      body,
-      signal: AbortSignal.timeout(125_000),
-      redirect: 'error',
-    });
-    if (response.ok) {
-      const result = await response.json() as { status?: string; text?: string };
-      if (result.status === 'completed' && typeof result.text === 'string' && result.text.trim()) {
-        return result.text.trim();
-      }
-    } else {
-      await response.body?.cancel();
+  const body = JSON.stringify({
+    requestId: 'chat-' + modelId(event.platform, event.conversation_id, event.event_id).slice(0, 32),
+    prompt, timeoutMs: 120_000,
+    trace: {
+      name: 'conversation', observationName: 'answer-message',
+      tags: [event.platform, 'conversation'],
+      sessionId: modelId(event.platform, event.conversation_id, event.thread_id, event.user_id),
+    },
+  });
+  const response = await fetchImpl(config.modelUrl, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + config.bridgeToken, 'Content-Type': 'application/json' },
+    body,
+    signal: AbortSignal.timeout(125_000),
+    redirect: 'error',
+  });
+  if (response.ok) {
+    const result = await response.json() as { status?: string; text?: string };
+    if (result.status === 'completed' && typeof result.text === 'string' && result.text.trim()) {
+      return result.text.trim();
     }
-    throw new Error('The model did not return a response. The message remains queued.');
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
+  } else {
+    await response.body?.cancel();
   }
+  throw new Error('The model did not return a response. The message remains queued.');
 }
 
 export async function answerMessage(
