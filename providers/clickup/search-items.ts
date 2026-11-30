@@ -5,7 +5,7 @@ function normalizeTitle(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-export function searchItems(query: string): ItemMatch[] {
+export function searchItems(query: string, destinationId?: string): ItemMatch[] {
   const tasks = readJson([
     'task',
     'search',
@@ -15,16 +15,17 @@ export function searchItems(query: string): ItemMatch[] {
     '--subtasks',
     '--output',
     'json',
+    ...(destinationId ? ['--list', destinationId] : []),
   ]) as Array<{
     id: string;
     name: string;
     status?: { status: string };
-    list?: { name: string };
+    list?: { id?: string; name: string };
   }>;
   const phrase = normalizeTitle(query);
   return tasks
     .filter((task) => {
-      return normalizeTitle(task.name).includes(phrase);
+      return (!destinationId || task.list?.id === destinationId) && normalizeTitle(task.name).includes(phrase);
     })
     .sort((a, b) => {
       return Number(normalizeTitle(b.name) === phrase) - Number(normalizeTitle(a.name) === phrase);

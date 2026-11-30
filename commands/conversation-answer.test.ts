@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -77,4 +78,41 @@ test('leaves busy messages queued and reconciles an uncertain reply without anot
   assert.deepEqual(readFileSync(history, 'utf8').match(/<!-- event:A\d -->/g), ['<!-- event:A1 -->', '<!-- event:A2 -->']);
   assert.notEqual(historyPath(config.historyDirectory, { ...message, user_id: 'alice' }).toLowerCase(), history.toLowerCase());
   assert.notEqual(dirname(historyPath(config.historyDirectory, { ...message, thread_id: 'Other' })), dirname(history));
+});
+
+test('uses the thread to clarify a project and obtains fresh evidence before replying', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-evidence-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  writeFileSync(join(root, 'README.md'), 'Selected backend\n');
+  execFileSync('git', ['add', '--', 'README.md'], { cwd: root });
+  const config = {
+    historyDirectory: join(root, 'history'), modelUrl: 'http://bridge/', bridgeToken: 'test',
+    providerUrl: 'http://rocket', botUserId: 'Agent', botToken: 'test',
+    projects: () => [{ project: 'Backend', path: root }, { project: 'Frontend', path: '/not-used' }],
+  };
+  const start = { platform: 'rocketchat', conversation_id: 'Room', thread_id: 'Root', user_id: 'Alice' };
+  const replies: string[] = [];
+  const fetchImpl: typeof fetch = async (_resource, options) => {
+    const { prompt } = JSON.parse(String(options?.body));
+    const input = JSON.parse(prompt.split('\n').at(-1));
+    let text = '{"lookup":true}';
+    if (input.projects && input.text === 'Quels changements sont en attente ?') {
+      text = 'Quel projet, Backend ou Frontend ?';
+    } else if (input.projects) {
+      assert.match(input.history, /Quel projet, Backend ou Frontend/);
+      if (input.evidence.length === 0) text = '{"project":"Backend","operation":"git-status"}';
+      else {
+        assert.match(input.evidence[0].evidence, /A  README\.md/);
+        text = 'README.md est indexé.';
+      }
+    }
+    return Response.json({ status: 'completed', text });
+  };
+  const publish = async (_event: unknown, answer: string) => { replies.push(answer); };
+  const path = join(root, 'pending.json');
+  await answerMessage({ event: { ...start, event_id: 'A1', text: 'Quels changements sont en attente ?' } },
+    path, config, publish, fetchImpl);
+  await answerMessage({ event: { ...start, event_id: 'A2', text: 'Backend' } }, path, config, publish, fetchImpl);
+  assert.deepEqual(replies, ['Quel projet, Backend ou Frontend ?', 'README.md est indexé.']);
 });

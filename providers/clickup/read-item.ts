@@ -116,3 +116,7 @@ export function extraItemFields(item: Omit<WorkItem, 'request_backlinks'>,
   includeRelations: boolean): { relations?: unknown[] | null } {
   return includeRelations ? { relations: item.linked_resources ?? null } : {};
 }
+
+export function listItems(list: string): unknown {
+  return readJson(['task', 'list', '--list', list, '--include-closed', '--limit', '10', '--output', 'json']);
+}

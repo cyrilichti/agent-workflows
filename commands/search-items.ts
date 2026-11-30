@@ -11,6 +11,6 @@ export type ItemMatch = {
   destination: unknown;
 };
 
-export function searchItems(provider: ItemProvider, query: string): ItemMatch[] {
-  return adapters[provider](query);
+export function searchItems(provider: ItemProvider, query: string, destinationId?: string): ItemMatch[] {
+  return adapters[provider](query, destinationId);
 }
