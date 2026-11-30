@@ -6,17 +6,34 @@ disable-model-invocation: true
 
 # Specialist
 
+## Required Context
+
+From this file's directory, run one command for the rules that are not already
+active. Skip it when all are active:
+
+```sh
+cat ../../rules/default-language.md ../../rules/user-facing-output.md
+```
+
 ## Input
 
 | Input | Description |
 | --- | --- |
 | `task_context` | Available activity context, passed unchanged. |
 
-## Routing
+## Branch Routing
 
-Select one theme from `task_context`, then its most-specific agent from the
-following table. If no theme matches, end without activation or a report. Do
-not scan agent profiles to choose one.
+Select exactly one branch:
+
+| Situation | Procedure |
+| --- | --- |
+| A theme below fits `task_context` | [Activate a specialist](#activate-a-specialist) |
+| No theme fits | End silently. |
+
+## Activate a Specialist
+
+Select the best-fitting theme and its most specific agent from this table.
+Use the table to choose the agent before opening its profile.
 
 | Theme | Agent | Use for |
 | --- | --- | --- |
@@ -55,11 +72,7 @@ not scan agent profiles to choose one.
 | Operations | `devops-engineer` | Build CI/CD, release, container, and deployment automation. |
 | Operations | `sre` | Improve SLOs, observability, resilience, and incident response. |
 
-## Activation
-
 Read `references/agents/<agent-name>.md` completely and apply it to `task_context`.
-
-## Report
 
 After activation, output exactly one blockquote with the readable profile name
 and a short task-specific reason, then end this workflow:
