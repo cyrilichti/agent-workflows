@@ -46,6 +46,18 @@ Use the same delivery workflows with your agent or through orchestration. This n
   </tr>
 </table>
 
+## Delivery skills
+
+- Shape the work with [`/write`](https://cyrilichti.github.io/agent-workflows/skills/write/) to draft or revise a ticket, [`/refine`](https://cyrilichti.github.io/agent-workflows/skills/refine/) to split a large ticket, and [`/plan`](https://cyrilichti.github.io/agent-workflows/skills/plan/) to prepare a plan for approval.
+- Start delivery with [`/pick`](https://cyrilichti.github.io/agent-workflows/skills/pick/) to select, plan, and start a ticket, [`/hotfix`](https://cyrilichti.github.io/agent-workflows/skills/hotfix/) to report and start an urgent fix, or [`/sandbox`][sandbox] to set up or remove an isolated environment.
+- Implement and review with [`/work`](https://cyrilichti.github.io/agent-workflows/skills/work/) to execute the approved plan, [`/ready`](https://cyrilichti.github.io/agent-workflows/skills/ready/) to prepare the changes for review, [`/inspect`](https://cyrilichti.github.io/agent-workflows/skills/inspect/) to review the request, and [`/done`](https://cyrilichti.github.io/agent-workflows/skills/done/) to merge and close the ticket.
+
+## Kestra workflows
+
+- [Work](https://cyrilichti.github.io/agent-workflows/orchestration/work/) runs a planned ticket through implementation and review.
+- [Clean](https://cyrilichti.github.io/agent-workflows/orchestration/cleanup/) removes delivery branches for completed tickets with merged requests.
+- [Conversation](https://cyrilichti.github.io/agent-workflows/orchestration/conversation/) responds in the original message thread using its conversation history.
+
 ## Run work in parallel
 
 `/sandbox` lets items in one project run side by side in separate Git
