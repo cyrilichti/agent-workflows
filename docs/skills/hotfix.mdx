@@ -4,10 +4,8 @@ description: Turn an urgent bug report into a concise item and start delivery.
 ---
 
 `/hotfix` creates a short work item as soon as the destination and essential
-report information are available. It sends the saved ID and the minimal
-validation level to `/pick`. The plan and its revisions keep the checks needed
-to confirm the fix and cover directly related regressions. Choose **Lancer le
-travail** to start delivery.
+report information are available. It sends the saved ID to `/pick` with minimal
+plan validation.
 
 ## How `/hotfix` starts delivery
 
@@ -65,7 +63,7 @@ travail** to start delivery.
     <tr>
       <td>4</td>
       <th scope="row">Continue</th>
-      <td>Pass the saved item ID to <code>/pick</code>, which checks eligibility, presents the item once, and passes minimal validation to <code>/plan</code>. The launch choice starts <code>/work → /ready → /inspect</code>.</td>
+      <td>Pass the saved item ID to <code>/pick</code>, which checks eligibility, presents the item once, and requests plan approval before <code>/work → /ready → /inspect</code>.</td>
     </tr>
   </tbody>
 </table>

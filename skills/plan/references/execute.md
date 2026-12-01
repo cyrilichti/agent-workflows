@@ -145,17 +145,21 @@ successful `/inspect`. Merge, completion, and `/done` require separate
 authorization. In `standalone` mode, explain that approval covers the plan and,
 for an official item, publication and labeling, without starting delivery.
 
-Ask once with `../../../templates/select-option.md`. In `workflow` mode, use:
+Ask once with `../../../templates/select-option.md`. Render the question and
+option labels in the user's current language, following
+[`default-language.md`](../../../rules/default-language.md). In `workflow` mode,
+use the following wording as the translation source:
 
 ```text
-question: Prêt à lancer le travail ?
+question: Ready to start work?
 options:
-- Lancer le travail
-- Ajuster le plan
+- Start work
+- Adjust plan
 ```
 
-Treat `Lancer le travail` as explicit plan approval and authorization for
-autonomous delivery, then return the approved plan through the workflow path.
+Treat the localized `Start work` choice as explicit plan approval and
+authorization for autonomous delivery. Complete Step 5 before returning the
+approved plan.
 
 In `standalone` mode, use:
 
@@ -166,7 +170,7 @@ options:
 - Adjust plan
 ```
 
-On `Ajuster le plan` or `Adjust plan`, give the adjustment to the active author,
+On the localized `Adjust plan` choice in either mode, give the adjustment to the active author,
 then present the revised complete plan and ask again.
 
 ### 5. Record Approved Decisions
