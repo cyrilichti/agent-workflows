@@ -4,10 +4,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ensureDirectory, fileError, hasEventMarker, historyPath, identifier, pathKey, pendingFiles, readHistory, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
 
 export type QueueKey = { platform: string; user_id: string };
-export type ConversationEvent = QueueKey & {
+export type MessageReference = QueueKey & { event_id: string };
+export type ConversationEvent = MessageReference & {
   conversation_id: string;
   thread_id: string;
-  event_id: string;
   text: string;
 };
 
@@ -20,6 +20,36 @@ export type QueuedMessage = {
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
   return join(root, 'pending', identifier(key.platform), pathKey(key.user_id));
+}
+
+export function messageReference({ platform, user_id, event_id }: MessageReference) {
+  return [platform, user_id, event_id].map(identifier).join(':');
+}
+
+export function parseMessageReference(reference: string): MessageReference {
+  const parts = reference.split(':');
+  if (parts.length !== 3) throw new Error('Invalid conversation message reference.');
+  const [platform, user_id, event_id] = parts.map(identifier);
+  return { platform: platform!, user_id: user_id!, event_id: event_id! };
+}
+
+function readPendingFile(path: string): QueuedMessage | undefined {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as QueuedMessage;
+  } catch (error) {
+    if (fileError(error, 'ENOENT')) return;
+    throw error;
+  }
+}
+
+export function readPendingMessage(root: string, reference: MessageReference) {
+  const path = join(pendingUserDirectory(root, reference), pathKey(reference.event_id) + '.json');
+  const message = readPendingFile(path);
+  if (!message) return;
+  if (messageReference(message.event) !== messageReference(reference)) {
+    throw new Error('Conversation message does not match the queue reference.');
+  }
+  return { path, message };
 }
 
 function hasPendingThread(directory: string, event: ConversationEvent) {
