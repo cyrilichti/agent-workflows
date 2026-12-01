@@ -1,13 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ensureDirectory, fileError, hasEventMarker, historyPath, identifier, pathKey, pendingFiles, readHistory, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
 
 export type QueueKey = { platform: string; user_id: string };
-export type ConversationEvent = QueueKey & {
+export type MessageReference = QueueKey & { event_id: string };
+export type ConversationEvent = MessageReference & {
   conversation_id: string;
   thread_id: string;
-  event_id: string;
   text: string;
 };
 
@@ -16,10 +17,41 @@ export type QueuedMessage = {
   event: ConversationEvent;
   answer?: string;
   attempted?: boolean;
+  claim?: { attempt: string; expiresAt: number };
 };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
   return join(root, 'pending', identifier(key.platform), pathKey(key.user_id));
+}
+
+export function messageReference({ platform, user_id, event_id }: MessageReference) {
+  return [platform, user_id, event_id].map(identifier).join(':');
+}
+
+export function parseMessageReference(reference: string): MessageReference {
+  const parts = reference.split(':');
+  if (parts.length !== 3) throw new Error('Invalid conversation message reference.');
+  const [platform, user_id, event_id] = parts.map(identifier);
+  return { platform: platform!, user_id: user_id!, event_id: event_id! };
+}
+
+function readPendingFile(path: string): QueuedMessage | undefined {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as QueuedMessage;
+  } catch (error) {
+    if (fileError(error, 'ENOENT')) return;
+    throw error;
+  }
+}
+
+export function readPendingMessage(root: string, reference: MessageReference) {
+  const path = join(pendingUserDirectory(root, reference), pathKey(reference.event_id) + '.json');
+  const message = readPendingFile(path);
+  if (!message) return;
+  if (messageReference(message.event) !== messageReference(reference)) {
+    throw new Error('Conversation message does not match the queue reference.');
+  }
+  return { path, message };
 }
 
 function hasPendingThread(directory: string, event: ConversationEvent) {
@@ -69,36 +101,83 @@ export async function admitMessage(root: string, historyDirectory: string, event
   }
 }
 
-export async function drainMessages(
+const CLAIM_DURATION_MS = 180_000;
+
+async function waitForProcessingLock(directory: string) {
+  const deadline = performance.now() + 5000;
+  while (true) {
+    const release = tryLock(directory, 'processing');
+    if (release) return release;
+    if (performance.now() >= deadline) return;
+    await delay(50);
+  }
+}
+
+function pendingHead(root: string, key: QueueKey) {
+  const directory = pendingUserDirectory(root, key);
+  let head: { path: string; message: QueuedMessage } | undefined;
+  for (const name of pendingFiles(directory)) {
+    const path = join(directory, name);
+    const message = readPendingFile(path);
+    if (message && (!head || message.sequence < head.message.sequence)) head = { path, message };
+  }
+  return head;
+}
+
+export function claimNextConversationMessage(root: string, key: QueueKey, now = Date.now()) {
+  const directory = pendingUserDirectory(root, key);
+  if (!existsSync(directory)) return;
+  const release = tryLock(directory, 'processing');
+  if (!release) return;
+  try {
+    const head = pendingHead(root, key);
+    if (!head || (head.message.claim && head.message.claim.expiresAt > now)) return;
+    const { message, path } = head;
+    const attempt = randomUUID();
+    message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
+    writeAtomic(path, JSON.stringify(message));
+    return { event: message.event, attempt, needsInference: message.answer === undefined };
+  } finally {
+    release();
+  }
+}
+
+export async function finishConversationMessage(
   root: string,
-  key: QueueKey,
-  processMessage: (message: QueuedMessage, path: string) => Promise<void>,
+  reference: MessageReference,
+  attempt: string,
+  answer: string | undefined,
+  publish: (message: QueuedMessage, path: string) => Promise<void>,
 ) {
-  const pending = pendingUserDirectory(root, key);
-  if (!existsSync(pending)) return 0;
-  let count = 0;
-  do {
-    const release = tryLock(pending, 'processing');
-    if (!release) return count;
-    try {
-      while (true) {
-        const batch = pendingFiles(pending).map(name => ({
-          name,
-          message: JSON.parse(readFileSync(join(pending, name), 'utf8')) as QueuedMessage,
-        }));
-        if (!batch.length) break;
-        batch.sort((a, b) => a.message.sequence - b.message.sequence);
-        for (const { name, message } of batch) {
-          const path = join(pending, name);
-          await processMessage(message, path);
-          unlinkSync(path);
-          syncDirectory(pending);
-          count++;
-        }
-      }
-    } finally {
-      release();
+  const directory = pendingUserDirectory(root, reference);
+  if (!existsSync(directory)) return 'skipped';
+  const release = await waitForProcessingLock(directory);
+  if (!release) throw new Error('Conversation publication is busy.');
+  try {
+    const pending = readPendingMessage(root, reference);
+    if (!pending || pending.message.claim?.attempt !== attempt) return 'skipped';
+    const { message, path } = pending;
+    if (message.answer === undefined && answer?.trim()) {
+      message.answer = answer.trim();
+      writeAtomic(path, JSON.stringify(message));
     }
-  } while (pendingFiles(pending).length);
-  return count;
+    if (message.answer === undefined) {
+      delete message.claim;
+      writeAtomic(path, JSON.stringify(message));
+      return 'retry';
+    }
+
+    try {
+      await publish(message, path);
+    } catch (error) {
+      delete message.claim;
+      writeAtomic(path, JSON.stringify(message));
+      throw error;
+    }
+    unlinkSync(path);
+    syncDirectory(directory);
+    return 'published';
+  } finally {
+    release();
+  }
 }

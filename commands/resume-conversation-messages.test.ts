@@ -1,39 +1,43 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { pathKey } from './conversation-files.ts';
+import { admitMessage, claimNextConversationMessage } from './conversation-queue.ts';
 import { resumeConversationMessages } from './resume-conversation-messages.ts';
 
-const key = (id: string) => id + '-' + createHash('sha256').update(id).digest('hex').slice(0, 32);
-
-test('wakes only queues with pending files and reports failed wake-ups', async (t) => {
+test('wakes with the oldest eligible message in each queue and reports failed wake-ups', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'conversation-resume-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const config = { provider: 'testchat', queueDirectory: directory, kestraWebhook: 'http://localhost/receive' };
   assert.deepEqual(await resumeConversationMessages(config, () => assert.fail('Empty state should not wake Kestra')), { resumed: 0, failed: 0 });
   const root = join(directory, 'pending', config.provider);
-  const oldQueue = join(root, key('local'), key('Old'));
+  const oldQueue = join(root, pathKey('local'), pathKey('Old'));
   await mkdir(oldQueue, { recursive: true });
   await writeFile(join(oldQueue, 'pending.json'), '{}');
-  await mkdir(join(root, key('Empty')), { recursive: true });
-  await writeFile(join(root, key('Empty'), 'sequence'), '1');
-  for (const user of ['Alice', 'Bob', 'bad-dir']) {
-    const queue = join(root, user === 'bad-dir' ? user : key(user));
-    await mkdir(queue);
-    await writeFile(join(queue, 'pending.json'), '{}');
+  await mkdir(join(root, pathKey('Empty')), { recursive: true });
+  await writeFile(join(root, pathKey('Empty'), 'sequence'), '1');
+  for (const [user_id, event_id] of [['Alice', 'Z'], ['Alice', 'A'], ['Bob', 'B'], ['Busy', 'C']] as const) {
+    await admitMessage(directory, directory, {
+      platform: config.provider, user_id, event_id,
+      conversation_id: 'Room', thread_id: 'Thread', text: 'Question',
+    });
   }
-  const users: string[] = [];
+  assert.ok(claimNextConversationMessage(directory, { platform: config.provider, user_id: 'Busy' })?.needsInference);
+  await mkdir(join(root, 'bad-dir'), { recursive: true });
+  const references: string[] = [];
   const result = await resumeConversationMessages(config, async (url, options) => {
     assert.equal(url, config.kestraWebhook);
     assert.equal(options?.method, 'POST');
-    assert.equal(typeof options?.body, 'string');
     const body = JSON.parse(String(options?.body));
-    assert.deepEqual(body, { platform: config.provider, user_id: body.user_id });
-    users.push(body.user_id);
-    return new Response(null, { status: body.user_id === 'Alice' ? 200 : 503 });
+    assert.match(body.attempt, /^[0-9a-f-]{36}$/);
+    assert.equal(body.needs_inference, true);
+    assert.equal(body.platform, config.provider);
+    assert.match(body.session_id, /^[0-9a-f]{64}$/);
+    references.push(body.message_ref);
+    return new Response(null, { status: body.message_ref.includes(':Alice:') ? 200 : 503 });
   });
-  assert.deepEqual(users.sort(), ['Alice', 'Bob']);
+  assert.deepEqual(references.sort(), ['testchat:Alice:Z', 'testchat:Bob:B']);
   assert.deepEqual(result, { resumed: 1, failed: 1 });
 });

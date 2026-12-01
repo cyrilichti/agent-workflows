@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { conversationQueueDirectory, identifier, pathKey } from './conversation-files.ts';
-import type { QueueKey } from './conversation-queue.ts';
+import { claimNextConversationMessage, messageReference, type QueueKey } from './conversation-queue.ts';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
 
 type RecoveryConfig = { provider: string; queueDirectory: string; kestraWebhook: string };
@@ -13,16 +14,28 @@ export function processingWebhook(baseUrl: string, encodedKey: string) {
   return baseUrl.replace(/\/$/, '') + '/api/v1/main/executions/webhook/agent-workflows/conversation/' + encodeURIComponent(key);
 }
 
-export async function wakeConversationQueue(url: string, key: QueueKey, fetchImpl = fetch): Promise<boolean> {
+export async function wakeNextConversationMessage(url: string, queue: string, key: QueueKey, fetchImpl = fetch) {
+  const claim = claimNextConversationMessage(queue, key);
+  if (!claim) return 'skipped';
+
+  const { event, attempt, needsInference } = claim;
+  const { platform, conversation_id, thread_id, user_id } = event;
+  const sessionId = createHash('sha256')
+    .update(JSON.stringify([platform, conversation_id, thread_id, user_id])).digest('hex');
   try {
     const response = await fetchImpl(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(key),
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message_ref: messageReference(event), attempt, needs_inference: needsInference,
+        platform, session_id: sessionId,
+      }),
       signal: AbortSignal.timeout(5000), redirect: 'error',
     });
     await response.body?.cancel();
-    return response.ok;
+    return response.ok ? 'started' : 'failed';
   } catch {
-    return false;
+    // The webhook may already have started. Keep the claim until it expires.
+    return 'failed';
   }
 }
 
@@ -44,11 +57,13 @@ export async function resumeConversationMessages(config: RecoveryConfig, fetchIm
     if (!queue.isDirectory()) continue;
     const userId = queue.name.slice(0, -33);
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId) || pathKey(userId) !== queue.name) continue;
-    if (!(await list(join(root, queue.name))).some(file => file.isFile() && file.name.endsWith('.json'))) continue;
-
-    const key: QueueKey = { platform: provider, user_id: userId };
-    if (await wakeConversationQueue(kestraWebhook, key, fetchImpl)) resumed++;
-    else failed++;
+    try {
+      const status = await wakeNextConversationMessage(kestraWebhook, queueDirectory, { platform: provider, user_id: userId }, fetchImpl);
+      if (status === 'started') resumed++;
+      else if (status === 'failed') failed++;
+    } catch {
+      failed++;
+    }
   }
   return { resumed, failed };
 }
