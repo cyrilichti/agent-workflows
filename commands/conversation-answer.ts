@@ -3,7 +3,7 @@ import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } fr
 import { eventMarker, hasEventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import type { ConversationEvent, QueuedMessage } from './conversation-queue.ts';
 
-type ReplyConfig = { providerUrl: string; botUserId: string; botToken: string };
+export type ReplyConfig = { providerUrl: string; botUserId: string; botToken: string };
 type AnswerConfig = ReplyConfig & {
   historyDirectory: string;
   modelUrl: string;
@@ -118,7 +118,20 @@ export async function answerMessage(
     writeAtomic(path, JSON.stringify(message));
   }
 
-  recordTurn(history, event, message.answer);
+  await publishStoredReply(message, path, config, publish, fetchImpl);
+}
+
+export async function publishStoredReply(
+  message: QueuedMessage,
+  path: string,
+  config: ReplyConfig & { historyDirectory: string },
+  publish: ConversationPublisher,
+  fetchImpl = fetch,
+) {
+  const { event, answer } = message;
+  if (answer === undefined) throw new Error('No saved conversation answer.');
+  const history = historyPath(config.historyDirectory, event);
+  recordTurn(history, event, answer);
   const attempted = message.attempted ?? false;
   if (!attempted) {
     message.attempted = true;
@@ -127,5 +140,5 @@ export async function answerMessage(
 
   const identity = [event.platform, event.conversation_id, event.event_id];
   const replyId = 'agent' + createHash('sha256').update(identity.join('/')).digest('hex').slice(0, 32);
-  await publish(event, message.answer, replyId, config, attempted, fetchImpl);
+  await publish(event, answer, replyId, config, attempted, fetchImpl);
 }

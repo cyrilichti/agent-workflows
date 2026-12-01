@@ -16,6 +16,7 @@ export type QueuedMessage = {
   event: ConversationEvent;
   answer?: string;
   attempted?: boolean;
+  claim?: { attempt: string; expiresAt: number };
 };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
@@ -131,4 +132,93 @@ export async function drainMessages(
     }
   } while (pendingFiles(pending).length);
   return count;
+}
+
+const CLAIM_DURATION_MS = 180_000;
+
+async function waitForProcessingLock(directory: string) {
+  const deadline = performance.now() + 5000;
+  while (true) {
+    const release = tryLock(directory, 'processing');
+    if (release) return release;
+    if (performance.now() >= deadline) return;
+    await delay(50);
+  }
+}
+
+function pendingHead(root: string, key: QueueKey) {
+  const directory = pendingUserDirectory(root, key);
+  let head: { path: string; message: QueuedMessage } | undefined;
+  for (const name of pendingFiles(directory)) {
+    const path = join(directory, name);
+    const message = readPendingFile(path);
+    if (message && (!head || message.sequence < head.message.sequence)) head = { path, message };
+  }
+  return head;
+}
+
+export function nextConversationMessage(root: string, key: QueueKey, now = Date.now()) {
+  const head = pendingHead(root, key)?.message;
+  if (head && (!head.claim || head.claim.expiresAt <= now)) return messageReference(head.event);
+}
+
+export function claimConversationMessage(root: string, reference: MessageReference, attempt: string, now = Date.now()) {
+  const directory = pendingUserDirectory(root, reference);
+  if (!existsSync(directory)) return 'skipped';
+  const release = tryLock(directory, 'processing');
+  if (!release) return 'skipped';
+  try {
+    const head = pendingHead(root, reference);
+    if (!head || messageReference(head.message.event) !== messageReference(reference)) return 'skipped';
+    const { message, path } = head;
+    if (message.claim && message.claim.expiresAt > now) {
+      if (message.claim.attempt !== attempt) return 'skipped';
+    } else {
+      message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
+      writeAtomic(path, JSON.stringify(message));
+    }
+    return message.answer === undefined ? 'infer' : 'publish';
+  } finally {
+    release();
+  }
+}
+
+export async function finishConversationMessage(
+  root: string,
+  reference: MessageReference,
+  attempt: string,
+  answer: string | undefined,
+  publish: (message: QueuedMessage, path: string) => Promise<void>,
+) {
+  const directory = pendingUserDirectory(root, reference);
+  if (!existsSync(directory)) return 'skipped';
+  const release = await waitForProcessingLock(directory);
+  if (!release) throw new Error('Conversation publication is busy.');
+  try {
+    const pending = readPendingMessage(root, reference);
+    if (!pending || pending.message.claim?.attempt !== attempt) return 'skipped';
+    const { message, path } = pending;
+    if (message.answer === undefined && answer?.trim()) {
+      message.answer = answer.trim();
+      writeAtomic(path, JSON.stringify(message));
+    }
+    if (message.answer === undefined) {
+      delete message.claim;
+      writeAtomic(path, JSON.stringify(message));
+      return 'retry';
+    }
+
+    try {
+      await publish(message, path);
+    } catch (error) {
+      delete message.claim;
+      writeAtomic(path, JSON.stringify(message));
+      throw error;
+    }
+    unlinkSync(path);
+    syncDirectory(directory);
+    return 'published';
+  } finally {
+    release();
+  }
 }
