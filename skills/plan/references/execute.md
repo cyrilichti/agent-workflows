@@ -143,10 +143,7 @@ delivery through pull or merge request review. In `standalone` mode, explain
 that approval covers the plan and, for an official item, publication and
 labeling, without starting delivery.
 
-Ask once with `../../../templates/select-option.md`. Render the question and
-option labels in the user's current language, following
-[`default-language.md`](../../../rules/default-language.md). In `workflow` mode,
-use the following wording as the translation source:
+Ask once with `../../../templates/select-option.md`. In `workflow` mode, use:
 
 ```text
 question: Ready to start work?
