@@ -156,11 +156,9 @@ options:
 ```
 
 Treat the localized `Start work` choice as explicit plan approval and
-authorization for autonomous delivery through successful `/inspect`. This
-authorizes non-empty commits, normal pushes, request creation, promotion and
-comments, item transitions and labels, review publication, and corrective loops.
-Merge, completion, and `/done` require separate authorization. Complete Step 5
-before returning the approved plan.
+authorization for autonomous delivery through successful `/inspect`. Merge,
+completion, and `/done` require separate authorization. Complete Step 5 before
+returning the approved plan.
 
 In `standalone` mode, use:
 
