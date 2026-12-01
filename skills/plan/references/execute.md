@@ -138,12 +138,10 @@ If the final plan contains new decisions that meet the criteria in Step 5,
 summarize the decisions to record alongside the approval prompt. Explain that
 approval records them in `memory/adr/`.
 
-In `workflow` mode, explain that launching work authorizes non-empty commits,
-normal pushes, request creation and promotion, request comments, item
-transitions and labels, review publication, and corrective loops through
-successful `/inspect`. Merge, completion, and `/done` require separate
-authorization. In `standalone` mode, explain that approval covers the plan and,
-for an official item, publication and labeling, without starting delivery.
+In `workflow` mode, tell the user in one sentence that **Start work** runs
+delivery through pull or merge request review. In `standalone` mode, explain
+that approval covers the plan and, for an official item, publication and
+labeling, without starting delivery.
 
 Ask once with `../../../templates/select-option.md`. Render the question and
 option labels in the user's current language, following
@@ -158,8 +156,11 @@ options:
 ```
 
 Treat the localized `Start work` choice as explicit plan approval and
-authorization for autonomous delivery. Complete Step 5 before returning the
-approved plan.
+authorization for autonomous delivery through successful `/inspect`. This
+authorizes non-empty commits, normal pushes, request creation, promotion and
+comments, item transitions and labels, review publication, and corrective loops.
+Merge, completion, and `/done` require separate authorization. Complete Step 5
+before returning the approved plan.
 
 In `standalone` mode, use:
 
@@ -170,8 +171,8 @@ options:
 - Adjust plan
 ```
 
-On the localized `Adjust plan` choice in either mode, give the adjustment to the active author,
-then present the revised complete plan and ask again.
+On the localized `Adjust plan` choice in either mode, give the adjustment to the
+active author, then present the revised complete plan and ask again.
 
 ### 5. Record Approved Decisions
 
