@@ -1,5 +1,13 @@
 # Project lookup
 
+## Required Context
+
+From this file's directory, read the rule before starting the project lookup:
+
+```sh
+cat ../../../rules/secret-confidentiality.md
+```
+
 ## Steps
 
 ### 1. Find Candidate Checkouts
