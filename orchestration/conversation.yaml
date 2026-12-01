@@ -74,7 +74,10 @@ tasks:
       Invoke the `conversation` skill via `POST /` to answer the claimed
       message. The prompt carries its reference. The skill reads the message
       and a bounded history before replying.
-    runIf: "{{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true }}"
+    runIf: >-
+      {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true
+         and (trigger.body.message_ref | toJson
+         | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first) }}
     uri: "{{ envs.bridge_url }}/"
     method: POST
     contentType: application/json
@@ -84,7 +87,7 @@ tasks:
       {{ {
           "requestId": "conversation-" ~ execution.id,
           "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ ".",
-          "directory": trigger.body.project_directory,
+          "directory": ".",
           "timeoutMs": 120000,
           "trace": {
             "name": "conversation",

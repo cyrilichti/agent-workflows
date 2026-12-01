@@ -27,7 +27,7 @@ export async function wakeNextConversationMessage(url: string, queue: string, ke
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message_ref: messageReference(event), attempt, needs_inference: needsInference,
-        platform, session_id: sessionId, project_directory: PROJECT_ROOT,
+        platform, session_id: sessionId,
       }),
       signal: AbortSignal.timeout(5000), redirect: 'error',
     });
