@@ -67,23 +67,64 @@ tasks:
       timeout:
         connectTimeout: PT5S
         readIdleTimeout: PT4M55S
-  - id: process-message
+  - id: claim-message
     type: io.kestra.plugin.core.http.Request
     runIf: "{{ trigger._context.id == 'start-message' }}"
-    description: |
-      Run the processing command through `/scripts`. The command reads and
-      writes files and publishes replies. Only its request to the generic
-      model endpoint invokes inference. If the endpoint is busy, the current
-      message stays queued for the scheduled recovery.
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
     headers:
       Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
     body: >-
-      {{ {"path":"commands/conversation-message.ts", "args":["process", trigger.body | toJson]} | toJson }}
-    timeout: PT5M
+      {{ {"path":"commands/conversation-message.ts", "args":["claim",
+          {"message_ref": trigger.body.message_ref, "attempt": execution.id} | toJson]} | toJson }}
+    timeout: PT15S
+  - id: process-message
+    type: io.kestra.plugin.core.http.Request
+    runIf: >-
+      {{ trigger._context.id == 'start-message'
+         and fromJson(fromJson(outputs['claim-message'].body).stdout).status == 'infer' }}
+    uri: "{{ envs.bridge_url }}/"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+    body: >-
+      {{ {
+          "requestId": "conversation-" ~ execution.id,
+          "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ ".",
+          "directory": fromJson(fromJson(outputs['claim-message'].body).stdout).project_directory,
+          "timeoutMs": 120000,
+          "trace": {
+            "name": "conversation",
+            "observationName": "answer-message",
+            "tags": ["conversation", fromJson(fromJson(outputs['claim-message'].body).stdout).platform],
+            "sessionId": fromJson(fromJson(outputs['claim-message'].body).stdout).session_id
+          }
+      } | toJson }}
+    timeout: PT2M10S
+    options:
+      allowFailed: true
+      timeout:
+        connectTimeout: PT5S
+        readIdleTimeout: PT2M5S
+  - id: publish-reply
+    type: io.kestra.plugin.core.http.Request
+    runIf: >-
+      {{ trigger._context.id == 'start-message'
+         and fromJson(fromJson(outputs['claim-message'].body).stdout).status != 'skipped' }}
+    uri: "{{ envs.bridge_url }}/scripts"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+    body: >-
+      {{ {"path":"commands/conversation-message.ts", "args":["publish",
+          {"message_ref": trigger.body.message_ref, "attempt": execution.id,
+           "answer": (outputs['process-message'].code ?? 0) == 200 ? fromJson(outputs['process-message'].body).text : null
+          } | toJson]} | toJson }}
+    timeout: PT55S
     options:
       timeout:
         connectTimeout: PT5S
-        readIdleTimeout: PT4M55S
+        readIdleTimeout: PT50S

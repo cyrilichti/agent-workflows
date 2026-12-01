@@ -100,40 +100,6 @@ export async function admitMessage(root: string, historyDirectory: string, event
   }
 }
 
-export async function drainMessages(
-  root: string,
-  key: QueueKey,
-  processMessage: (message: QueuedMessage, path: string) => Promise<void>,
-) {
-  const pending = pendingUserDirectory(root, key);
-  if (!existsSync(pending)) return 0;
-  let count = 0;
-  do {
-    const release = tryLock(pending, 'processing');
-    if (!release) return count;
-    try {
-      while (true) {
-        const batch = pendingFiles(pending).map(name => ({
-          name,
-          message: JSON.parse(readFileSync(join(pending, name), 'utf8')) as QueuedMessage,
-        }));
-        if (!batch.length) break;
-        batch.sort((a, b) => a.message.sequence - b.message.sequence);
-        for (const { name, message } of batch) {
-          const path = join(pending, name);
-          await processMessage(message, path);
-          unlinkSync(path);
-          syncDirectory(pending);
-          count++;
-        }
-      }
-    } finally {
-      release();
-    }
-  } while (pendingFiles(pending).length);
-  return count;
-}
-
 const CLAIM_DURATION_MS = 180_000;
 
 async function waitForProcessingLock(directory: string) {

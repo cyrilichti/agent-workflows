@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { conversationQueueDirectory, identifier, pathKey } from './conversation-files.ts';
-import type { QueueKey } from './conversation-queue.ts';
+import { nextConversationMessage } from './conversation-queue.ts';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
 
 type RecoveryConfig = { provider: string; queueDirectory: string; kestraWebhook: string };
@@ -13,10 +13,10 @@ export function processingWebhook(baseUrl: string, encodedKey: string) {
   return baseUrl.replace(/\/$/, '') + '/api/v1/main/executions/webhook/agent-workflows/conversation/' + encodeURIComponent(key);
 }
 
-export async function wakeConversationQueue(url: string, key: QueueKey, fetchImpl = fetch): Promise<boolean> {
+export async function wakeConversationQueue(url: string, messageRef: string, fetchImpl = fetch): Promise<boolean> {
   try {
     const response = await fetchImpl(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(key),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message_ref: messageRef }),
       signal: AbortSignal.timeout(5000), redirect: 'error',
     });
     await response.body?.cancel();
@@ -44,11 +44,14 @@ export async function resumeConversationMessages(config: RecoveryConfig, fetchIm
     if (!queue.isDirectory()) continue;
     const userId = queue.name.slice(0, -33);
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId) || pathKey(userId) !== queue.name) continue;
-    if (!(await list(join(root, queue.name))).some(file => file.isFile() && file.name.endsWith('.json'))) continue;
-
-    const key: QueueKey = { platform: provider, user_id: userId };
-    if (await wakeConversationQueue(kestraWebhook, key, fetchImpl)) resumed++;
-    else failed++;
+    try {
+      const reference = nextConversationMessage(queueDirectory, { platform: provider, user_id: userId });
+      if (!reference) continue;
+      if (await wakeConversationQueue(kestraWebhook, reference, fetchImpl)) resumed++;
+      else failed++;
+    } catch {
+      failed++;
+    }
   }
   return { resumed, failed };
 }

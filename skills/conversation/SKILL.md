@@ -31,6 +31,8 @@ node commands/read-conversation.ts "<message_ref>"
 
 On `ready`, use the returned `text` as the current message and `history` as
 earlier thread context. The command bounds the history before returning it.
+If the shell tool exposes an output limit, allow at least 33,000 output tokens
+so the command's JSON is returned intact.
 On `message_too_long`, ask the user to shorten the message. On `not_found`
 or a command error, stop and report that the message could not be loaded.
 When `text` is the input, use it directly and use any supplied history.
@@ -47,7 +49,7 @@ Select exactly one branch:
 
 | Situation | Procedure |
 | --- | --- |
-| The thread contains the answer and the question does not ask about current state | [Thread reply](references/thread.md) |
+| The current message or thread is enough to reply and the question does not ask about current state | [Thread reply](references/thread.md) |
 | Ticket lookup | [Item lookup](references/item.md) |
 | Repository, branch, Git status, or PR/MR lookup | [Version lookup](references/version.md) |
 | Question about a project | [Project lookup](references/checkout.md) |
