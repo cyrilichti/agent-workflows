@@ -6,7 +6,7 @@ import test from 'node:test';
 import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
 import { publishStoredReply } from './conversation-answer.ts';
 import { historyPath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
-import { admitMessage, claimConversationMessage, finishConversationMessage, pendingUserDirectory } from './conversation-queue.ts';
+import { admitMessage, claimNextConversationMessage, finishConversationMessage, pendingUserDirectory } from './conversation-queue.ts';
 
 test('records the reply once and reconciles uncertain delivery with a stable reply ID', { timeout: 5000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-answer-'));
@@ -46,17 +46,21 @@ test('records the reply once and reconciles uncertain delivery with a stable rep
     finishConversationMessage(queueDirectory, event, attempt, answer,
       (record, path) => publishStoredReply(record, path, config, publishConversationReply, fetchImpl));
 
-  assert.equal(claimConversationMessage(queueDirectory, message, 'first'), 'infer');
-  assert.equal(await complete(message, 'first'), 'retry');
+  const first = claimNextConversationMessage(queueDirectory, message);
+  assert.ok(first?.needsInference);
+  assert.equal(await complete(message, first.attempt), 'retry');
   assert.equal(pendingFiles(pendingUserDirectory(queueDirectory, message)).length, 2);
   assert.equal(readFileSync(history, 'utf8'), 'Previous answer\n');
 
-  assert.equal(claimConversationMessage(queueDirectory, message, 'second'), 'infer');
-  await assert.rejects(complete(message, 'second', 'Answer to first message'), /Lost connection/);
-  assert.equal(claimConversationMessage(queueDirectory, message, 'reconcile'), 'publish');
-  assert.equal(await complete(message, 'reconcile'), 'published');
-  assert.equal(claimConversationMessage(queueDirectory, followup, 'followup'), 'infer');
-  assert.equal(await complete(followup, 'followup', 'Answer to follow-up'), 'published');
+  const second = claimNextConversationMessage(queueDirectory, message);
+  assert.ok(second?.needsInference);
+  await assert.rejects(complete(message, second.attempt, 'Answer to first message'), /Lost connection/);
+  const reconcile = claimNextConversationMessage(queueDirectory, message);
+  assert.ok(reconcile && !reconcile.needsInference);
+  assert.equal(await complete(message, reconcile.attempt), 'published');
+  const last = claimNextConversationMessage(queueDirectory, followup);
+  assert.ok(last?.needsInference);
+  assert.equal(await complete(followup, last.attempt, 'Answer to follow-up'), 'published');
 
   assert.deepEqual(pendingFiles(pendingUserDirectory(queueDirectory, message)), []);
   assert.equal(existsSync(join(queueDirectory, 'completed')), false);

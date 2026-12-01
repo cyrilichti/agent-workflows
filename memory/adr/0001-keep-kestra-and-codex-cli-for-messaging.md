@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted on 2026-11-29.
+Accepted on 2026-11-29. Superseded by [Orchestrate conversation inference in Kestra](0002-orchestrate-conversation-inference-in-kestra.md) on 2026-12-01.
 
 ## Context
 

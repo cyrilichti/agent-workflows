@@ -1,17 +1,17 @@
 id: conversation
 namespace: agent-workflows
 description: |
-  This flow answers **incoming messages in their original thread**. The
-  `queue-message` saves messages before acknowledging the messaging webhook.
-  Each user has a separate queue and messages are processed in admission order.
-  Model requests share the bridge's existing inference capacity.
+  Answer incoming messages in their original thread.
 
   | Step | Execution |
   | --- | --- |
-  | 1. Receive | `receive-message` receives the messaging webhook. `queue-message` runs a command to validate and persist the event, then starts `start-message` for the user. |
-  | 2. Process | `process-message` runs a command to process the user's queue under a file lock. The command loads the history, requests reasoning for the current message through the generic model endpoint, and saves the reply. |
-  | 3. Publish | The command posts the reply through the configured provider in the channel and thread of the incoming message. |
-  | 4. Resume | `resume-message` runs every minute. `resume-pending` scans on disk and starts processing for each user with messages still pending. |
+  | `receive-message` · webhook | Receive a messaging event and wait for `queue-message` to acknowledge it. |
+  | `queue-message` · script | Run `conversation-message.ts receive` via `POST /scripts`. Validate and store the event, then claim the next available message and send its reference to `start-message`. |
+  | `start-message` · webhook | Receive a single stored message reference and start its processing execution. |
+  | `process-message` · inference | Call the model directly via `POST /` with the `conversation` skill and the message reference. The skill reads the current message and its thread from disk. |
+  | `publish-reply` · script | Run `conversation-message.ts publish` via `POST /scripts`. Save an answer, publish it in the original thread, and wake the next message. If inference produced no answer, release the claim for scheduled recovery. |
+  | `resume-message` · schedule | Start recovery every minute. |
+  | `resume-pending` · script | Run `resume-conversation-messages.ts` via `POST /scripts`. Claim the next available message in each pending queue and send its reference to `start-message`. |
 triggers:
   - id: receive-message
     type: io.kestra.plugin.core.trigger.Webhook
@@ -23,7 +23,7 @@ triggers:
     allowConcurrent: true
   - id: start-message
     type: io.kestra.plugin.core.trigger.Webhook
-    description: Start processing the user queue identified by a project command.
+    description: Start a processing execution for the stored message reference in the webhook payload.
     key: "{{ secret('CONVERSATION_WEBHOOK_KEY') }}"
     allowConcurrent: true
   - id: resume-message
@@ -40,7 +40,8 @@ tasks:
     runIf: "{{ trigger._context.id == 'receive-message' }}"
     description: |
       Run the receive command through `/scripts`. It checks the messaging provider's
-      webhook token, filters bot events, persists new messages, and requests processing.
+      webhook token, filters bot events, and persists the message. It claims the next available
+      message and sends its reference to `start-message`.
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
@@ -54,8 +55,8 @@ tasks:
     description: |
       Run `commands/resume-conversation-messages.ts` through the bridge's
       `/scripts` endpoint. The script lists pending user queues on disk and
-      calls `start-message` for each one. It returns counts of successful
-      and failed wake-ups.
+      claims the oldest available message in each queue and calls
+      `start-message` with its reference. It returns counts of successful and failed wake-ups.
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
@@ -67,23 +68,13 @@ tasks:
       timeout:
         connectTimeout: PT5S
         readIdleTimeout: PT4M55S
-  - id: claim-message
-    type: io.kestra.plugin.core.http.Request
-    runIf: "{{ trigger._context.id == 'start-message' }}"
-    uri: "{{ envs.bridge_url }}/scripts"
-    method: POST
-    contentType: application/json
-    headers:
-      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
-    body: >-
-      {{ {"path":"commands/conversation-message.ts", "args":["claim",
-          {"message_ref": trigger.body.message_ref, "attempt": execution.id} | toJson]} | toJson }}
-    timeout: PT15S
   - id: process-message
     type: io.kestra.plugin.core.http.Request
-    runIf: >-
-      {{ trigger._context.id == 'start-message'
-         and fromJson(fromJson(outputs['claim-message'].body).stdout).status == 'infer' }}
+    description: |
+      Invoke the `conversation` skill via `POST /` to answer the claimed
+      message. The prompt carries its reference. The skill reads the message
+      and a bounded history before replying.
+    runIf: "{{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true }}"
     uri: "{{ envs.bridge_url }}/"
     method: POST
     contentType: application/json
@@ -93,13 +84,13 @@ tasks:
       {{ {
           "requestId": "conversation-" ~ execution.id,
           "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ ".",
-          "directory": fromJson(fromJson(outputs['claim-message'].body).stdout).project_directory,
+          "directory": trigger.body.project_directory,
           "timeoutMs": 120000,
           "trace": {
             "name": "conversation",
             "observationName": "answer-message",
-            "tags": ["conversation", fromJson(fromJson(outputs['claim-message'].body).stdout).platform],
-            "sessionId": fromJson(fromJson(outputs['claim-message'].body).stdout).session_id
+            "tags": ["conversation", trigger.body.platform],
+            "sessionId": trigger.body.session_id
           }
       } | toJson }}
     timeout: PT2M10S
@@ -110,9 +101,11 @@ tasks:
         readIdleTimeout: PT2M5S
   - id: publish-reply
     type: io.kestra.plugin.core.http.Request
-    runIf: >-
-      {{ trigger._context.id == 'start-message'
-         and fromJson(fromJson(outputs['claim-message'].body).stdout).status != 'skipped' }}
+    description: |
+      Run `conversation-message.ts publish` through `POST /scripts` with the
+      reference, execution ID, and any new answer. Save and post the reply,
+      then claim and start the next message. A message without an answer remains queued.
+    runIf: "{{ trigger._context.id == 'start-message' }}"
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
@@ -120,7 +113,7 @@ tasks:
       Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
     body: >-
       {{ {"path":"commands/conversation-message.ts", "args":["publish",
-          {"message_ref": trigger.body.message_ref, "attempt": execution.id,
+          {"message_ref": trigger.body.message_ref, "attempt": trigger.body.attempt,
            "answer": (outputs['process-message'].code ?? 0) == 200 ? fromJson(outputs['process-message'].body).text : null
           } | toJson]} | toJson }}
     timeout: PT55S

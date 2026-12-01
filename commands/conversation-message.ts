@@ -1,14 +1,12 @@
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
 import { publishStoredReply, type ConversationPublisher } from './conversation-answer.ts';
 import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
 import {
-  admitMessage, claimConversationMessage, finishConversationMessage, nextConversationMessage, parseMessageReference,
-  readPendingMessage, type ConversationEvent, type QueueKey,
+  admitMessage, finishConversationMessage, parseMessageReference, type ConversationEvent, type QueueKey,
 } from './conversation-queue.ts';
-import { processingWebhook, wakeConversationQueue } from './resume-conversation-messages.ts';
+import { processingWebhook, wakeNextConversationMessage } from './resume-conversation-messages.ts';
 
 export type ConversationAdapterConfig = {
   webhookToken: string; botUserId: string; botMention: string;
@@ -35,29 +33,12 @@ export function readConversationWork(input: unknown, provider: string) {
 }
 
 async function wakeNextMessage(queue: QueueKey) {
-  const reference = nextConversationMessage(conversationQueueDirectory, queue);
-  if (!reference) return false;
   const webhook = processingWebhook(process.env.KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000',
     requiredEnv('SECRET_CONVERSATION_WEBHOOK_KEY'));
-  return wakeConversationQueue(webhook, reference);
-}
-
-function claim(input: unknown, provider: string) {
-  const { reference, attempt } = readConversationWork(input, provider);
-  const status = claimConversationMessage(conversationQueueDirectory, reference, attempt);
-  if (status !== 'infer') return { status };
-
-  const pending = readPendingMessage(conversationQueueDirectory, reference);
-  if (!pending) return { status: 'skipped' };
-  const { platform, conversation_id, thread_id, user_id } = pending.message.event;
-  const sessionId = createHash('sha256')
-    .update(JSON.stringify([platform, conversation_id, thread_id, user_id])).digest('hex');
-  return { status, platform, session_id: sessionId, project_directory: PROJECT_ROOT };
+  return await wakeNextConversationMessage(webhook, conversationQueueDirectory, queue) === 'started';
 }
 
 async function run(operation: string | undefined, input: Record<string, unknown>, provider: string) {
-  if (operation === 'claim') return claim(input, provider);
-
   const adapter: {
     normalizeConversationEvent: (input: Record<string, unknown>, config: ConversationAdapterConfig) =>
       { event: ConversationEvent; requiresExistingThread: boolean } | undefined;

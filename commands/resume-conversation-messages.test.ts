@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathKey } from './conversation-files.ts';
-import { admitMessage, claimConversationMessage } from './conversation-queue.ts';
+import { admitMessage, claimNextConversationMessage } from './conversation-queue.ts';
 import { resumeConversationMessages } from './resume-conversation-messages.ts';
 
 test('wakes with the oldest eligible message in each queue and reports failed wake-ups', async t => {
@@ -24,14 +24,17 @@ test('wakes with the oldest eligible message in each queue and reports failed wa
       conversation_id: 'Room', thread_id: 'Thread', text: 'Question',
     });
   }
-  assert.equal(claimConversationMessage(directory, { platform: config.provider, user_id: 'Busy', event_id: 'C' }, 'active'), 'infer');
+  assert.ok(claimNextConversationMessage(directory, { platform: config.provider, user_id: 'Busy' })?.needsInference);
   await mkdir(join(root, 'bad-dir'), { recursive: true });
   const references: string[] = [];
   const result = await resumeConversationMessages(config, async (url, options) => {
     assert.equal(url, config.kestraWebhook);
     assert.equal(options?.method, 'POST');
     const body = JSON.parse(String(options?.body));
-    assert.deepEqual(Object.keys(body), ['message_ref']);
+    assert.match(body.attempt, /^[0-9a-f-]{36}$/);
+    assert.equal(body.needs_inference, true);
+    assert.equal(body.platform, config.provider);
+    assert.match(body.session_id, /^[0-9a-f]{64}$/);
     references.push(body.message_ref);
     return new Response(null, { status: body.message_ref.includes(':Alice:') ? 200 : 503 });
   });

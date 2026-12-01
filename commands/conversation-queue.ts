@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -123,27 +124,19 @@ function pendingHead(root: string, key: QueueKey) {
   return head;
 }
 
-export function nextConversationMessage(root: string, key: QueueKey, now = Date.now()) {
-  const head = pendingHead(root, key)?.message;
-  if (head && (!head.claim || head.claim.expiresAt <= now)) return messageReference(head.event);
-}
-
-export function claimConversationMessage(root: string, reference: MessageReference, attempt: string, now = Date.now()) {
-  const directory = pendingUserDirectory(root, reference);
-  if (!existsSync(directory)) return 'skipped';
+export function claimNextConversationMessage(root: string, key: QueueKey, now = Date.now()) {
+  const directory = pendingUserDirectory(root, key);
+  if (!existsSync(directory)) return;
   const release = tryLock(directory, 'processing');
-  if (!release) return 'skipped';
+  if (!release) return;
   try {
-    const head = pendingHead(root, reference);
-    if (!head || messageReference(head.message.event) !== messageReference(reference)) return 'skipped';
+    const head = pendingHead(root, key);
+    if (!head || (head.message.claim && head.message.claim.expiresAt > now)) return;
     const { message, path } = head;
-    if (message.claim && message.claim.expiresAt > now) {
-      if (message.claim.attempt !== attempt) return 'skipped';
-    } else {
-      message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
-      writeAtomic(path, JSON.stringify(message));
-    }
-    return message.answer === undefined ? 'infer' : 'publish';
+    const attempt = randomUUID();
+    message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
+    writeAtomic(path, JSON.stringify(message));
+    return { event: message.event, attempt, needsInference: message.answer === undefined };
   } finally {
     release();
   }

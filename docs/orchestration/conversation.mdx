@@ -10,73 +10,47 @@ messages in order.
 
 ## How Conversation runs
 
-<div class="write-flow" role="group" aria-label="Conversation webhook, queue processing, threaded reply, and recovery">
+<div class="write-flow" role="group" aria-label="Conversation intake, inference, publication, and recovery">
   <div class="write-flow__step write-flow__step--focus">
-    <small><code>receive-message</code></small>
-    <strong>Receive an incoming message</strong>
-    <span>Kestra calls <code>queue-message</code> through <code>/scripts</code>. The command checks the webhook token and stores the accepted message on disk.</span>
+    <strong>Store the message</strong>
+    <span><code>receive-message</code> → <code>queue-message</code> → <code>start-message</code> with the next reserved message reference</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
-    <small><code>start-message</code></small>
-    <strong>Start work for this user</strong>
-    <span>Once the message is on disk, the intake command wakes the user's queue.</span>
+    <strong>Generate a reply when needed</strong>
+    <span><code>process-message</code> calls the model directly. A saved reply goes straight to publication.</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
-    <small><code>process-message</code></small>
-    <strong>Is the user's queue free?</strong>
-    <span>Free → lock the queue and process its messages. Busy → finish this execution while the active worker continues with the queue.</span>
+    <strong>Publish in the original thread</strong>
+    <span><code>publish-reply</code> saves the reply, posts it, and wakes the next message.</span>
   </div>
-  <div class="write-flow__connector write-flow__connector--labeled"><small>Queue locked</small><span aria-hidden="true">↓</span></div>
-  <div class="write-flow__step">
-    <strong>Answer in the original thread</strong>
-    <span>The command reads the user's Markdown history, sends a request for the current message to the model, saves the exchange, and posts the answer through the configured bot.</span>
-  </div>
-  <span class="write-flow__connector" aria-hidden="true">↓</span>
-  <div class="write-flow__step">
-    <strong>Continue with the next message</strong>
-    <span>The worker repeats until the queue is empty, then releases the lock and checks for a message that arrived during release.</span>
-  </div>
-  <div class="write-flow__connector write-flow__connector--labeled"><small>Independent schedule</small></div>
   <div class="write-flow__step write-flow__step--focus">
-    <small><code>resume-message</code></small>
-    <strong>Recover pending queues</strong>
-    <span>Once a minute, <code>resume-pending</code> runs a TypeScript command through <code>/scripts</code>. The command checks the pending files and invokes <code>start-message</code> for each user with work to resume.</span>
+    <strong>Recover pending messages each minute</strong>
+    <span><code>resume-message</code> → <code>resume-pending</code> → <code>start-message</code> with the next reference for each pending queue</span>
   </div>
 </div>
 
-## What Conversation does
+## Kestra triggers and tasks
 
-<table class="workflow-steps">
-  <tbody>
-    <tr>
-      <td>1</td>
-      <th scope="row">Accept the event</th>
-      <td>The intake command checks the provider's webhook token and filters bot events. Kestra waits for the intake command to finish. The event ID deduplicates webhook retries.</td>
-    </tr>
-    <tr>
-      <td>2</td>
-      <th scope="row">Select the queue</th>
-      <td><code>start-message</code> starts <code>process-message</code>, which runs a command through <code>/scripts</code>. The command selects the queue by platform and user.</td>
-    </tr>
-    <tr>
-      <td>3</td>
-      <th scope="row">Generate and save the answer</th>
-      <td>The command loads the history for the user and thread from <code>memory/conversations/</code>, then sends the current message and context to the generic model endpoint <code>/</code>. The bridge collects the inference trace. If the bridge is busy, the message stays queued until the scheduled recovery. A completed answer is saved before publishing.</td>
-    </tr>
-    <tr>
-      <td>4</td>
-      <th scope="row">Post and confirm the reply</th>
-      <td>The bot posts the answer in the original channel and thread. Once the messaging provider confirms publication, the worker removes the queue file. The Markdown history retains the event ID to deduplicate retries. If confirmation was interrupted, the worker checks the stable reply ID before trying again.</td>
-    </tr>
-    <tr>
-      <td>5</td>
-      <th scope="row">Resume pending work</th>
-      <td>Failed or interrupted work remains on disk. Every minute, <code>resume-message</code> runs <code>resume-pending</code> through <code>/scripts</code>. The TypeScript command searches <code>memory/conversations/queue/pending/</code> and wakes each pending user through <code>start-message</code>.</td>
-    </tr>
-  </tbody>
-</table>
+| Entry | Type | Input and purpose | Action | Model request |
+| --- | --- | --- | --- | --- |
+| `receive-message` | Webhook | Accept an incoming messaging event. | Pass the payload to `queue-message` and wait for that task. | None |
+| `queue-message` | HTTP task | Validate the messaging event and persist it before acknowledgement. | Run `commands/conversation-message.ts receive` via `POST /scripts` and reserve the next available message before sending its reference to `start-message`. | None |
+| `start-message` | Webhook | Start an execution for the reserved message identified by `message_ref`. | Pass the reference to inference and publication. A saved reply goes straight to publication. | None |
+| `process-message` | HTTP task | Generate a reply for a claimed message without a saved answer. | Call the bridge with the skill and message reference. The skill runs `commands/read-conversation.ts` to get the message and earlier turns in its thread. | Direct `POST /` |
+| `publish-reply` | HTTP task | Publish a saved or newly generated answer. | Run `commands/conversation-message.ts publish` via `POST /scripts` to save and post the reply, then wake the next message. Release the claim for recovery when inference returned no answer. | None |
+| `resume-message` | Schedule | Recover pending work every minute. | Start `resume-pending`. | None |
+| `resume-pending` | HTTP task | Find the next eligible message in each pending queue. | Run `commands/resume-conversation-messages.ts` via `POST /scripts` to reserve the next available message in each queue and call `start-message` with its reference. | None |
+
+The queue preserves arrival order for each user. If a reply was already saved,
+recovery reuses it and checks the stable reply ID before posting again. If an
+execution stops before releasing its claim, scheduled recovery can retry after
+the claim expires.
+
+The skill also accepts text directly. For a stored message, its read command
+returns the current message separately from the history and drops the oldest
+complete turns as needed to fit the context budget.
 
 ## Configure conversations
 
@@ -113,7 +87,9 @@ messages in order.
    ```
 
 4. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
-   and start the bridge with `npm start` if it is not already running.
+   and start the bridge with `npm start` if it is not already running. For an
+   existing installation, update the Conversation flow in Kestra from
+   `orchestration/conversation.yaml` alongside the project checkout.
 
 Start with `@agent`, then continue in the same thread without repeating the
 mention. Set `CONVERSATION_BOT_MENTION` if the bot uses a different mention.
