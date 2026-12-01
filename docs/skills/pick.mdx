@@ -4,8 +4,9 @@ description: Select one unplanned agent-shaped item, approve its plan, and start
 ---
 
 `/pick` plans an unplanned, shaped work item when you want to start its
-delivery. After you approve the plan, it hands the item to `/work` for
-autonomous implementation and review.
+delivery. Choose **Lancer le travail** to hand the approved plan directly to
+`/work` for autonomous implementation and review, or **Ajuster le plan** to
+review a revision.
 
 ## How `/pick` routes the item
 
@@ -69,7 +70,7 @@ autonomous implementation and review.
     <tr>
       <td>2</td>
       <th scope="row">Plan</th>
-      <td>Run <code>/plan</code>; an approved plan is published on the item and marked <code>agent-planned</code>, while oversized work returns concise <code>needs-refinement</code> findings.</td>
+      <td>Run <code>/plan</code> with standard validation by default, or with minimal validation when called by <code>/hotfix</code>. An approved plan is published on the item and marked <code>agent-planned</code>, while oversized work returns concise <code>needs-refinement</code> findings.</td>
     </tr>
     <tr>
       <td>3</td>

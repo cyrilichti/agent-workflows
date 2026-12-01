@@ -138,26 +138,36 @@ If the final plan contains new decisions that meet the criteria in Step 5,
 summarize the decisions to record alongside the approval prompt. Explain that
 approval records them in `memory/adr/`.
 
-Use `Approve plan and autonomous delivery` in `workflow` mode, or `Approve
-plan` in `standalone` mode. In `workflow` mode, explain that approval
-authorizes non-empty commits, normal pushes, request creation and promotion,
-request comments, item transitions and labels, review publication, and
-corrective loops through successful `/inspect`; it does not authorize merge,
-completion, or `/done`. In `standalone` mode, explain that approval covers the
-plan and, for an official item, publication and labeling, without starting
-delivery.
+In `workflow` mode, explain that launching work authorizes non-empty commits,
+normal pushes, request creation and promotion, request comments, item
+transitions and labels, review publication, and corrective loops through
+successful `/inspect`. Merge, completion, and `/done` require separate
+authorization. In `standalone` mode, explain that approval covers the plan and,
+for an official item, publication and labeling, without starting delivery.
 
-Ask once with `../../../templates/select-option.md`:
+Ask once with `../../../templates/select-option.md`. In `workflow` mode, use:
+
+```text
+question: Prêt à lancer le travail ?
+options:
+- Lancer le travail
+- Ajuster le plan
+```
+
+Treat `Lancer le travail` as explicit plan approval and authorization for
+autonomous delivery, then return the approved plan through the workflow path.
+
+In `standalone` mode, use:
 
 ```text
 question: What do you want to do with this plan?
 options:
-- <resolved approval option>
+- Approve plan
 - Adjust plan
 ```
 
-On `Adjust plan`, give the adjustment to the active author, then present the
-revised complete plan and ask again.
+On `Ajuster le plan` or `Adjust plan`, give the adjustment to the active author,
+then present the revised complete plan and ask again.
 
 ### 5. Record Approved Decisions
 
