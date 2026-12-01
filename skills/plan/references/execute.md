@@ -6,6 +6,7 @@
 | --- | --- |
 | `task_context` | Objective, problem, and expected outcome |
 | `entry_mode` | `workflow` or `standalone` |
+| `validation_level` | Optional in workflow mode, `standard` (default) or `minimal` |
 
 ## Steps
 
@@ -98,7 +99,14 @@ For the initial plan and every revision, including verification gaps found
 during review, include a browser-based functional check in `## Validation`
 only when the official item or standalone planning request explicitly asks
 for browser-based validation. UI-related work alone does not qualify. Keep
-other relevant validation checks.
+other relevant validation checks for `standard` validation.
+
+Give the active author the effective validation level for the initial plan and
+every revision, including revisions after review or a user adjustment. With
+`minimal` validation, keep the `## Validation` checks needed to confirm the fix
+and cover directly related regressions. Consider any explicitly requested
+validation when identifying those checks. Follow the same confirmation step
+for both validation levels.
 
 For high-risk or unfamiliar decisions, load and announce
 `doubt-driven-development` and invoke one fresh-context reviewer with the
@@ -130,26 +138,34 @@ If the final plan contains new decisions that meet the criteria in Step 5,
 summarize the decisions to record alongside the approval prompt. Explain that
 approval records them in `memory/adr/`.
 
-Use `Approve plan and autonomous delivery` in `workflow` mode, or `Approve
-plan` in `standalone` mode. In `workflow` mode, explain that approval
-authorizes non-empty commits, normal pushes, request creation and promotion,
-request comments, item transitions and labels, review publication, and
-corrective loops through successful `/inspect`; it does not authorize merge,
-completion, or `/done`. In `standalone` mode, explain that approval covers the
-plan and, for an official item, publication and labeling, without starting
-delivery.
+In `workflow` mode, tell the user in one sentence that **Start work** runs
+delivery through pull or merge request review. In `standalone` mode, explain
+that approval covers the plan and, for an official item, publication and
+labeling, without starting delivery.
 
-Ask once with `../../../templates/select-option.md`:
+Ask once with `../../../templates/select-option.md`. In `workflow` mode, use:
+
+```text
+question: Ready to start work?
+options:
+- Start work
+- Adjust plan
+```
+
+Treat the localized `Start work` choice as explicit plan approval. Complete
+Step 5 before returning the approved plan.
+
+In `standalone` mode, use:
 
 ```text
 question: What do you want to do with this plan?
 options:
-- <resolved approval option>
+- Approve plan
 - Adjust plan
 ```
 
-On `Adjust plan`, give the adjustment to the active author, then present the
-revised complete plan and ask again.
+On the localized `Adjust plan` choice in either mode, give the adjustment to the
+active author, then present the revised complete plan and ask again.
 
 ### 5. Record Approved Decisions
 

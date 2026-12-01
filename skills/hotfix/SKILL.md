@@ -103,4 +103,5 @@ Follow `../../skills/pick/SKILL.md` with:
 
 ```text
 item: saved item ID
+validation_level: minimal
 ```
