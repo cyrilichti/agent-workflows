@@ -21,7 +21,7 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 
 | Entry | Input |
 | --- | --- |
-| `/pick` | `entry_mode: workflow`, `provider`: resolved item provider, `item`: official item context |
+| `/pick` | `entry_mode: workflow`, `provider`: resolved item provider, `item`: official item context, optional `validation_level`: `standard` (default) or `minimal` |
 | Standalone | `intention`: planning request; optional `item`: official item ID, native URL, title, or search phrase |
 
 Stop before routing when any part of a caller handoff is missing or incomplete.

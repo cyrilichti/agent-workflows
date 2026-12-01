@@ -7,6 +7,7 @@
 | `provider` | Resolved item provider |
 | `item` | Official item ID, core fields, labels, complete comments, and supported linked resources, relations, and attachments |
 | `entry_mode` | `workflow` or `standalone` |
+| `validation_level` | Optional in workflow mode, `standard` (default) or `minimal` |
 
 The item content includes its acceptance criteria when present. Preserve a
 complete supplied item. If a required field is missing, run from this file's
@@ -23,7 +24,7 @@ preserving its existing fields and provider. On failure, report `stage` and
 ## Steps
 
 1. Follow [Plan Execute](execute.md) with the complete `item` as `task_context` and
-   the supplied `entry_mode`. On `needs-refinement`, return its exact findings
+   the supplied `entry_mode` and forward `validation_level` when supplied. On `needs-refinement`, return its exact findings
    and unchanged official item context.
 2. For an approved plan, publish its exact authoritative file content:
 

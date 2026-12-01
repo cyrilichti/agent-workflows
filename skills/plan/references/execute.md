@@ -6,6 +6,7 @@
 | --- | --- |
 | `task_context` | Objective, problem, and expected outcome |
 | `entry_mode` | `workflow` or `standalone` |
+| `validation_level` | Optional in workflow mode, `standard` (default) or `minimal` |
 
 ## Steps
 
@@ -98,7 +99,14 @@ For the initial plan and every revision, including verification gaps found
 during review, include a browser-based functional check in `## Validation`
 only when the official item or standalone planning request explicitly asks
 for browser-based validation. UI-related work alone does not qualify. Keep
-other relevant validation checks.
+other relevant validation checks for `standard` validation.
+
+Give the active author the effective validation level for the initial plan and
+every revision, including revisions after review or a user adjustment. With
+`minimal` validation, keep the `## Validation` checks needed to confirm the fix
+and cover directly related regressions. Consider any explicitly requested
+validation when identifying those checks. Follow the same confirmation step
+for both validation levels.
 
 For high-risk or unfamiliar decisions, load and announce
 `doubt-driven-development` and invoke one fresh-context reviewer with the

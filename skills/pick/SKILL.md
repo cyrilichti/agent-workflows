@@ -22,6 +22,7 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 | Input | Description |
 | --- | --- |
 | `item` | Optional item ID, native URL, title, or search phrase |
+| `validation_level` | Optional caller input, `standard` (default) or `minimal` |
 
 When no item is supplied, ask for an item ID, native URL, title, or search
 phrase before resolving it.
@@ -81,6 +82,7 @@ Follow `../plan/SKILL.md` with:
 entry_mode: workflow
 provider: resolved item provider
 item: complete official item context
+validation_level: supplied level or standard
 ```
 
 On an approved plan, continue to Step 4 with the complete official item
