@@ -155,10 +155,8 @@ options:
 - Adjust plan
 ```
 
-Treat the localized `Start work` choice as explicit plan approval and
-authorization for autonomous delivery through successful `/inspect`. Merge,
-completion, and `/done` require separate authorization. Complete Step 5 before
-returning the approved plan.
+Treat the localized `Start work` choice as explicit plan approval. Complete
+Step 5 before returning the approved plan.
 
 In `standalone` mode, use:
 
