@@ -7,7 +7,8 @@ import { conversationDirectory, conversationQueueDirectory, hotfixStatePath, ide
 import { conversationReplyConfig, readConversationWork } from './conversation-message.ts';
 import { conversationReplyId, type ConversationPublisher } from './conversation-answer.ts';
 import { hotfixProjects, verifyHotfixProject } from './conversation-hotfix-project.ts';
-import { hotfixPlanPath, planRevision, prepareHotfixWorktree, verifyHotfixWorktree } from './conversation-hotfix-worktree.ts';
+import { hotfixPlanPath, planRevision, prepareHotfixWorktree, readHotfixPlan, verifyHotfixWorktree } from './conversation-hotfix-worktree.ts';
+import { confirmHotfixReview, reserveHotfixPlan, verifyMutation } from './conversation-hotfix-delivery.ts';
 import { dispatchHotfix, enterHotfix, routeHotfix, withClaimedMessage, type HotfixCheckpoint } from './conversation-queue.ts';
 
 export function boundedText(value: unknown, limit = 8192) {
@@ -30,6 +31,14 @@ export function matchesHotfixApproval(text: string, token: string) {
   return text.trim().toLowerCase() === token;
 }
 
+function resultUrl(value: unknown) {
+  const url = new URL(boundedText(value, 2048));
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+    throw new Error('Hotfix result has an invalid URL.');
+  }
+  return url.href;
+}
+
 async function run(operation: string, input: Record<string, unknown>, provider: string) {
   const { reference, attempt, answer } = readConversationWork(input, provider);
   const scope = [conversationQueueDirectory, reference, attempt] as const;
@@ -48,6 +57,8 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
     const checkpoint = previous ? JSON.parse(previous) as HotfixCheckpoint | null : null;
     if (operation === 'enter') {
       const projects = hotfixProjects(message.event).map(({ id, name, path }) => ({ id, name, path }));
+      hotfix.receipts = checkpoint?.receipts;
+      save();
       return { status: 'entered', projects, checkpoint };
     }
     if (operation === 'project') {
@@ -56,13 +67,18 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
         throw new Error('Hotfix project changed after selection.');
       }
       const project = verifyHotfixProject(message.event, id);
+      if (checkpoint?.binding && checkpoint.binding !== project.binding) {
+        throw new Error('Hotfix project configuration changed during delivery.');
+      }
       hotfix.project = id;
+      hotfix.binding = project.binding;
       save();
       return { status: 'verified', project };
     }
     const origin = checkpoint?.origin ?? message.event.event_id;
     const projectWorktree = (prepare = false) => {
       const project = verifyHotfixProject(message.event, identifier(hotfix.project));
+      if (project.binding !== hotfix.binding) throw new Error('Hotfix project configuration changed during delivery.');
       const { platform, conversation_id, thread_id, user_id } = message.event;
       const identity = JSON.stringify([platform, conversation_id, thread_id, user_id, origin, project.id]);
       const folder = join(conversationDirectory, 'worktrees');
@@ -70,19 +86,59 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       return { ...project, path };
     };
     if (operation === 'worktree') return { status: 'prepared', worktree: projectWorktree(true) };
+    const receipts = hotfix.receipts ??= {};
+    if (operation === 'reserve-plan') {
+      if (!receipts.ticket) throw new Error('Save the Hotfix ticket before reserving its plan.');
+      receipts.plan ??= reserveHotfixPlan(projectWorktree(), identifier(origin).toLowerCase().replace(/_/g, '-').slice(0, 12));
+      save();
+      return { status: 'reserved', plan: receipts.plan };
+    }
+    if (operation === 'before') {
+      if (hotfix.mutation) throw new Error('The previous Hotfix write is not confirmed.');
+      projectWorktree();
+      hotfix.mutation = verifyMutation(input.mutation, receipts, hotfix.progress?.published === true);
+      save();
+      return { status: 'recorded' };
+    }
+    if (operation === 'observed') {
+      if (!hotfix.mutation || input.mutation !== hotfix.mutation) throw new Error('No matching Hotfix write.');
+      if (hotfix.mutation === 'ticket') {
+        receipts.ticket = { id: identifier(input.item_id), url: resultUrl(input.url) };
+      } else if (hotfix.mutation === 'plan-publication') {
+        if (input.published !== true) throw new Error('Hotfix plan publication is unconfirmed.');
+        receipts.publishedPlan = true;
+      } else {
+        const branch = boundedText(input.branch, 256);
+        const request_id = input.request_id;
+        if (request_id !== undefined && (!Number.isSafeInteger(request_id) || Number(request_id) < 1)) {
+          throw new Error('Invalid Hotfix review request identity.');
+        }
+        receipts.delivery = { branch, ...(request_id === undefined ? {} : {
+          request_id: request_id as number, url: resultUrl(input.url),
+        }) };
+      }
+      delete hotfix.mutation;
+      save();
+      return { status: 'recorded' };
+    }
     if (operation === 'pause') {
+      if (hotfix.mutation) throw new Error('Cannot pause while a Hotfix write is unconfirmed.');
       const question = boundedText(answer);
       const next = readHotfixCheckpoint(input.checkpoint, question);
       next.origin = origin;
+      next.binding = hotfix.binding ?? checkpoint?.binding;
+      next.receipts = receipts;
       if (hotfix.project) next.context.project = hotfix.project;
+      if (receipts.plan) next.context.plan = receipts.plan;
       if (next.stage === 'approval') {
         const worktree = projectWorktree();
         const path = hotfixPlanPath(worktree.path, boundedText(next.context.plan, 256), worktree.commands.startsWith('.agents/'));
         const token = randomBytes(5).toString('hex');
-        next.approval = { token, revision: planRevision(path) };
+        const plan = readHotfixPlan(path);
+        next.approval = { token, revision: plan.revision };
         // The worker writes a localized confirmation instruction ending with the placeholder.
         if (!question.includes('{approval_code}')) throw new Error('Hotfix approval code placeholder is missing.');
-        next.question = boundedText(question.replaceAll('{approval_code}', token) + '\n\n' + readFileSync(path, 'utf8'));
+        next.question = boundedText(question.replaceAll('{approval_code}', token) + '\n\n' + plan.text);
       }
       hotfix.checkpoint = next;
       message.answer = next.question;
@@ -114,7 +170,18 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       return { status: 'published' };
     }
     if (operation === 'finish') {
-      message.answer = boundedText(answer);
+      const { outcome } = input;
+      if (outcome === 'ready') {
+        const head = boundedText(input.head, 64);
+        if (hotfix.mutation || !hotfix.progress?.published) throw new Error('Hotfix completion is unconfirmed.');
+        confirmHotfixReview(projectWorktree(), receipts, head);
+        receipts.head = head;
+      } else if (outcome === 'waiting' && checkpoint && !hotfix.mutation && !hotfix.progress) {
+        hotfix.checkpoint = checkpoint;
+      } else if (outcome !== 'blocked' && outcome !== 'cancelled') {
+        throw new Error('Invalid Hotfix outcome.');
+      }
+      message.answer = [boundedText(answer), receipts.ticket?.url, receipts.delivery?.url].filter(Boolean).join('\n\n');
       save();
       return { status: 'finished' };
     }

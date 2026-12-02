@@ -53,8 +53,11 @@ Before asking any needed question, use `pause` with
 `stage` and a JSON object `context`. Stages are `project`, `report`, `plan`,
 `approval`, and `refinement`. Preserve the original report, verified project
 identifier once selected, and any ticket or plan reference already created.
-End the worker after `paused`. For a terminal blocker use `finish` with an
-`answer` describing the observed outcome.
+End the worker after `paused`. For a terminal blocker use `finish` with
+`outcome: blocked` and an `answer` describing the observed outcome. Use
+`outcome: waiting` to leave the existing question open when it is still
+applicable and the current message cannot advance it. The commands retain
+verified ticket and request links for inclusion in the final reply.
 
 ## Hand off to Hotfix, Pick, and Plan
 
@@ -67,9 +70,9 @@ subsequent skill from the same directory tree. Execute changes and checks in
 that worktree. Keep delivery free of service startup and browser access,
 including planning, revisions, and any corrective todos.
 
-Before pausing, retain the exact next skill and step, the original report,
-answers gathered so far, the official item ID and URL if saved, and the exact
-canonical plan path once allocated. Resolve the saved item by ID when complete
+Before pausing, retain the exact next skill and step, original report, and
+answers gathered so far. The worker stores ticket and plan references
+separately as receipts. Resolve the saved item by ID when complete
 official context is needed again. Read the existing plan at its saved path
 for plan questions or adjustments. Change only the requested content before
 presenting a new approval.
@@ -91,3 +94,29 @@ After confirmation, Plan moves the ticket to in progress before applying
 `agent-planned`. Work, Ready, and Inspect keep the same worktree and constraints
 when handing off between steps. Keep technical commands and local paths out
 of replies.
+
+## Record writes and confirm the result
+
+Before creating the ticket, use `before` with `mutation: ticket`. After the
+confirmed save, use `observed` with the same mutation, `item_id`, and `url`.
+When resuming with that receipt, reuse the existing ticket. In Plan call
+`reserve-plan` before writing the draft. Use its reserved path for all
+revisions of this hotfix.
+
+After confirmed progress, call `before` with `mutation: plan-publication`
+before the transition and publication in Plan. After publication and the
+`agent-planned` label are observed, record `observed` with the same mutation
+and `published: true`. Before Work initializes the branch and draft request,
+call `before` with `mutation: delivery`. Record the observed branch with
+`observed`, including `request_id` and `url` when returned. If a command
+fails, carry observed partial effects. An unconfirmed write can only be
+retried after its outcome has been reconciled. If it cannot be reconciled,
+finish as blocked and identify the unconfirmed step.
+
+Continue through Ready and Inspect. On final successful inspection with
+no blocking findings, call `finish` with `outcome: ready`, the exact inspected
+`head`, and an `answer` naming the project, describing the correction in
+plain language, and saying that it is ready for validation by a technical
+team member. If readiness cannot be confirmed, finish as blocked and describe
+the last confirmed state. Use `outcome: cancelled` when the requester cancels.
+The worker's saved reply is delivered by Kestra in the original thread.

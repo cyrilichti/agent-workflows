@@ -33,7 +33,8 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 For `conversation_hotfix`, use the verified destination and run workflow
 commands in the dedicated worktree. Apply the handoff's question and
 interruption procedure at each step. The worktree supports checks without
-starting services or accessing a browser.
+starting services or accessing a browser. Continue to Step 2 with that
+destination.
 
 Run from this file's directory with the explicit destination reference or
 current project name, if available. Omit `reference` when neither exists:

@@ -205,6 +205,7 @@ try {
   const branch = availableBranchName(branchName(input), pushRemoteUrl);
   git('switch', '-c', branch, 'FETCH_HEAD');
   completed.branch = branch;
+  if (input.remote) git('config', `branch.${branch}.pushRemote`, remote);
   git('commit', '--allow-empty', '-m', `Initialize ${input.plan_name}`);
 
   stage = 'push_branch';

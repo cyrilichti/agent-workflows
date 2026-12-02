@@ -4,9 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
-import { publishStoredReply } from './conversation-answer.ts';
+import { conversationReplyId, publishStoredReply } from './conversation-answer.ts';
 import { historyPath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
-import { admitMessage, claimNextConversationMessage, finishConversationMessage, pendingUserDirectory } from './conversation-queue.ts';
+import {
+  admitMessage, claimNextConversationMessage, dispatchHotfix, enterHotfix,
+  finishConversationMessage, messageReference, pendingUserDirectory, routeHotfix, withClaimedMessage,
+} from './conversation-queue.ts';
+import { readConversation } from './read-conversation.ts';
 
 test('records the reply once and reconciles uncertain delivery with a stable reply ID', { timeout: 5000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-answer-'));
@@ -70,4 +74,41 @@ test('records the reply once and reconciles uncertain delivery with a stable rep
   assert.deepEqual(readFileSync(history, 'utf8').match(/<!-- event:A\d -->/g), ['<!-- event:A1 -->', '<!-- event:A2 -->']);
   assert.notEqual(historyPath(config.historyDirectory, { ...message, user_id: 'alice' }).toLowerCase(), history.toLowerCase());
   assert.notEqual(dirname(historyPath(config.historyDirectory, { ...message, thread_id: 'Other' })), dirname(history));
+});
+
+test('a saved Hotfix question releases the queue and resumes only in its original thread', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-hotfix-answer-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const queue = join(root, 'queue');
+  const event = { platform: 'chat', conversation_id: 'Room', thread_id: 'Thread',
+    event_id: 'A', user_id: 'User', text: 'Correct the bug' };
+  await admitMessage(queue, root, event);
+  const claim = claimNextConversationMessage(queue, event)!;
+  await routeHotfix(queue, event, claim.attempt, 'Interrupted');
+  const dispatch = await dispatchHotfix(queue, event, claim.attempt);
+  if (dispatch?.status !== 'run') assert.fail('No dispatch');
+  assert.equal(await enterHotfix(queue, event, claim.attempt, dispatch.dispatch), 'entered');
+  const checkpoint = { stage: 'report' as const, question: 'What did you expect?',
+    context: { project: 'shop' }, receipts: { ticket: { id: 'B1', url: 'https://tickets.test/B1' } } };
+  await withClaimedMessage(queue, event, claim.attempt, (message, save) => {
+    message.hotfix!.checkpoint = checkpoint;
+    message.answer = checkpoint.question;
+    save();
+  });
+  const config = { historyDirectory: root, providerUrl: 'http://chat', botUserId: 'Agent', botToken: 'test' };
+  const publish = (record: Parameters<typeof publishStoredReply>[0], path: string) =>
+    publishStoredReply(record, path, config, async (_event, answer, id) => {
+      assert.equal(answer, checkpoint.question);
+      assert.notEqual(id, conversationReplyId(event, 'hotfix-progress'));
+    });
+  assert.equal(await finishConversationMessage(queue, event, claim.attempt, undefined, publish, dispatch.dispatch), 'published');
+  const other = { ...event, event_id: 'B', thread_id: 'Other', text: 'Other question' };
+  const followup = { ...event, event_id: 'C', text: 'A confirmation email' };
+  await admitMessage(queue, root, other);
+  await admitMessage(queue, root, followup, true);
+  assert.deepEqual(claimNextConversationMessage(queue, followup)?.event, other);
+  assert.equal('hotfix_checkpoint' in readConversation(queue, root, messageReference(other)), false);
+  const next = readConversation(queue, root, messageReference(followup));
+  assert.ok(next.status === 'ready');
+  assert.deepEqual(next.hotfix_checkpoint, checkpoint);
 });

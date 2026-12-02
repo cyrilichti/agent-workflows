@@ -27,6 +27,17 @@ export type HotfixCheckpoint = {
   question: string;
   origin?: string;
   approval?: { token: string; revision: string };
+  receipts?: HotfixReceipts;
+  binding?: string;
+};
+
+export type HotfixMutation = 'ticket' | 'plan-publication' | 'delivery';
+export type HotfixReceipts = {
+  ticket?: { id: string; url: string };
+  plan?: string;
+  delivery?: { branch: string; request_id?: number; url?: string };
+  publishedPlan?: boolean;
+  head?: string;
 };
 
 type HotfixTurn = {
@@ -34,9 +45,11 @@ type HotfixTurn = {
   dispatch?: string;
   entered?: boolean;
   checkpoint?: HotfixCheckpoint;
-  receipts?: Record<string, string>;
+  receipts?: HotfixReceipts;
+  mutation?: HotfixMutation;
   progress?: { answer: string; published: boolean };
   project?: string;
+  binding?: string;
 };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
@@ -165,7 +178,7 @@ export function claimNextConversationMessage(root: string, key: QueueKey, now = 
 }
 
 function interruptedHotfix(hotfix: HotfixTurn) {
-  return [hotfix.interrupted, hotfix.receipts?.item, hotfix.receipts?.request].filter(Boolean).join('\n\n');
+  return [hotfix.interrupted, hotfix.receipts?.ticket?.url, hotfix.receipts?.delivery?.url].filter(Boolean).join('\n\n');
 }
 
 export async function withClaimedMessage<T>(

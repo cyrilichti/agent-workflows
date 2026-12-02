@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { resolveItemProvider, requireVersionProvider } from './resolve-item-provider.ts';
@@ -55,5 +56,9 @@ export function verifyHotfixProject(event: Scope, id: string, config?: string) {
     : (result.destination.project ?? result.destination.team) !== project.destination)) {
     throw new Error('The configured Hotfix ticket destination could not be verified.');
   }
-  return { id, name: project.name, path, commands, skills, provider, destination: result.destination, remote: project.remote };
+  const binding = createHash('sha256').update(JSON.stringify([
+    path, provider, result.destination, project.remote, project.push_url,
+  ])).digest('hex');
+  return { id, name: project.name, path, commands, skills, provider,
+    destination: result.destination, remote: project.remote, binding };
 }

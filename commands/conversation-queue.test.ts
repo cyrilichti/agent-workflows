@@ -57,6 +57,26 @@ test('fences duplicate hotfix dispatches and does not replay an interrupted work
   }), 'published');
 });
 
+test('reroutes a busy hotfix worker without running classification again', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-hotfix-busy-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const message = event('Busy');
+  await admitMessage(root, root, message);
+  const claim = claimNextConversationMessage(root, message)!;
+  assert.equal(await routeHotfix(root, message, claim.attempt, 'Interrupted'), 'routed');
+  const dispatch = await dispatchHotfix(root, message, claim.attempt);
+  if (dispatch?.status !== 'run') assert.fail('No worker dispatch');
+  assert.equal(await finishConversationMessage(root, message, claim.attempt, 'This is not a reply',
+    async () => assert.fail('Unentered worker published'), dispatch.dispatch), 'retry');
+  const next = claimNextConversationMessage(root, message)!;
+  assert.equal(next.needsInference, false);
+  const retry = await dispatchHotfix(root, message, next.attempt);
+  if (retry?.status !== 'run') assert.fail('No worker retry');
+  assert.notEqual(retry.dispatch, dispatch.dispatch);
+  assert.equal(await enterHotfix(root, message, next.attempt, dispatch.dispatch), undefined);
+  assert.equal(await enterHotfix(root, message, next.attempt, retry.dispatch), 'entered');
+});
+
 test('admits a reply only if its thread has a pending message or existing history', async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-queue-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

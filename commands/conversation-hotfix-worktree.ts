@@ -72,5 +72,10 @@ export function hotfixPlanPath(worktree: string, path: string, installed: boolea
 }
 
 export function planRevision(path: string) {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+  return readHotfixPlan(path).revision;
+}
+
+export function readHotfixPlan(path: string) {
+  const contents = readFileSync(path);
+  return { text: contents.toString('utf8'), revision: createHash('sha256').update(contents).digest('hex') };
 }
