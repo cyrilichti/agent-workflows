@@ -114,8 +114,10 @@ fails, carry observed partial effects. An unconfirmed write can only be
 retried after its outcome has been reconciled. If it cannot be reconciled,
 finish as blocked and identify the unconfirmed step.
 
-Continue through Ready and Inspect. On final successful inspection with
-no blocking findings, call `finish` with `outcome: ready`, the exact inspected
+Continue through Ready and Inspect. After the final successful inspection
+and review transition, call `inspection` with the exact `request_id`, frozen
+`head`, and structured `findings` from that inspection, including an empty
+array when there were none. On `recorded`, call `finish` with `outcome: ready`, the exact inspected
 `head`, and an `answer` naming the project, describing the correction in
 plain language, and saying that it is ready for validation by a technical
 team member. If readiness cannot be confirmed, finish as blocked and describe

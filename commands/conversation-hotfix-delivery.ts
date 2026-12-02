@@ -41,6 +41,17 @@ export function isReviewStatus(value: unknown): boolean {
   return typeof name === 'string' && /\b(review|revue|examen)\b/i.test(name);
 }
 
+export function passingHotfixInspection(
+  delivery: HotfixReceipts['delivery'], requestId: unknown, head: string, findings: unknown,
+) {
+  if (!delivery?.request_id || requestId !== delivery.request_id || !/^[a-f0-9]{40,64}$/.test(head) ||
+      !Array.isArray(findings) || !findings.every(finding =>
+        finding && finding.severity === 'non-blocking' && finding.head_sha === head)) {
+    throw new Error('Hotfix inspection did not pass for the exact request and head.');
+  }
+  return { request_id: delivery.request_id, head };
+}
+
 export function confirmHotfixReview(worktree: Worktree, receipts: HotfixReceipts, head: string) {
   const { ticket, delivery, plan } = receipts;
   if (!ticket || !delivery?.request_id || !delivery.url || !plan || !/^[a-f0-9]{40,64}$/.test(head)) {

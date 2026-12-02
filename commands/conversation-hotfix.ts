@@ -8,7 +8,7 @@ import { conversationReplyConfig, readConversationWork } from './conversation-me
 import { conversationReplyId, type ConversationPublisher } from './conversation-answer.ts';
 import { hotfixProjects, verifyHotfixProject } from './conversation-hotfix-project.ts';
 import { hotfixPlanPath, planRevision, prepareHotfixWorktree, readHotfixPlan, verifyHotfixWorktree } from './conversation-hotfix-worktree.ts';
-import { confirmHotfixReview, reserveHotfixPlan, verifyMutation } from './conversation-hotfix-delivery.ts';
+import { confirmHotfixReview, passingHotfixInspection, reserveHotfixPlan, verifyMutation } from './conversation-hotfix-delivery.ts';
 import { dispatchHotfix, enterHotfix, routeHotfix, withClaimedMessage, type HotfixCheckpoint } from './conversation-queue.ts';
 
 export function boundedText(value: unknown, limit = 8192) {
@@ -177,13 +177,23 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       }
       return { status: 'published' };
     }
+    if (operation === 'inspection') {
+      if (hotfix.mutation || !hotfix.progress?.published) throw new Error('Hotfix delivery is unconfirmed.');
+      const head = boundedText(input.head, 64);
+      const inspection = passingHotfixInspection(receipts.delivery, input.request_id, head, input.findings);
+      confirmHotfixReview(projectWorktree(), receipts, head);
+      receipts.inspection = inspection;
+      save();
+      return { status: 'recorded' };
+    }
     if (operation === 'finish') {
       const { outcome } = input;
       if (outcome === 'ready') {
         const head = boundedText(input.head, 64);
-        if (hotfix.mutation || !hotfix.progress?.published) throw new Error('Hotfix completion is unconfirmed.');
+        if (receipts.inspection?.head !== head || receipts.inspection.request_id !== receipts.delivery?.request_id) {
+          throw new Error('Hotfix inspection is not confirmed for this head.');
+        }
         confirmHotfixReview(projectWorktree(), receipts, head);
-        receipts.head = head;
       } else if (outcome === 'waiting' && checkpoint && !hotfix.mutation && !hotfix.progress) {
         hotfix.checkpoint = checkpoint;
       } else if (outcome !== 'blocked' && outcome !== 'cancelled') {

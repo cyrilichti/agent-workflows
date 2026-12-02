@@ -37,7 +37,7 @@ export type HotfixReceipts = {
   plan?: string;
   delivery?: { branch: string; request_id?: number; url?: string };
   publishedPlan?: boolean;
-  head?: string;
+  inspection?: { request_id: number; head: string };
 };
 
 type HotfixTurn = {
