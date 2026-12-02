@@ -5,6 +5,10 @@ Find the checkout using [project lookup](checkout.md). If the project is
 unclear, ask which one is affected. Name it once identified and respect the
 session's existing project write permissions.
 
+Use clear, reassuring language throughout the thread. Translate technical
+output into plain language and keep the details the requester needs to
+understand what happened and what remains.
+
 ## Call the handoffs
 
 - **New correction.** Call the project's [Hotfix](../../hotfix/SKILL.md) with
