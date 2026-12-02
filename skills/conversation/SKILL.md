@@ -1,6 +1,6 @@
 ---
 name: conversation
-description: Answer threaded questions using conversation context and project sources.
+description: Answer threaded questions and route requests to fix bugs or anomalies.
 ---
 
 # Conversation
@@ -49,6 +49,7 @@ Select exactly one branch:
 
 | Situation | Procedure |
 | --- | --- |
+| An explicit request to fix a bug or anomaly, or a reply to a pending hotfix question | [Hotfix request](references/hotfix.md) |
 | The current message or thread is enough to reply and the question does not ask about current state | [Thread reply](references/thread.md) |
 | Ticket lookup | [Item lookup](references/item.md) |
 | Repository, branch, Git status, or PR/MR lookup | [Version lookup](references/version.md) |
