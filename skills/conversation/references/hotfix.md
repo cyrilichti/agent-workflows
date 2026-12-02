@@ -8,12 +8,11 @@ session's existing project write permissions.
 ## Call the handoffs
 
 - **New correction.** Call the project's [Hotfix](../../hotfix/SKILL.md) with
-  the report and destination. Intercept its handoff to Pick and retain the
-  existing ticket. Use [Plan](../../plan/SKILL.md) for preparation before
-  starting delivery.
+  the report and destination. Follow its handoff to [Pick](../../pick/SKILL.md),
+  which calls [Plan](../../plan/SKILL.md). Retain the ticket and plan.
 - **Hotfix question.** Return the question in the thread. When the requester
   answers, resume Hotfix at that question.
-- **Plan question.** Return the question with the ticket and plan references.
+- **Plan question or confirmation.** Return the prompt with the ticket and plan references.
   When the requester answers, call [Pick](../../pick/SKILL.md) with the
   existing ticket, the plan from the thread and the answer. Resume at the
   pending planning step.
@@ -23,16 +22,18 @@ accessing a browser in the handoff context from Hotfix onward, including for
 planning. Reuse the same worktree and plan for the correction. Keep ticket and
 plan references in the thread for the next turn.
 
-## Handle delivery output
+## Start Work and report the result
 
-Before starting Pick, post the progress notice in the thread. If the channel
-cannot post it before execution or ensure a single attempt, report that
-delivery is unavailable there.
+Once the plan is approved, intercept Pick's handoff to [Work](../../work/SKILL.md).
+Before calling Work, post a separate reply in the same thread, using the
+requester's language. In French, say **« Le travail est en cours. »**
+Wait for the notice to be posted, then pass the approved plan and ticket to
+Work. If the channel cannot post the notice before execution or ensure a
+single attempt, report that delivery is unavailable there.
 
-Run Pick autonomously. Use the request and answers as authorization to start
-the correction and as input to its planning handoff. Handle routine decisions
-inside the handoff. If a downstream skill requests a decision that blocks
-delivery, capture it as a blocker rather than asking the user after Pick.
+Run delivery autonomously after the handoff. Handle routine decisions
+inside the workflow. Treat any decision that blocks delivery as a blocker
+in the result.
 
 Read the delivery result and relay it once as **success**, **partial**, or
 **error**. On success, explain what was corrected and say a technical team
