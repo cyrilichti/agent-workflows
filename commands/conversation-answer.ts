@@ -12,7 +12,7 @@ export type ConversationPublisher = (
   fetchImpl?: typeof fetch,
 ) => Promise<void>;
 
-export function conversationReplyId(event: ConversationEvent, kind?: 'hotfix-progress') {
+export function conversationReplyId(event: ConversationEvent, kind?: 'progress') {
   const identity = [event.platform, event.conversation_id, event.event_id];
   if (kind) identity.push(kind);
   return 'agent' + createHash('sha256').update(identity.join('/')).digest('hex').slice(0, 32);

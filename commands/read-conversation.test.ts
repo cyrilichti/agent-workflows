@@ -21,7 +21,7 @@ test('reads the referenced message and keeps only complete recent turns within t
   writeAtomic(historyPath(root, event), old + recent + eventMarker('A3') + '\nnot earlier history\n');
   writeAtomic(historyPath(root, { ...event, thread_id: 'Other' }), 'Unrelated thread');
   const reference = messageReference(event);
-  const expected = { status: 'ready', text: event.text, history: recent };
+  const expected = { status: 'ready', text: event.text, history: recent, user_id: 'Alice', conversation_id: 'Room' };
   const budget = Buffer.byteLength(JSON.stringify(expected));
   assert.deepEqual(readConversation(queue, root, reference, budget), expected);
   assert.deepEqual(readConversation(queue, root, reference, budget - 1), { ...expected, history: '' });

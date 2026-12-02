@@ -18,7 +18,7 @@ export type QueuedMessage = {
   answer?: string;
   attempted?: boolean;
   claim?: { attempt: string; expiresAt: number };
-  hotfix?: { interrupted: string; progressAttempted?: boolean };
+  execution?: { interrupted: string; progressAttempted?: boolean };
 };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
@@ -134,7 +134,7 @@ export function claimNextConversationMessage(root: string, key: QueueKey, now = 
     const head = pendingHead(root, key);
     if (!head || (head.message.claim && head.message.claim.expiresAt > now)) return;
     const { message, path } = head;
-    if (message.hotfix && message.answer === undefined) message.answer = message.hotfix.interrupted;
+    if (message.execution && message.answer === undefined) message.answer = message.execution.interrupted;
     const attempt = randomUUID();
     message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
     writeAtomic(path, JSON.stringify(message));
@@ -178,7 +178,7 @@ export async function finishConversationMessage(
     const pending = readPendingMessage(root, reference);
     if (!pending || pending.message.claim?.attempt !== attempt) return 'skipped';
     const { message, path } = pending;
-    const reply = answer?.trim() || message.hotfix?.interrupted;
+    const reply = answer?.trim() || message.execution?.interrupted;
     if (message.answer === undefined && reply) {
       message.answer = reply;
       writeAtomic(path, JSON.stringify(message));

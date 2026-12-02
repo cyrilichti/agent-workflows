@@ -32,14 +32,14 @@ test('deduplicates admissions before and after the reply is published', async t 
   await assert.rejects(admitMessage(root, root, event('../outside')), /Invalid conversation identifier/);
 });
 
-test('recovers the interrupted hotfix reply without launching delivery again', async t => {
+test('recovers the interruption reply without running the reserved execution again', async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-hotfix-once-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const first = event('Fix');
   await admitMessage(root, root, first);
   const claim = claimNextConversationMessage(root, first)!;
   await updateClaimedMessage(root, first, claim.attempt, (message, save) => {
-    message.hotfix = { interrupted: 'Error: the delivery outcome could not be confirmed.' };
+    message.execution = { interrupted: 'Error: the delivery outcome could not be confirmed.' };
     save();
   });
   const recovery = claimNextConversationMessage(root, first, Date.now() + 4_000_000)!;
