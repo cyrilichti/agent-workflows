@@ -78,7 +78,7 @@ for plan questions or adjustments. Change only the requested content before
 presenting a new approval.
 
 At Plan approval, use `pause` with `stage: approval` and `context.plan` set
-to the plan's path relative to the dedicated worktree. In `answer`, name the
+to the plan's reserved path relative to the dedicated worktree. In `answer`, name the
 project and ask the person to reply with the confirmation code
 `{approval_code}` or request a plan adjustment. The command appends the exact
 plan and substitutes the current code. End this turn. On a matching reply
@@ -104,10 +104,11 @@ When resuming with that receipt, reuse the existing ticket. In Plan call
 revisions of this hotfix.
 
 After confirmed progress, call `before` with `mutation: plan-publication`
-before the transition and publication in Plan. After publication and the
+before the transition and publication in Plan. Require `recorded` before
+writing. On `plan_changed`, stop and report the changed plan. After publication and the
 `agent-planned` label are observed, record `observed` with the same mutation
 and `published: true`. Before Work initializes the branch and draft request,
-call `before` with `mutation: delivery`. Record the observed branch with
+call `before` with `mutation: delivery` and require `recorded`. Record the observed branch with
 `observed`, including `request_id` and `url` when returned. If a command
 fails, carry observed partial effects. An unconfirmed write can only be
 retried after its outcome has been reconciled. If it cannot be reconciled,

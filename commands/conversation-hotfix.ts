@@ -55,9 +55,12 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
     if (!hotfix?.entered || hotfix.dispatch !== dispatch || message.answer !== undefined) return { status: 'skipped' };
     const previous = readHistory(hotfixStatePath(conversationDirectory, message.event));
     const checkpoint = previous ? JSON.parse(previous) as HotfixCheckpoint | null : null;
+    const origin = checkpoint?.origin ?? message.event.event_id;
     if (operation === 'enter') {
       const projects = hotfixProjects(message.event).map(({ id, name, path }) => ({ id, name, path }));
       hotfix.receipts = checkpoint?.receipts;
+      hotfix.checkpoint = checkpoint ?? undefined;
+      hotfix.origin = origin;
       save();
       return { status: 'entered', projects, checkpoint };
     }
@@ -75,7 +78,6 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       save();
       return { status: 'verified', project };
     }
-    const origin = checkpoint?.origin ?? message.event.event_id;
     const projectWorktree = (prepare = false) => {
       const project = verifyHotfixProject(message.event, identifier(hotfix.project));
       if (project.binding !== hotfix.binding) throw new Error('Hotfix project configuration changed during delivery.');
@@ -84,6 +86,11 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       const folder = join(conversationDirectory, 'worktrees');
       const path = prepare ? prepareHotfixWorktree(project, folder, identity) : verifyHotfixWorktree(project, folder, identity);
       return { ...project, path };
+    };
+    const approvedPlanMatches = (worktree: ReturnType<typeof projectWorktree>) => {
+      if (checkpoint?.stage !== 'approval' || !checkpoint.approval) return false;
+      const path = hotfixPlanPath(worktree.path, boundedText(checkpoint.receipts?.plan, 256), worktree.commands.startsWith('.agents/'));
+      return planRevision(path) === checkpoint.approval.revision;
     };
     if (operation === 'worktree') return { status: 'prepared', worktree: projectWorktree(true) };
     const receipts = hotfix.receipts ??= {};
@@ -95,8 +102,10 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
     }
     if (operation === 'before') {
       if (hotfix.mutation) throw new Error('The previous Hotfix write is not confirmed.');
-      projectWorktree();
+      const worktree = projectWorktree();
+      if (input.mutation !== 'ticket' && !approvedPlanMatches(worktree)) return { status: 'plan_changed' };
       hotfix.mutation = verifyMutation(input.mutation, receipts, hotfix.progress?.published === true);
+      delete hotfix.checkpoint;
       save();
       return { status: 'recorded' };
     }
@@ -132,7 +141,7 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       if (receipts.plan) next.context.plan = receipts.plan;
       if (next.stage === 'approval') {
         const worktree = projectWorktree();
-        const path = hotfixPlanPath(worktree.path, boundedText(next.context.plan, 256), worktree.commands.startsWith('.agents/'));
+        const path = hotfixPlanPath(worktree.path, boundedText(receipts.plan, 256), worktree.commands.startsWith('.agents/'));
         const token = randomBytes(5).toString('hex');
         const plan = readHotfixPlan(path);
         next.approval = { token, revision: plan.revision };
@@ -150,13 +159,12 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       if (checkpoint?.stage !== 'approval' || !approval || !matchesHotfixApproval(message.event.text, approval.token)) {
         return { status: 'approval_required' };
       }
-      const worktree = projectWorktree();
-      const path = hotfixPlanPath(worktree.path, boundedText(checkpoint.context.plan, 256), worktree.commands.startsWith('.agents/'));
-      if (planRevision(path) !== approval.revision) return { status: 'plan_changed' };
+      if (!approvedPlanMatches(projectWorktree())) return { status: 'plan_changed' };
 
       const attempted = Boolean(hotfix.progress);
       if (!hotfix.progress) {
         hotfix.progress = { answer: boundedText(answer), published: false };
+        delete hotfix.checkpoint;
         save();
       }
       if (!hotfix.progress.published) {
@@ -180,6 +188,10 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
         hotfix.checkpoint = checkpoint;
       } else if (outcome !== 'blocked' && outcome !== 'cancelled') {
         throw new Error('Invalid Hotfix outcome.');
+      }
+      if (outcome !== 'waiting') {
+        delete hotfix.checkpoint;
+        hotfix.outcome = outcome;
       }
       message.answer = [boundedText(answer), receipts.ticket?.url, receipts.delivery?.url].filter(Boolean).join('\n\n');
       save();

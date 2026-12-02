@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
 import { conversationReplyId, publishStoredReply } from './conversation-answer.ts';
-import { historyPath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
+import { historyPath, hotfixOutcomePath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
 import {
   admitMessage, claimNextConversationMessage, dispatchHotfix, enterHotfix,
   finishConversationMessage, messageReference, pendingUserDirectory, routeHotfix, withClaimedMessage,
@@ -111,4 +111,33 @@ test('a saved Hotfix question releases the queue and resumes only in its origina
   const next = readConversation(queue, root, messageReference(followup));
   assert.ok(next.status === 'ready');
   assert.deepEqual(next.hotfix_checkpoint, checkpoint);
+});
+
+test('preserves terminal recovery evidence without reopening the Hotfix question', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-hotfix-outcome-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const queue = join(root, 'queue');
+  const event = { platform: 'chat', conversation_id: 'Room', thread_id: 'Thread',
+    event_id: 'A', user_id: 'User', text: 'Correct the bug' };
+  await admitMessage(queue, root, event);
+  const claim = claimNextConversationMessage(queue, event)!;
+  await routeHotfix(queue, event, claim.attempt, 'Interrupted');
+  const dispatch = await dispatchHotfix(queue, event, claim.attempt);
+  if (dispatch?.status !== 'run') assert.fail('No dispatch');
+  await enterHotfix(queue, event, claim.attempt, dispatch.dispatch);
+  const receipts = { ticket: { id: 'B1', url: 'https://tickets.test/B1' }, plan: 'plans/fix.plan.md' };
+  await withClaimedMessage(queue, event, claim.attempt, (message, save) => {
+    message.hotfix!.origin = 'Original';
+    message.hotfix!.receipts = receipts;
+    message.hotfix!.mutation = 'delivery';
+    save();
+  });
+  const config = { historyDirectory: root, providerUrl: 'http://chat', botUserId: 'Agent', botToken: 'test' };
+  assert.equal(await finishConversationMessage(queue, event, claim.attempt, undefined, (record, path) =>
+    publishStoredReply(record, path, config, async () => {}), dispatch.dispatch), 'published');
+  const outcome = JSON.parse(readFileSync(hotfixOutcomePath(root, event, 'Original'), 'utf8'));
+  assert.deepEqual(outcome, { status: 'interrupted', receipts, unconfirmed_write: 'delivery', progress_confirmed: false });
+  const followup = { ...event, event_id: 'B', text: 'Any news?' };
+  await admitMessage(queue, root, followup, true);
+  assert.equal('hotfix_checkpoint' in readConversation(queue, root, messageReference(followup)), false);
 });

@@ -42,6 +42,8 @@ export type HotfixReceipts = {
 
 type HotfixTurn = {
   interrupted: string;
+  origin?: string;
+  outcome?: 'ready' | 'blocked' | 'cancelled';
   dispatch?: string;
   entered?: boolean;
   checkpoint?: HotfixCheckpoint;
