@@ -25,6 +25,8 @@ export type HotfixCheckpoint = {
   stage: 'project' | 'report' | 'plan' | 'approval' | 'refinement';
   context: Record<string, unknown>;
   question: string;
+  origin?: string;
+  approval?: { token: string; revision: string };
 };
 
 type HotfixTurn = {
@@ -33,7 +35,8 @@ type HotfixTurn = {
   entered?: boolean;
   checkpoint?: HotfixCheckpoint;
   receipts?: Record<string, string>;
-  progress?: string;
+  progress?: { answer: string; published: boolean };
+  project?: string;
 };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {

@@ -7,6 +7,7 @@ type Input = {
   plan_name: string;
   plan_objective: string;
   plan_reference: string;
+  remote?: string;
 };
 
 type Request = {
@@ -140,11 +141,13 @@ function availableBranchName(base: string, remote: string): string {
 
 function parseInput(): Input {
   const args = process.argv.slice(2);
-  if (args.length !== 4 || args.some(value => !value.trim())) {
+  const remote = args.length === 6 && args[4] === '--remote' ? args[5] : undefined;
+  if ((args.length !== 4 && !remote) || args.some(value => !value.trim()) ||
+      (remote !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(remote))) {
     throw new Error('Expected item ID, plan name, plan objective, and plan reference.');
   }
   const [item_id, plan_name, plan_objective, plan_reference] = args as [string, string, string, string];
-  return { item_id, plan_name, plan_objective, plan_reference };
+  return { item_id, plan_name, plan_objective, plan_reference, remote };
 }
 
 function pushRemote(): string {
@@ -188,7 +191,7 @@ try {
   const itemReference = transition.item_reference;
 
   stage = 'prepare_base';
-  const remote = pushRemote();
+  const remote = input.remote ?? pushRemote();
   const pushRemoteUrl = git('remote', 'get-url', '--push', remote);
   completed.push_remote_url = pushRemoteUrl;
   const base = defaultBranch(remote);

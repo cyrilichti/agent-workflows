@@ -24,6 +24,10 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 | `/pick` | `entry_mode: workflow`, `provider`: resolved item provider, `item`: official item context, optional `validation_level`: `standard` (default) or `minimal` |
 | Standalone | `intention`: planning request; optional `item`: official item ID, native URL, title, or search phrase |
 
+Workflow callers may supply `conversation_hotfix`. Carry its dedicated
+worktree, validation constraints, and thread continuation procedure through
+planning, approval, and publication.
+
 Stop before routing when any part of a caller handoff is missing or incomplete.
 Use `standalone` entry mode when no caller handoff is supplied.
 

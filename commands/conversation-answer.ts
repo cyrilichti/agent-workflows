@@ -12,6 +12,12 @@ export type ConversationPublisher = (
   fetchImpl?: typeof fetch,
 ) => Promise<void>;
 
+export function conversationReplyId(event: ConversationEvent, kind?: 'hotfix-progress') {
+  const identity = [event.platform, event.conversation_id, event.event_id];
+  if (kind) identity.push(kind);
+  return 'agent' + createHash('sha256').update(identity.join('/')).digest('hex').slice(0, 32);
+}
+
 function recordTurn(path: string, event: ConversationEvent, answer: string) {
   const marker = eventMarker(event.event_id);
   const previous = readHistory(path);
@@ -41,7 +47,5 @@ export async function publishStoredReply(
     writeAtomic(path, JSON.stringify(message));
   }
 
-  const identity = [event.platform, event.conversation_id, event.event_id];
-  const replyId = 'agent' + createHash('sha256').update(identity.join('/')).digest('hex').slice(0, 32);
-  await publish(event, answer, replyId, config, attempted, fetchImpl);
+  await publish(event, answer, conversationReplyId(event), config, attempted, fetchImpl);
 }

@@ -10,6 +10,7 @@
 | `item`             | Required for `new`     |
 | `delivery-context` | Required for `resumed` |
 | `sandbox_context` | Optional, carried unchanged in `delivery-context` |
+| `conversation_hotfix` | Optional claimed handoff with confirmed progress and worktree constraints, carried through delivery. |
 
 
 ---
@@ -27,6 +28,10 @@ Run from this file's directory with the project-relative plan path:
 ```sh
 node ../../../commands/work-new.ts "<item ID>" "<plan name>" "<plan objective>" "<plan path>"
 ```
+
+For Conversation Hotfix, use the same command in the dedicated worktree
+with `--remote "<verified remote name>"` after the plan path. Keep the
+handoff's confirmed progress and validation constraints in Delivery Context.
 
 On success, set the carried item's status to `resulting_status` and create or
 update `Delivery Context` with the plan path, item, `branch`, and `request`.
@@ -77,6 +82,8 @@ For each returned `todo`:
 1. If `../../guidelines/SKILL.md` is available, load it unless it is already
    active and apply `find` to the current todo and its affected component.
 2. Implement and validate only that todo.
+   For Conversation Hotfix, run the checks in the dedicated worktree without
+   starting services or accessing a browser.
 3. Inspect `git status --short` and remove only untracked temporary files you
    generated for this todo or its validation.
 4. Run one command from this file's directory to stage and commit all remaining

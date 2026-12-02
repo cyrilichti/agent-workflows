@@ -7,6 +7,7 @@
 | `task_context` | Objective, problem, and expected outcome |
 | `entry_mode` | `workflow` or `standalone` |
 | `validation_level` | Optional in workflow mode, `standard` (default) or `minimal` |
+| `conversation_hotfix` | Optional thread continuation procedure and dedicated worktree constraints. |
 
 ## Steps
 
@@ -101,6 +102,12 @@ only when the official item or standalone planning request explicitly asks
 for browser-based validation. UI-related work alone does not qualify. Keep
 other relevant validation checks for `standard` validation.
 
+For a Conversation Hotfix, author and revise the plan in its dedicated
+worktree. Each revision uses validation that requires neither starting
+services nor accessing a browser. Use the thread continuation procedure to
+save material questions and to bind the requester's approval to the plan
+revision presented in the thread.
+
 Give the active author the effective validation level for the initial plan and
 every revision, including revisions after review or a user adjustment. With
 `minimal` validation, keep the `## Validation` checks needed to confirm the fix
@@ -123,6 +130,10 @@ Outcome, todos, their order, or Validation. Give answers to the same author and
 require a complete revised plan until no material question remains.
 
 ### 4. Confirm the Plan
+
+For a Conversation Hotfix use the supplied thread approval procedure for
+this step. Resume from the saved plan and verify the approval before Step 5.
+Apply the normal confirmation below for other planning requests.
 
 Present the complete final plan, then show:
 

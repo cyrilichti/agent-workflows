@@ -12,10 +12,18 @@ export type ConversationAdapterConfig = {
   webhookToken: string; botUserId: string; botMention: string;
 };
 
-function requiredEnv(name: string): string {
+export function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error('Missing conversation setting ' + name);
   return value;
+}
+
+export function conversationReplyConfig() {
+  return {
+    botUserId: requiredEnv('CONVERSATION_BOT_USER_ID'),
+    botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
+    providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
+  };
 }
 
 function record(input: unknown): Record<string, unknown> {
@@ -64,9 +72,7 @@ async function run(operation: string | undefined, input: Record<string, unknown>
     const dispatch = input.dispatch == null ? undefined : identifier(input.dispatch);
     const status = await finishConversationMessage(conversationQueueDirectory, reference, attempt, answer,
       (message, path) => publishStoredReply(message, path, {
-        historyDirectory: conversationDirectory,
-        botUserId, botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
-        providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
+        historyDirectory: conversationDirectory, ...conversationReplyConfig(),
       }, adapter.publishConversationReply), dispatch);
     const started = status === 'published' && await wakeNextMessage(reference);
     return { status, started };

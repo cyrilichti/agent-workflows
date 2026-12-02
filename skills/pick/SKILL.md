@@ -23,6 +23,7 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 | --- | --- |
 | `item` | Optional item ID, native URL, title, or search phrase |
 | `validation_level` | Optional caller input, `standard` (default) or `minimal` |
+| `conversation_hotfix` | Optional Conversation Hotfix handoff, carried through Plan and Work. |
 
 When no item is supplied, ask for an item ID, native URL, title, or search
 phrase before resolving it.
@@ -83,6 +84,7 @@ entry_mode: workflow
 provider: resolved item provider
 item: complete official item context
 validation_level: supplied level or standard
+conversation_hotfix: supplied handoff, when present
 ```
 
 On an approved plan, continue to Step 4 with the complete official item
@@ -116,4 +118,5 @@ Follow `../work/SKILL.md` with:
 ```text
 plan: approved plan
 item: complete official item context returned by /plan
+conversation_hotfix: supplied handoff, when present
 ```
