@@ -1,6 +1,6 @@
 ---
 name: conversation
-description: Answer threaded questions and route requests to fix bugs or anomalies.
+description: Answer threaded questions using conversation context and project sources.
 ---
 
 # Conversation
