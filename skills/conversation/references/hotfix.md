@@ -9,18 +9,6 @@ Use clear, reassuring language throughout the thread. Translate technical
 output into plain language and keep the details the requester needs to
 understand what happened and what remains.
 
-## Acknowledge a new request
-
-As soon as you recognize a new correction request, acknowledge it in the
-same thread before looking up the project or calling Hotfix. Say that you
-have received the request and are taking it up. Explain that you will record
-it, may ask for details in this thread, and will share the result.
-
-If the channel publishes only one reply per run, return the acknowledgment
-immediately and leave the Hotfix handoff pending. Say that the request has
-been received and that processing is pending. Only promise a later result
-when the session can continue delivery after the acknowledgment.
-
 ## Call the handoffs
 
 - **New correction.** Call the project's [Hotfix](../../hotfix/SKILL.md) with
