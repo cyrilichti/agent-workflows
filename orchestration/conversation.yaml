@@ -1,14 +1,14 @@
 id: conversation
 namespace: agent-workflows
 description: |
-  Answer incoming messages and hand off hotfix requests in their original thread.
+  Answer incoming messages in their original thread.
 
   | Step | Execution |
   | --- | --- |
   | `receive-message` · webhook | Receive a messaging event and wait for `queue-message` to acknowledge it. |
   | `queue-message` · script | Run `conversation-message.ts receive` via `POST /scripts`. Validate and store the event, then claim the next available message and send its reference to `start-message`. |
   | `start-message` · webhook | Receive a single stored message reference and start its processing execution. |
-  | `process-message` · inference | Invoke Conversation with the current message and its claim. The skill reads the thread and handles ordinary replies or hands off a hotfix. |
+  | `process-message` · inference | Call the model directly via `POST /` with the `conversation` skill and the message reference. The skill reads the current message and its thread from disk. |
   | `publish-reply` · script | Run `conversation-message.ts publish` via `POST /scripts`. Save an answer, publish it in the original thread, and wake the next message. If inference produced no answer, release the claim for scheduled recovery. |
   | `resume-message` · schedule | Start recovery every minute. |
   | `resume-pending` · script | Run `resume-conversation-messages.ts` via `POST /scripts`. Claim the next available message in each pending queue and send its reference to `start-message`. |
@@ -72,13 +72,12 @@ tasks:
     type: io.kestra.plugin.core.http.Request
     description: |
       Invoke the `conversation` skill via `POST /` to answer the claimed
-      message. The prompt carries its reference and claim. The skill reads
-      bounded thread history and can hand off hotfix requests.
+      message. The prompt carries its reference. The skill reads the message
+      and a bounded history before replying.
     runIf: >-
       {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true
          and (trigger.body.message_ref | toJson
-         | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first)
-         and (trigger.body.attempt | toJson | jq('type == "string" and test("^[a-f0-9-]{36}$")') | first) }}
+         | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first) }}
     uri: "{{ envs.bridge_url }}/"
     method: POST
     contentType: application/json
@@ -87,9 +86,9 @@ tasks:
     body: >-
       {{ {
           "requestId": "conversation-" ~ execution.id,
-          "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ " and attempt " ~ trigger.body.attempt ~ ".",
+          "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ ".",
           "directory": ".",
-          "timeoutMs": 3300000,
+          "timeoutMs": 120000,
           "trace": {
             "name": "conversation",
             "observationName": "answer-message",
@@ -97,12 +96,12 @@ tasks:
             "sessionId": trigger.body.session_id
           }
       } | toJson }}
-    timeout: PT56M
+    timeout: PT2M10S
     options:
       allowFailed: true
       timeout:
         connectTimeout: PT5S
-        readIdleTimeout: PT55M30S
+        readIdleTimeout: PT2M5S
   - id: publish-reply
     type: io.kestra.plugin.core.http.Request
     description: |

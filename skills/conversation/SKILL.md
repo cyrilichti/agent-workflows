@@ -19,7 +19,6 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | Input | Meaning |
 | --- | --- |
 | `message_ref` | Internal reference to one stored message, supplied by Kestra. |
-| `attempt` | Claim identifier supplied alongside `message_ref` by Kestra. |
 | `text` | Current message when invoking the skill directly. |
 | `history` | Earlier turns in the same thread, when supplied alongside text. |
 

@@ -7,7 +7,7 @@ The Conversation flow replies in the original thread and
 keeps track of earlier messages. Mention the bot to start, then continue
 in the same thread without repeating the mention. The flow answers each user's
 messages in order. It also handles requests to fix bugs or anomalies for
-projects enabled for Hotfix.
+sessions that support the Hotfix handoff.
 
 ## How Conversation runs
 
@@ -40,10 +40,16 @@ Hotfix or Plan needs details. Conversation uses the plan and your answer when
 handing off to Pick, then the delivery runs autonomously in a dedicated Git
 worktree without starting services or accessing a browser.
 
+In a session that can post a separate start notice and run delivery once,
 Conversation posts an update before work starts. The delivery returns success,
 partial completion, or an error. When the correction is ready for review,
 Conversation explains what changed and that a technical team member still
 needs to validate it.
+
+The current Kestra and Rocket.Chat flow posts one reply after inference and
+can retry interrupted messages. It supports preparation questions and replies
+in the thread. Autonomous delivery with a start notice requires a session
+that supports both capabilities.
 
 ## Configure conversations
 
@@ -86,20 +92,3 @@ needs to validate it.
 
 Start with `@agent`, then continue in the same thread without repeating the
 mention. Set `CONVERSATION_BOT_MENTION` if the bot uses a different mention.
-
-## Enable Hotfix for a project
-
-In the bridge checkout's `.env`, set `CONVERSATION_HOTFIX_PROJECTS` to a JSON
-array of projects. The Conversation skill checks both the sender's messaging ID and the
-room ID before routing a write. Use the Linear project ID (or team ID for a
-team destination) or the ClickUp list ID. Provide the checkout's absolute
-path and its Git remote. In a checkout with several remotes, set
-`remote.pushDefault` to the configured remote. Ordinary questions work with or
-without this configuration.
-
-```dotenv
-CONVERSATION_HOTFIX_PROJECTS='[{"name":"Shop","path":"/workspace/shop","users":["USER_ID"],"rooms":["ROOM_ID"],"destination":"PROJECT_ID","remote":"origin"}]'
-```
-
-Each enabled checkout must provide the Agent Workflows skills, commands, and
-`agent-workflows.yaml` needed for delivery.

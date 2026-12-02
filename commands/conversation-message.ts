@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { PROJECT_ROOT } from '../src/config/keys.ts';
-import { conversationReplyId, publishStoredReply, type ConversationPublisher } from './conversation-answer.ts';
+import { publishStoredReply, type ConversationPublisher } from './conversation-answer.ts';
 import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
 import {
-  admitMessage, finishConversationMessage, parseMessageReference, updateClaimedMessage, type ConversationEvent, type QueueKey,
+  admitMessage, finishConversationMessage, parseMessageReference, type ConversationEvent, type QueueKey,
 } from './conversation-queue.ts';
 import { processingWebhook, wakeNextConversationMessage } from './resume-conversation-messages.ts';
 
@@ -17,14 +16,6 @@ function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error('Missing conversation setting ' + name);
   return value;
-}
-
-function conversationReplyConfig() {
-  return {
-    botUserId: requiredEnv('CONVERSATION_BOT_USER_ID'),
-    botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
-    providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
-  };
 }
 
 function record(input: unknown): Record<string, unknown> {
@@ -73,31 +64,11 @@ async function run(operation: string | undefined, input: Record<string, unknown>
     const status = await finishConversationMessage(conversationQueueDirectory, reference, attempt, answer,
       (message, path) => publishStoredReply(message, path, {
         historyDirectory: conversationDirectory,
-        ...conversationReplyConfig(),
+        botUserId, botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
+        providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
       }, adapter.publishConversationReply));
     const started = status === 'published' && await wakeNextMessage(reference);
     return { status, started };
-  }
-
-  if (operation === 'reserve' || operation === 'progress') {
-    const { reference, attempt, answer } = readConversationWork(input, provider);
-    if (!answer?.trim()) throw new Error('Expected a conversation reply.');
-    return await updateClaimedMessage(conversationQueueDirectory, reference, attempt, async (message, save) => {
-      if (operation === 'reserve') {
-        if (message.execution) return { status: 'skipped' };
-        message.execution = { interrupted: answer.trim() };
-        // Keep ownership until the 55-minute inference and its publication can finish.
-        message.claim!.expiresAt = Date.now() + 3_720_000;
-        save();
-        return { status: 'reserved' };
-      }
-      if (!message.execution || message.execution.progressAttempted) return { status: 'skipped' };
-      message.execution.progressAttempted = true;
-      save();
-      await adapter.publishConversationReply(message.event, answer.trim(),
-        conversationReplyId(message.event, 'progress'), conversationReplyConfig(), false);
-      return { status: 'published' };
-    }) ?? { status: 'skipped' };
   }
 
   throw new Error('Invalid conversation command.');
@@ -108,7 +79,7 @@ if (import.meta.main) {
     loadEnvFile(join(PROJECT_ROOT, '.env'));
     const provider = identifier(process.env.CONVERSATION_PROVIDER);
     const [operation, raw] = process.argv.slice(2);
-    const result = await run(operation, record(JSON.parse(raw ?? readFileSync(0, 'utf8'))), provider);
+    const result = await run(operation, record(JSON.parse(raw ?? 'null')), provider);
     process.stdout.write(JSON.stringify(result) + '\n');
   } catch {
     process.stderr.write('The conversation command failed. Check webhook access and the local conversation configuration.\n');

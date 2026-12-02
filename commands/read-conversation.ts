@@ -8,8 +8,8 @@ export function readConversation(queue: string, historyDirectory: string, refere
   if (!pending) return { status: 'not_found' as const };
 
   const { event } = pending.message;
-  const { text, user_id, conversation_id } = event;
-  const input = { status: 'ready' as const, text, history: '', user_id, conversation_id };
+  const { text } = event;
+  const input = { status: 'ready' as const, text, history: '' };
   const measure = (value: string) => Buffer.byteLength(JSON.stringify(value)) - 2;
   let remaining = budget - Buffer.byteLength(JSON.stringify(input));
   if (remaining < 0) return { status: 'message_too_long' as const };

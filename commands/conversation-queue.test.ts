@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { eventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import {
-  admitMessage, claimNextConversationMessage, finishConversationMessage, updateClaimedMessage,
+  admitMessage, claimNextConversationMessage, finishConversationMessage,
 } from './conversation-queue.ts';
 
 function event(event_id: string, user_id = 'Alice') {
@@ -30,23 +30,6 @@ test('deduplicates admissions before and after the reply is published', async t 
   await finishConversationMessage(root, first, claim.attempt, 'Answer', async ({ event }) => recordProcessed(root, event));
   assert.equal(await admitMessage(root, root, first), 'completed');
   await assert.rejects(admitMessage(root, root, event('../outside')), /Invalid conversation identifier/);
-});
-
-test('recovers the interruption reply without running the reserved execution again', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'conversation-hotfix-once-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const first = event('Fix');
-  await admitMessage(root, root, first);
-  const claim = claimNextConversationMessage(root, first)!;
-  await updateClaimedMessage(root, first, claim.attempt, (message, save) => {
-    message.execution = { interrupted: 'Error: the delivery outcome could not be confirmed.' };
-    save();
-  });
-  const recovery = claimNextConversationMessage(root, first, Date.now() + 4_000_000)!;
-  assert.equal(recovery.needsInference, false);
-  assert.equal(await finishConversationMessage(root, first, recovery.attempt, undefined, async message => {
-    assert.match(message.answer ?? '', /^Error: the delivery outcome/);
-  }), 'published');
 });
 
 test('admits a reply only if its thread has a pending message or existing history', async t => {

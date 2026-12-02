@@ -18,7 +18,6 @@ export type QueuedMessage = {
   answer?: string;
   attempted?: boolean;
   claim?: { attempt: string; expiresAt: number };
-  execution?: { interrupted: string; progressAttempted?: boolean };
 };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
@@ -134,30 +133,10 @@ export function claimNextConversationMessage(root: string, key: QueueKey, now = 
     const head = pendingHead(root, key);
     if (!head || (head.message.claim && head.message.claim.expiresAt > now)) return;
     const { message, path } = head;
-    if (message.execution && message.answer === undefined) message.answer = message.execution.interrupted;
     const attempt = randomUUID();
     message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
     writeAtomic(path, JSON.stringify(message));
     return { event: message.event, attempt, needsInference: message.answer === undefined };
-  } finally {
-    release();
-  }
-}
-
-export async function updateClaimedMessage<T>(
-  root: string, reference: MessageReference, attempt: string,
-  update: (message: QueuedMessage, save: () => void) => T | Promise<T>,
-) {
-  const directory = pendingUserDirectory(root, reference);
-  if (!existsSync(directory)) return;
-  const release = await waitForProcessingLock(directory);
-  if (!release) throw new Error('Conversation update is busy.');
-  try {
-    const pending = readPendingMessage(root, reference);
-    const claim = pending?.message.claim;
-    if (!pending || !claim || claim.attempt !== attempt || claim.expiresAt <= Date.now() ||
-        pending.message.answer !== undefined) return;
-    return await update(pending.message, () => writeAtomic(pending.path, JSON.stringify(pending.message)));
   } finally {
     release();
   }
@@ -178,9 +157,8 @@ export async function finishConversationMessage(
     const pending = readPendingMessage(root, reference);
     if (!pending || pending.message.claim?.attempt !== attempt) return 'skipped';
     const { message, path } = pending;
-    const reply = answer?.trim() || message.execution?.interrupted;
-    if (message.answer === undefined && reply) {
-      message.answer = reply;
+    if (message.answer === undefined && answer?.trim()) {
+      message.answer = answer.trim();
       writeAtomic(path, JSON.stringify(message));
     }
     if (message.answer === undefined) {
