@@ -3,7 +3,7 @@ title: Conversation
 description: Answer incoming messages in their original thread and carry forward conversation history.
 ---
 
-The `agent-workflows.conversation` flow replies in the original thread and
+The Conversation flow replies in the original thread and
 keeps track of earlier messages. Mention the bot to start, then continue
 in the same thread without repeating the mention. The flow answers each user's
 messages in order.
@@ -12,45 +12,24 @@ messages in order.
 
 <div class="write-flow" role="group" aria-label="Conversation intake, inference, publication, and recovery">
   <div class="write-flow__step write-flow__step--focus">
-    <strong>Store the message</strong>
-    <span><code>receive-message</code> → <code>queue-message</code> → <code>start-message</code> with the next reserved message reference</span>
+    <strong>Receive the message</strong>
+    <span>Accept the bot mention or a follow-up in the same thread.</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
-    <strong>Generate a reply when needed</strong>
-    <span><code>process-message</code> calls the model directly. A saved reply goes straight to publication.</span>
+    <strong>Generate a reply</strong>
+    <span>Use earlier messages in the thread as context.</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
     <strong>Publish in the original thread</strong>
-    <span><code>publish-reply</code> saves the reply, posts it, and wakes the next message.</span>
+    <span>Send the reply to the thread where the message arrived.</span>
   </div>
   <div class="write-flow__step write-flow__step--focus">
-    <strong>Recover pending messages each minute</strong>
-    <span><code>resume-message</code> → <code>resume-pending</code> → <code>start-message</code> with the next reference for each pending queue</span>
+    <strong>Recover pending messages</strong>
+    <span>Resume processing automatically after an interruption.</span>
   </div>
 </div>
-
-## Kestra triggers and tasks
-
-| Entry | Type | Input and purpose | Action | Model request |
-| --- | --- | --- | --- | --- |
-| `receive-message` | Webhook | Accept an incoming messaging event. | Pass the payload to `queue-message` and wait for that task. | None |
-| `queue-message` | HTTP task | Validate the messaging event and persist it before acknowledgement. | Run `commands/conversation-message.ts receive` via `POST /scripts` and reserve the next available message before sending its reference to `start-message`. | None |
-| `start-message` | Webhook | Start an execution for the reserved message identified by `message_ref`. | Pass the reference to inference and publication. A saved reply goes straight to publication. | None |
-| `process-message` | HTTP task | Generate a reply for a claimed message without a saved answer. | Call the bridge with the skill and message reference. The skill runs `commands/read-conversation.ts` to get the message and earlier turns in its thread. | Direct `POST /` |
-| `publish-reply` | HTTP task | Publish a saved or newly generated answer. | Run `commands/conversation-message.ts publish` via `POST /scripts` to save and post the reply, then wake the next message. Release the claim for recovery when inference returned no answer. | None |
-| `resume-message` | Schedule | Recover pending work every minute. | Start `resume-pending`. | None |
-| `resume-pending` | HTTP task | Find the next eligible message in each pending queue. | Run `commands/resume-conversation-messages.ts` via `POST /scripts` to reserve the next available message in each queue and call `start-message` with its reference. | None |
-
-The queue preserves arrival order for each user. If a reply was already saved,
-recovery reuses it and checks the stable reply ID before posting again. If an
-execution stops before releasing its claim, scheduled recovery can retry after
-the claim expires.
-
-The skill also accepts text directly. For a stored message, its read command
-returns the current message separately from the history and drops the oldest
-complete turns as needed to fit the context budget.
 
 ## Configure conversations
 
