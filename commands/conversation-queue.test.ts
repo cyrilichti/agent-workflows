@@ -6,7 +6,7 @@ import test from 'node:test';
 import { eventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import {
   admitMessage, claimNextConversationMessage, dispatchHotfix, enterHotfix,
-  finishConversationMessage, routeHotfix,
+  finishConversationMessage, readPendingMessage, routeHotfix,
 } from './conversation-queue.ts';
 
 function event(event_id: string, user_id = 'Alice') {
@@ -75,6 +75,36 @@ test('reroutes a busy hotfix worker without running classification again', async
   assert.notEqual(retry.dispatch, dispatch.dispatch);
   assert.equal(await enterHotfix(root, message, next.attempt, dispatch.dispatch), undefined);
   assert.equal(await enterHotfix(root, message, next.attempt, retry.dispatch), 'entered');
+});
+
+test('records entry and its carried Hotfix question in one recoverable update', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-enter-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const message = event('Answer');
+  await admitMessage(root, root, message);
+  const claim = claimNextConversationMessage(root, message)!;
+  await routeHotfix(root, message, claim.attempt, 'Interrupted');
+  const dispatch = await dispatchHotfix(root, message, claim.attempt);
+  if (dispatch?.status !== 'run') assert.fail('No dispatch');
+  const checkpoint = { stage: 'approval' as const, question: 'Approve code?', context: { plan: 'plans/fix.plan.md' },
+    origin: 'Original', progress: { answer: 'Working on it', published: false },
+    receipts: { ticket: { id: 'B1', url: 'https://tickets.test/B1' } } };
+  await assert.rejects(enterHotfix(root, message, claim.attempt, dispatch.dispatch, queued => {
+    queued.hotfix!.checkpoint = checkpoint;
+    throw new Error('Interrupted before writing');
+  }), /Interrupted before writing/);
+  assert.equal(readPendingMessage(root, message)?.message.hotfix?.entered, undefined);
+  assert.equal(readPendingMessage(root, message)?.message.hotfix?.checkpoint, undefined);
+  assert.equal(await enterHotfix(root, message, claim.attempt, dispatch.dispatch, queued => {
+    queued.hotfix!.checkpoint = checkpoint;
+    queued.hotfix!.receipts = checkpoint.receipts;
+  }), 'entered');
+  const recovered = claimNextConversationMessage(root, message, Date.now() + 4_000_000)!;
+  assert.equal(recovered.needsInference, false);
+  await finishConversationMessage(root, message, recovered.attempt, undefined, async queued => {
+    assert.deepEqual(queued.hotfix?.checkpoint, checkpoint);
+    assert.match(queued.answer ?? '', /tickets.test\/B1/);
+  });
 });
 
 test('admits a reply only if its thread has a pending message or existing history', async t => {

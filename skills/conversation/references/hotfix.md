@@ -89,6 +89,11 @@ again for confirmation. On `approval_required`, apply a requested adjustment
 or ask for the current approval code. Other messages leave the pending
 approval available.
 
+On an uncertain progress publication, retry `progress` once to reconcile
+its saved message identity. If it remains uncertain and no delivery write
+started, leave approval pending with `finish` and `outcome: waiting`, and
+explain that work could not start.
+
 Pass the confirmed progress and worktree in the handoff to Plan and Work.
 After confirmation, Plan moves the ticket to in progress before applying
 `agent-planned`. Work, Ready, and Inspect keep the same worktree and constraints

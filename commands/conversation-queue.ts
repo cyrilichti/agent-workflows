@@ -27,6 +27,7 @@ export type HotfixCheckpoint = {
   question: string;
   origin?: string;
   approval?: { token: string; revision: string };
+  progress?: HotfixProgress;
   receipts?: HotfixReceipts;
   binding?: string;
 };
@@ -49,10 +50,12 @@ type HotfixTurn = {
   checkpoint?: HotfixCheckpoint;
   receipts?: HotfixReceipts;
   mutation?: HotfixMutation;
-  progress?: { answer: string; published: boolean };
+  progress?: HotfixProgress;
   project?: string;
   binding?: string;
 };
+
+type HotfixProgress = { answer: string; published: boolean };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
   return join(root, 'pending', identifier(key.platform), pathKey(key.user_id));
@@ -223,10 +226,12 @@ export async function dispatchHotfix(root: string, reference: MessageReference, 
   });
 }
 
-export async function enterHotfix(root: string, reference: MessageReference, attempt: string, dispatch: string) {
+export async function enterHotfix(root: string, reference: MessageReference, attempt: string, dispatch: string,
+  initialize?: (message: QueuedMessage) => void) {
   return await withClaimedMessage(root, reference, attempt, (message, save) => {
     const hotfix = message.hotfix;
     if (!hotfix || hotfix.dispatch !== dispatch || hotfix.entered) return;
+    initialize?.(message);
     hotfix.entered = true;
     save();
     return 'entered' as const;

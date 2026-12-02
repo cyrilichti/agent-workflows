@@ -9,7 +9,7 @@ import { conversationReplyId, type ConversationPublisher } from './conversation-
 import { hotfixProjects, verifyHotfixProject } from './conversation-hotfix-project.ts';
 import { hotfixPlanPath, planRevision, prepareHotfixWorktree, readHotfixPlan, verifyHotfixWorktree } from './conversation-hotfix-worktree.ts';
 import { confirmHotfixReview, passingHotfixInspection, reserveHotfixPlan, verifyMutation } from './conversation-hotfix-delivery.ts';
-import { dispatchHotfix, enterHotfix, routeHotfix, withClaimedMessage, type HotfixCheckpoint } from './conversation-queue.ts';
+import { dispatchHotfix, enterHotfix, routeHotfix, withClaimedMessage, type ConversationEvent, type HotfixCheckpoint } from './conversation-queue.ts';
 
 export function boundedText(value: unknown, limit = 8192) {
   if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value) > limit) {
@@ -39,6 +39,11 @@ function resultUrl(value: unknown) {
   return url.href;
 }
 
+function pendingHotfix(event: ConversationEvent) {
+  const saved = readHistory(hotfixStatePath(conversationDirectory, event));
+  return saved ? JSON.parse(saved) as HotfixCheckpoint | null : null;
+}
+
 async function run(operation: string, input: Record<string, unknown>, provider: string) {
   const { reference, attempt, answer } = readConversationWork(input, provider);
   const scope = [conversationQueueDirectory, reference, attempt] as const;
@@ -49,21 +54,26 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
     return { status: await routeHotfix(...scope, boundedText(answer)) ?? 'skipped' };
   }
   const dispatch = identifier(input.dispatch);
-  if (operation === 'enter' && await enterHotfix(...scope, dispatch) !== 'entered') return { status: 'skipped' };
+  if (operation === 'enter') {
+    let response: { status: 'entered'; projects: { id: string; name: string; path: string }[]; checkpoint: HotfixCheckpoint | null } | undefined;
+    const entered = await enterHotfix(...scope, dispatch, message => {
+      const hotfix = message.hotfix!;
+      const checkpoint = pendingHotfix(message.event);
+      hotfix.receipts = checkpoint?.receipts;
+      hotfix.checkpoint = checkpoint ?? undefined;
+      hotfix.origin = checkpoint?.origin ?? message.event.event_id;
+      hotfix.project = checkpoint?.context.project === undefined ? undefined : identifier(checkpoint.context.project);
+      hotfix.binding = checkpoint?.binding;
+      const projects = hotfixProjects(message.event).map(({ id, name, path }) => ({ id, name, path }));
+      response = { status: 'entered', projects, checkpoint };
+    });
+    return entered === 'entered' ? response : { status: 'skipped' };
+  }
   return await withClaimedMessage(...scope, async (message, save) => {
     const hotfix = message.hotfix;
     if (!hotfix?.entered || hotfix.dispatch !== dispatch || message.answer !== undefined) return { status: 'skipped' };
-    const previous = readHistory(hotfixStatePath(conversationDirectory, message.event));
-    const checkpoint = previous ? JSON.parse(previous) as HotfixCheckpoint | null : null;
-    const origin = checkpoint?.origin ?? message.event.event_id;
-    if (operation === 'enter') {
-      const projects = hotfixProjects(message.event).map(({ id, name, path }) => ({ id, name, path }));
-      hotfix.receipts = checkpoint?.receipts;
-      hotfix.checkpoint = checkpoint ?? undefined;
-      hotfix.origin = origin;
-      save();
-      return { status: 'entered', projects, checkpoint };
-    }
+    const checkpoint = pendingHotfix(message.event);
+    const origin = hotfix.origin ?? message.event.event_id;
     if (operation === 'project') {
       const id = identifier(input.project);
       if (checkpoint?.context.project && checkpoint.context.project !== id) {
@@ -161,18 +171,20 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       }
       if (!approvedPlanMatches(projectWorktree())) return { status: 'plan_changed' };
 
-      const attempted = Boolean(hotfix.progress);
+      const attempted = Boolean(hotfix.progress ?? checkpoint.progress);
       if (!hotfix.progress) {
-        hotfix.progress = { answer: boundedText(answer), published: false };
-        delete hotfix.checkpoint;
+        hotfix.progress = checkpoint.progress ?? { answer: boundedText(answer), published: false };
+        if (hotfix.checkpoint) hotfix.checkpoint.progress = hotfix.progress;
         save();
       }
       if (!hotfix.progress.published) {
         const adapter: { publishConversationReply: ConversationPublisher } =
           await import(new URL(`../providers/${provider}/conversation.ts`, import.meta.url).href);
+        const identity = { ...message.event, event_id: origin + '-' + approval.token };
         await adapter.publishConversationReply(message.event, hotfix.progress.answer,
-          conversationReplyId(message.event, 'hotfix-progress'), conversationReplyConfig(), attempted);
+          conversationReplyId(identity, 'hotfix-progress'), conversationReplyConfig(), attempted);
         hotfix.progress.published = true;
+        if (hotfix.checkpoint) hotfix.checkpoint.progress = hotfix.progress;
         save();
       }
       return { status: 'published' };
@@ -194,8 +206,8 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
           throw new Error('Hotfix inspection is not confirmed for this head.');
         }
         confirmHotfixReview(projectWorktree(), receipts, head);
-      } else if (outcome === 'waiting' && checkpoint && !hotfix.mutation && !hotfix.progress) {
-        hotfix.checkpoint = checkpoint;
+      } else if (outcome === 'waiting' && hotfix.checkpoint && !hotfix.mutation) {
+        // A subsequent reply can reuse the pending question and reconcile an attempted progress notice.
       } else if (outcome !== 'blocked' && outcome !== 'cancelled') {
         throw new Error('Invalid Hotfix outcome.');
       }
