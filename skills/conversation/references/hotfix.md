@@ -5,9 +5,10 @@ Find the checkout using [project lookup](checkout.md). If the project is
 unclear, ask which one is affected. Name it once identified and respect the
 session's existing project write permissions.
 
-Use clear, reassuring language throughout the thread. Translate technical
-output into plain language and keep the details the requester needs to
-understand what happened and what remains.
+Before sending any reply in this workflow, apply the User-Facing Output
+rule. Rewrite questions, confirmations, notices, and results in clear,
+reassuring language for a non-technical reader. Keep the details the
+requester needs to understand the situation or make a decision.
 
 ## Call the handoffs
 
@@ -16,15 +17,22 @@ understand what happened and what remains.
   which calls [Plan](../../plan/SKILL.md). Retain the ticket and plan.
 - **Hotfix question.** Return the question in the thread. When the requester
   answers, resume Hotfix at that question.
-- **Plan question or confirmation.** Return the prompt with the ticket and plan references.
+- **Plan question.** Ask only for the missing information in plain language.
   When the requester answers, call [Pick](../../pick/SKILL.md) with the
-  existing ticket, the plan from the thread and the answer. Resume at the
-  pending planning step.
+  existing ticket, plan, and answer. Resume at the pending planning step.
+- **Start confirmation.** Replace the technical Plan preview with the
+  created ticket's link, a short recap of the requested correction, and
+  two choices, **Start** or **Modify the request**. Keep the full plan,
+  local paths, labels, and workflow details internal. Map **Start** to
+  plan approval and **Modify the request** to adjusting the plan. If the
+  requester chooses to modify it, ask what should change if they have not
+  already said. Resume Pick with the same ticket and plan.
 
 Pass a dedicated worktree and the constraints against starting services or
 accessing a browser in the handoff context from Hotfix onward, including for
-planning. Reuse the same worktree and plan for the correction. Keep ticket and
-plan references in the thread for the next turn.
+planning. Reuse the same worktree and plan for the correction. Use the
+ticket link in the thread to recover its plan from the existing worktree
+when resuming a later turn.
 
 ## Start Work and report the result
 
