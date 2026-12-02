@@ -31,9 +31,7 @@ node commands/read-conversation.ts "<message_ref>"
 ```
 
 On `ready`, use the returned `text` as the current message and `history` as
-earlier thread context. Use an optional `hotfix_checkpoint` to decide whether
-the current message answers a pending Hotfix question. The command bounds the
-history before returning it.
+earlier thread context. The command bounds the history before returning it.
 If the shell tool exposes an output limit, allow at least 33,000 output tokens
 so the command's JSON is returned intact.
 On `message_too_long`, ask the user to shorten the message. On `not_found`
@@ -52,7 +50,7 @@ Select exactly one branch:
 
 | Situation | Procedure |
 | --- | --- |
-| An explicit request to fix a bug or anomaly, or a reply to a pending hotfix question | [Hotfix request](references/hotfix.md) |
+| An explicit request to fix a bug or anomaly, or an answer to a pending project, Hotfix, or Plan question about that correction | [Hotfix request](references/hotfix.md) |
 | The current message or thread is enough to reply and the question does not ask about current state | [Thread reply](references/thread.md) |
 | Ticket lookup | [Item lookup](references/item.md) |
 | Repository, branch, Git status, or PR/MR lookup | [Version lookup](references/version.md) |

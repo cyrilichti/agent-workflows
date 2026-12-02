@@ -12,7 +12,7 @@ export type ConversationAdapterConfig = {
   webhookToken: string; botUserId: string; botMention: string;
 };
 
-export function requiredEnv(name: string): string {
+function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error('Missing conversation setting ' + name);
   return value;
@@ -69,11 +69,11 @@ async function run(operation: string | undefined, input: Record<string, unknown>
 
   if (operation === 'publish') {
     const { reference, attempt, answer } = readConversationWork(input, provider);
-    const dispatch = input.dispatch == null ? undefined : identifier(input.dispatch);
     const status = await finishConversationMessage(conversationQueueDirectory, reference, attempt, answer,
       (message, path) => publishStoredReply(message, path, {
-        historyDirectory: conversationDirectory, ...conversationReplyConfig(),
-      }, adapter.publishConversationReply), dispatch);
+        historyDirectory: conversationDirectory,
+        ...conversationReplyConfig(),
+      }, adapter.publishConversationReply));
     const started = status === 'published' && await wakeNextMessage(reference);
     return { status, started };
   }

@@ -24,17 +24,10 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 | `report` | Available urgent bug report. |
 | `destination reference` | Explicit destination when present. |
 | `current project name` | Active project name when present. |
-| `conversation_hotfix` | Optional claimed Conversation handoff with the verified destination, dedicated worktree, remote, and thread continuation procedure. |
 
 ## Steps
 
 ### 1. Resolve the Destination
-
-For `conversation_hotfix`, use the verified destination and run workflow
-commands in the dedicated worktree. Apply the handoff's question and
-interruption procedure at each step. The worktree supports checks without
-starting services or accessing a browser. Continue to Step 2 with that
-destination.
 
 Run from this file's directory with the explicit destination reference or
 current project name, if available. Omit `reference` when neither exists:
@@ -111,5 +104,4 @@ Follow `../../skills/pick/SKILL.md` with:
 ```text
 item: saved item ID
 validation_level: minimal
-conversation_hotfix: supplied handoff, when present
 ```

@@ -18,45 +18,8 @@ export type QueuedMessage = {
   answer?: string;
   attempted?: boolean;
   claim?: { attempt: string; expiresAt: number };
-  hotfix?: HotfixTurn;
+  hotfix?: { interrupted: string; progressAttempted?: boolean };
 };
-
-export type HotfixCheckpoint = {
-  stage: 'project' | 'report' | 'plan' | 'approval' | 'refinement';
-  context: Record<string, unknown>;
-  question: string;
-  origin?: string;
-  approval?: { token: string; revision: string };
-  progress?: HotfixProgress;
-  receipts?: HotfixReceipts;
-  binding?: string;
-};
-
-export type HotfixMutation = 'ticket' | 'plan-publication' | 'delivery';
-export type HotfixReceipts = {
-  ticket?: { id: string; url: string };
-  plan?: string;
-  delivery?: { branch: string; request_id?: number; url?: string };
-  publishedPlan?: boolean;
-  inspection?: { request_id: number; head: string };
-};
-
-type HotfixTurn = {
-  interrupted: string;
-  origin?: string;
-  outcome?: 'ready' | 'blocked' | 'cancelled';
-  dispatch?: string;
-  entered?: boolean;
-  checkpoint?: HotfixCheckpoint;
-  receipts?: HotfixReceipts;
-  mutation?: HotfixMutation;
-  activeObserved?: boolean;
-  progress?: HotfixProgress;
-  project?: string;
-  binding?: string;
-};
-
-type HotfixProgress = { answer: string; published: boolean };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
   return join(root, 'pending', identifier(key.platform), pathKey(key.user_id));
@@ -140,7 +103,6 @@ export async function admitMessage(root: string, historyDirectory: string, event
 }
 
 const CLAIM_DURATION_MS = 180_000;
-const HOTFIX_CLAIM_DURATION_MS = 3_720_000;
 
 async function waitForProcessingLock(directory: string) {
   const deadline = performance.now() + 5000;
@@ -172,25 +134,20 @@ export function claimNextConversationMessage(root: string, key: QueueKey, now = 
     const head = pendingHead(root, key);
     if (!head || (head.message.claim && head.message.claim.expiresAt > now)) return;
     const { message, path } = head;
-    if (message.hotfix?.entered && !message.answer) message.answer = interruptedHotfix(message.hotfix);
-    if (message.hotfix) delete message.hotfix.dispatch;
+    if (message.hotfix && message.answer === undefined) message.answer = message.hotfix.interrupted;
     const attempt = randomUUID();
     message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
     writeAtomic(path, JSON.stringify(message));
-    return { event: message.event, attempt, needsInference: !message.hotfix && message.answer === undefined };
+    return { event: message.event, attempt, needsInference: message.answer === undefined };
   } finally {
     release();
   }
 }
 
-function interruptedHotfix(hotfix: HotfixTurn) {
-  return [hotfix.interrupted, hotfix.receipts?.ticket?.url, hotfix.receipts?.delivery?.url].filter(Boolean).join('\n\n');
-}
-
-export async function withClaimedMessage<T>(
+export async function updateClaimedMessage<T>(
   root: string, reference: MessageReference, attempt: string,
   update: (message: QueuedMessage, save: () => void) => T | Promise<T>,
-): Promise<T | undefined> {
+) {
   const directory = pendingUserDirectory(root, reference);
   if (!existsSync(directory)) return;
   const release = await waitForProcessingLock(directory);
@@ -198,45 +155,12 @@ export async function withClaimedMessage<T>(
   try {
     const pending = readPendingMessage(root, reference);
     const claim = pending?.message.claim;
-    if (!pending || !claim || claim.attempt !== attempt || claim.expiresAt <= Date.now()) return;
+    if (!pending || !claim || claim.attempt !== attempt || claim.expiresAt <= Date.now() ||
+        pending.message.answer !== undefined) return;
     return await update(pending.message, () => writeAtomic(pending.path, JSON.stringify(pending.message)));
   } finally {
     release();
   }
-}
-
-export async function routeHotfix(root: string, reference: MessageReference, attempt: string, interrupted: string) {
-  return await withClaimedMessage(root, reference, attempt, (message, save) => {
-    if (message.answer !== undefined || message.hotfix) return;
-    message.hotfix = { interrupted };
-    save();
-    return 'routed' as const;
-  });
-}
-
-export async function dispatchHotfix(root: string, reference: MessageReference, attempt: string) {
-  return await withClaimedMessage(root, reference, attempt, (message, save) => {
-    const hotfix = message.hotfix;
-    if (!hotfix || message.answer !== undefined) return { status: 'publish' as const };
-    if (hotfix.dispatch) return { status: 'claimed' as const };
-    const dispatch = randomUUID();
-    hotfix.dispatch = dispatch;
-    message.claim!.expiresAt = Date.now() + HOTFIX_CLAIM_DURATION_MS;
-    save();
-    return { status: 'run' as const, dispatch };
-  });
-}
-
-export async function enterHotfix(root: string, reference: MessageReference, attempt: string, dispatch: string,
-  initialize?: (message: QueuedMessage) => void) {
-  return await withClaimedMessage(root, reference, attempt, (message, save) => {
-    const hotfix = message.hotfix;
-    if (!hotfix || hotfix.dispatch !== dispatch || hotfix.entered) return;
-    initialize?.(message);
-    hotfix.entered = true;
-    save();
-    return 'entered' as const;
-  });
 }
 
 export async function finishConversationMessage(
@@ -245,7 +169,6 @@ export async function finishConversationMessage(
   attempt: string,
   answer: string | undefined,
   publish: (message: QueuedMessage, path: string) => Promise<void>,
-  dispatch?: string,
 ) {
   const directory = pendingUserDirectory(root, reference);
   if (!existsSync(directory)) return 'skipped';
@@ -255,13 +178,9 @@ export async function finishConversationMessage(
     const pending = readPendingMessage(root, reference);
     if (!pending || pending.message.claim?.attempt !== attempt) return 'skipped';
     const { message, path } = pending;
-    const hotfix = message.hotfix;
-    if (hotfix?.dispatch !== dispatch || (hotfix && !dispatch && !message.answer)) return 'skipped';
-    // A worker that never entered made no writes. Retry its dispatch, not the initial classification.
-    if (hotfix?.entered && message.answer === undefined) answer = interruptedHotfix(hotfix);
-    if (hotfix && !hotfix.entered && message.answer === undefined) answer = undefined;
-    if (message.answer === undefined && answer?.trim()) {
-      message.answer = answer.trim();
+    const reply = answer?.trim() || message.hotfix?.interrupted;
+    if (message.answer === undefined && reply) {
+      message.answer = reply;
       writeAtomic(path, JSON.stringify(message));
     }
     if (message.answer === undefined) {

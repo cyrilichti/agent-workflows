@@ -35,19 +35,15 @@ projects enabled for Hotfix.
 ## Request a correction
 
 Describe the bug or anomaly and what should happen. Conversation names the
-project once it can identify it. If it needs a project name or more details,
-reply in the same thread. Hotfix creates a ticket and continues through
-Pick and Plan. The workflow resumes at the pending question.
+affected project or asks which one you mean. Reply in the same thread if
+Hotfix or Plan needs details. Conversation uses the plan and your answer when
+handing off to Pick, then the delivery runs autonomously in a dedicated Git
+worktree without starting services or accessing a browser.
 
-Approve the plan by replying with its confirmation code in the thread, or ask
-for an adjustment. Conversation posts a progress notice before work begins.
-The correction and its checks run in a dedicated Git worktree without
-starting services or accessing a browser.
-
-Once the correction is ready for technical review, Conversation summarizes
-the change and explains that a team member still needs to validate it.
-If execution is interrupted, the thread reply reports the confirmed outcome
-and includes the ticket and review links when available.
+Conversation posts an update before work starts. The delivery returns success,
+partial completion, or an error. When the correction is ready for review,
+Conversation explains what changed and that a technical team member still
+needs to validate it.
 
 ## Configure conversations
 
@@ -97,7 +93,8 @@ In the bridge checkout's `.env`, set `CONVERSATION_HOTFIX_PROJECTS` to a JSON
 array of projects. The flow checks both the sender's messaging ID and the
 room ID before routing a write. Use the Linear project ID (or team ID for a
 team destination) or the ClickUp list ID. Provide the checkout's absolute
-path and the verified Git remote and URL. Ordinary questions work with or
+path and the verified Git remote and URL. In a checkout with several remotes,
+set `remote.pushDefault` to the configured remote. Ordinary questions work with or
 without this configuration.
 
 ```dotenv
@@ -109,10 +106,3 @@ ignored workflow files must provide the installed skills, commands, and
 `agent-workflows.yaml` needed for delivery. The host retains Hotfix worktrees
 under `memory/conversations/worktrees` so technical reviewers can access the
 correction and its plan after the thread reply.
-
-| Kestra step | Hotfix behavior |
-| --- | --- |
-| `process-message` | Recognize a correction request or an answer to a pending question. |
-| `claim-hotfix` | Reserve the handoff so one worker runs it. |
-| `run-hotfix` | Resume the saved stage, ask the next question or run approved work, and save the outcome. |
-| `publish-reply` | Post the question or outcome in the original thread and continue the queue. |

@@ -24,16 +24,8 @@ preserving its existing fields and provider. On failure, report `stage` and
 ## Steps
 
 1. Follow [Plan Execute](execute.md) with the complete `item` as `task_context` and
-   the supplied `entry_mode` and forward `validation_level` and
-   `conversation_hotfix` when supplied. On `needs-refinement`, return its exact findings
+   the supplied `entry_mode` and forward `validation_level` when supplied. On `needs-refinement`, return its exact findings
    and unchanged official item context.
-
-   For an approved Conversation Hotfix plan, require the handoff procedure
-   to confirm publication of the progress reply. Transition the official
-   item to in progress before applying `agent-planned` so scheduled Work
-   cannot claim it. Use the existing `transition-item-status.ts` command
-   with the item ID and require `status: transitioned`. Verify the live
-   status through the handoff's scheduler exclusion check before proceeding.
 2. For an approved plan, publish its exact authoritative file content:
 
    ```sh

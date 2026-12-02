@@ -9,7 +9,6 @@ item: complete official item context
 branch: exact work branch
 request: exact request record, when available
 sandbox_context: exact SandboxContext returned by /sandbox, when supplied
-conversation_hotfix: exact Conversation Hotfix constraints and progress confirmation, when supplied
 source_findings:
   - workflow: ready or inspect
     id: stable finding ID

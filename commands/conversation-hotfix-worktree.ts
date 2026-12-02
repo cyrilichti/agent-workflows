@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 type Checkout = { path: string; commands: string; skills: string; remote: string };
 const git = (root: string, ...args: string[]) => execFileSync('git', ['-C', root, ...args],
@@ -57,25 +57,7 @@ export function prepareHotfixWorktree(source: Checkout, root: string, identity: 
     if (!sha || !/^[a-f0-9]{40,64}$/.test(sha)) throw new Error('The Hotfix remote has no default commit.');
     git(source.path, 'fetch', '--no-tags', source.remote, sha);
     git(source.path, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '--detach', path, sha);
+    copyIgnoredWorkflow(source, verifyHotfixWorktree(source, root, identity));
   }
-  const verified = verifyHotfixWorktree(source, root, identity);
-  copyIgnoredWorkflow(source, verified);
-  return verified;
-}
-
-export function hotfixPlanPath(worktree: string, path: string, installed: boolean) {
-  const parent = installed ? '.agents/plans' : 'plans';
-  const full = resolve(worktree, path);
-  if (!full.startsWith(join(worktree, parent) + sep) || dirname(full) !== join(worktree, parent) ||
-      !full.endsWith('.plan.md') || realpathSync(full) !== full) throw new Error('Invalid Hotfix plan path.');
-  return full;
-}
-
-export function planRevision(path: string) {
-  return readHotfixPlan(path).revision;
-}
-
-export function readHotfixPlan(path: string) {
-  const contents = readFileSync(path);
-  return { text: contents.toString('utf8'), revision: createHash('sha256').update(contents).digest('hex') };
+  return verifyHotfixWorktree(source, root, identity);
 }

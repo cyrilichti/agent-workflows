@@ -120,11 +120,6 @@ Require `status: transitioned`. Report an unrecovered failure with the final
 result contract below and the observed request and item states.
 On success, preserve the resulting item state and present the final result.
 
-For Conversation Hotfix, after the review transition, record the passing
-inspection through the handoff with the exact request ID, frozen head, and
-structured findings from this inspection. The conversation uses that
-receipt to report readiness for the same head.
-
 ## Inspection Result Contract
 
 ```markdown

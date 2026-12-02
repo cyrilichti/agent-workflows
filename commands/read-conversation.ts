@@ -1,5 +1,5 @@
-import { conversationDirectory, conversationQueueDirectory, eventMarker, historyPath, hotfixStatePath, readHistory } from './conversation-files.ts';
-import { parseMessageReference, readPendingMessage, type HotfixCheckpoint } from './conversation-queue.ts';
+import { conversationDirectory, conversationQueueDirectory, eventMarker, historyPath, readHistory } from './conversation-files.ts';
+import { parseMessageReference, readPendingMessage } from './conversation-queue.ts';
 
 const CONTEXT_BYTES = 32 * 1024;
 
@@ -9,9 +9,7 @@ export function readConversation(queue: string, historyDirectory: string, refere
 
   const { event } = pending.message;
   const { text } = event;
-  const saved = readHistory(hotfixStatePath(historyDirectory, event));
-  const checkpoint = saved ? JSON.parse(saved) as HotfixCheckpoint | null : null;
-  const input = { status: 'ready' as const, text, history: '', ...(checkpoint ? { hotfix_checkpoint: checkpoint } : {}) };
+  const input = { status: 'ready' as const, text, history: '' };
   const measure = (value: string) => Buffer.byteLength(JSON.stringify(value)) - 2;
   let remaining = budget - Buffer.byteLength(JSON.stringify(input));
   if (remaining < 0) return { status: 'message_too_long' as const };

@@ -7,7 +7,6 @@ type Input = {
   plan_name: string;
   plan_objective: string;
   plan_reference: string;
-  remote?: string;
 };
 
 type Request = {
@@ -141,13 +140,11 @@ function availableBranchName(base: string, remote: string): string {
 
 function parseInput(): Input {
   const args = process.argv.slice(2);
-  const remote = args.length === 6 && args[4] === '--remote' ? args[5] : undefined;
-  if ((args.length !== 4 && !remote) || args.some(value => !value.trim()) ||
-      (remote !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(remote))) {
+  if (args.length !== 4 || args.some(value => !value.trim())) {
     throw new Error('Expected item ID, plan name, plan objective, and plan reference.');
   }
   const [item_id, plan_name, plan_objective, plan_reference] = args as [string, string, string, string];
-  return { item_id, plan_name, plan_objective, plan_reference, remote };
+  return { item_id, plan_name, plan_objective, plan_reference };
 }
 
 function pushRemote(): string {
@@ -191,7 +188,7 @@ try {
   const itemReference = transition.item_reference;
 
   stage = 'prepare_base';
-  const remote = input.remote ?? pushRemote();
+  const remote = pushRemote();
   const pushRemoteUrl = git('remote', 'get-url', '--push', remote);
   completed.push_remote_url = pushRemoteUrl;
   const base = defaultBranch(remote);
@@ -205,7 +202,6 @@ try {
   const branch = availableBranchName(branchName(input), pushRemoteUrl);
   git('switch', '-c', branch, 'FETCH_HEAD');
   completed.branch = branch;
-  if (input.remote) git('config', `branch.${branch}.pushRemote`, remote);
   git('commit', '--allow-empty', '-m', `Initialize ${input.plan_name}`);
 
   stage = 'push_branch';

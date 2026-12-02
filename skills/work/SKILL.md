@@ -23,10 +23,6 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | `/ready` or `/inspect` | `delivery-context`: conforming Delivery Context with `branch` and `request` |
 | Standalone | `item`: item ID, native URL, title, or search phrase; optional `sandbox_context` from `/sandbox` |
 
-For an optional `conversation_hotfix` from Pick or a resumed delivery,
-require its confirmed progress notice and use its dedicated worktree and
-verified remote. Preserve its validation constraints on corrective work.
-
 When a required caller handoff input is missing or incomplete, stop before
 routing. For standalone execution, reuse the item identified in the request
 or conversation. Ask for an item reference when none is available.

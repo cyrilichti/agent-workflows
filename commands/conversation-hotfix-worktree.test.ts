@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { hotfixPlanPath, planRevision, prepareHotfixWorktree, verifyHotfixWorktree } from './conversation-hotfix-worktree.ts';
+import { prepareHotfixWorktree, verifyHotfixWorktree } from './conversation-hotfix-worktree.ts';
 
 test('provisions a clean worktree at the remote default revision with only required local workflow files', t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-hotfix-worktree-'));
@@ -38,10 +38,7 @@ test('provisions a clean worktree at the remote default revision with only requi
   assert.ok(existsSync(join(path, 'agent-workflows.yaml')));
   assert.ok(!existsSync(join(path, '.env')));
   assert.ok(!existsSync(join(path, 'scratch.txt')));
-  const plan = join(path, 'plans', 'fix.plan.md');
-  writeFileSync(plan, 'one');
-  const revision = planRevision(hotfixPlanPath(path, 'plans/fix.plan.md', false));
-  writeFileSync(plan, 'two');
-  assert.notEqual(planRevision(plan), revision);
-  assert.throws(() => hotfixPlanPath(path, '../bad.plan.md', false), /Invalid/);
+  writeFileSync(join(path, 'source.txt'), 'Hotfix in progress');
+  assert.equal(prepareHotfixWorktree(source, join(root, 'worktrees'), 'test'), path);
+  assert.match(git(path, 'status', '--porcelain'), /source.txt/);
 });
