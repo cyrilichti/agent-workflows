@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { eventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import {
-  admitMessage, claimNextConversationMessage, finishConversationMessage,
+  admitMessage, claimNextConversationMessage, dispatchHotfix, enterHotfix,
+  finishConversationMessage, routeHotfix,
 } from './conversation-queue.ts';
 
 function event(event_id: string, user_id = 'Alice') {
@@ -30,6 +31,30 @@ test('deduplicates admissions before and after the reply is published', async t 
   await finishConversationMessage(root, first, claim.attempt, 'Answer', async ({ event }) => recordProcessed(root, event));
   assert.equal(await admitMessage(root, root, first), 'completed');
   await assert.rejects(admitMessage(root, root, event('../outside')), /Invalid conversation identifier/);
+});
+
+test('fences duplicate hotfix dispatches and does not replay an interrupted worker', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-hotfix-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const message = event('Hotfix');
+  await admitMessage(root, root, message);
+  const claim = claimNextConversationMessage(root, message)!;
+  assert.equal(await routeHotfix(root, message, claim.attempt, 'Interrupted'), 'routed');
+  const dispatch = await dispatchHotfix(root, message, claim.attempt);
+  assert.equal(dispatch?.status, 'run');
+  if (dispatch?.status !== 'run') assert.fail('No worker dispatch');
+  assert.deepEqual(await dispatchHotfix(root, message, claim.attempt), { status: 'claimed' });
+  assert.equal(await enterHotfix(root, message, claim.attempt, dispatch.dispatch), 'entered');
+  assert.equal(await enterHotfix(root, message, claim.attempt, dispatch.dispatch), undefined);
+  const forbidden = async () => assert.fail('Stale execution published');
+  assert.equal(await finishConversationMessage(root, message, claim.attempt, 'Success', forbidden), 'skipped');
+  const retry = claimNextConversationMessage(root, message, Date.now() + 4_000_000)!;
+  assert.equal(retry.needsInference, false);
+  assert.equal(await finishConversationMessage(root, message, claim.attempt, undefined, forbidden, dispatch.dispatch), 'skipped');
+  assert.deepEqual(await dispatchHotfix(root, message, retry.attempt), { status: 'publish' });
+  assert.equal(await finishConversationMessage(root, message, retry.attempt, 'Success', async saved => {
+    assert.equal(saved.answer, 'Interrupted');
+  }), 'published');
 });
 
 test('admits a reply only if its thread has a pending message or existing history', async t => {

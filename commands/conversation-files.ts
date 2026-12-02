@@ -12,6 +12,10 @@ export function historyPath(root: string, event: ConversationEvent) {
     pathKey(event.thread_id), pathKey(event.user_id) + '.md');
 }
 
+export function hotfixStatePath(root: string, event: ConversationEvent) {
+  return historyPath(root, event) + '.hotfix.json';
+}
+
 export function eventMarker(eventId: string) {
   return `<!-- event:${identifier(eventId)} -->`;
 }

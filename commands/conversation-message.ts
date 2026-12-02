@@ -61,12 +61,13 @@ async function run(operation: string | undefined, input: Record<string, unknown>
 
   if (operation === 'publish') {
     const { reference, attempt, answer } = readConversationWork(input, provider);
+    const dispatch = input.dispatch == null ? undefined : identifier(input.dispatch);
     const status = await finishConversationMessage(conversationQueueDirectory, reference, attempt, answer,
       (message, path) => publishStoredReply(message, path, {
         historyDirectory: conversationDirectory,
         botUserId, botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
         providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
-      }, adapter.publishConversationReply));
+      }, adapter.publishConversationReply), dispatch);
     const started = status === 'published' && await wakeNextMessage(reference);
     return { status, started };
   }

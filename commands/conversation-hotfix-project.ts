@@ -47,7 +47,7 @@ export function verifyHotfixProject(event: Scope, id: string, config?: string) {
     throw new Error('The configured Hotfix checkout or remote could not be verified.');
   }
   const provider = resolveItemProvider(join(path, 'agent-workflows.yaml'));
-  if (!provider) throw new Error('The configured Hotfix item provider is unavailable.');
+  if (provider !== 'linear' && provider !== 'clickup') throw new Error('The configured Hotfix item provider is unavailable.');
   requireVersionProvider(join(path, 'agent-workflows.yaml'));
   const result = resolveItemDestination(provider, project.destination);
   if (result.status !== 'resolved' || (typeof result.destination === 'string'

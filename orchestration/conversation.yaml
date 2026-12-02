@@ -77,7 +77,8 @@ tasks:
     runIf: >-
       {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true
          and (trigger.body.message_ref | toJson
-         | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first) }}
+         | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first)
+         and (trigger.body.attempt | toJson | jq('type == "string" and test("^[a-f0-9-]{36}$")') | first) }}
     uri: "{{ envs.bridge_url }}/"
     method: POST
     contentType: application/json
@@ -86,7 +87,7 @@ tasks:
     body: >-
       {{ {
           "requestId": "conversation-" ~ execution.id,
-          "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ ".",
+          "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ " and attempt " ~ trigger.body.attempt ~ ".",
           "directory": ".",
           "timeoutMs": 120000,
           "trace": {
@@ -102,13 +103,57 @@ tasks:
       timeout:
         connectTimeout: PT5S
         readIdleTimeout: PT2M5S
+  - id: claim-hotfix
+    type: io.kestra.plugin.core.http.Request
+    description: Claim a stored Hotfix handoff, or proceed to ordinary reply publication.
+    runIf: "{{ trigger._context.id == 'start-message' }}"
+    uri: "{{ envs.bridge_url }}/scripts"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+    body: >-
+      {{ {"path":"commands/conversation-hotfix.ts", "args":["dispatch",
+          {"message_ref": trigger.body.message_ref, "attempt": trigger.body.attempt} | toJson]} | toJson }}
+  - id: run-hotfix
+    type: io.kestra.plugin.core.http.Request
+    description: Resume the claimed Hotfix stage and save a question or the outcome in the original conversation queue.
+    runIf: >-
+      {{ trigger._context.id == 'start-message'
+         and (fromJson(fromJson(outputs['claim-hotfix'].body).stdout).status ?? '') == 'run' }}
+    uri: "{{ envs.bridge_url }}/"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+    body: >-
+      {{ {
+          "requestId": "conversation-hotfix-" ~ execution.id,
+          "prompt": "Read and follow skills/conversation/references/hotfix.md in Hotfix worker mode with message_ref "
+            ~ trigger.body.message_ref ~ ", attempt " ~ trigger.body.attempt ~ " and dispatch "
+            ~ fromJson(fromJson(outputs['claim-hotfix'].body).stdout).dispatch ~ ".",
+          "directory": ".",
+          "timeoutMs": 3300000,
+          "trace": {
+            "name": "conversation", "observationName": "run-hotfix",
+            "tags": ["conversation", "hotfix", trigger.body.platform], "sessionId": trigger.body.session_id
+          }
+      } | toJson }}
+    timeout: PT56M
+    options:
+      allowFailed: true
+      timeout:
+        connectTimeout: PT5S
+        readIdleTimeout: PT55M30S
   - id: publish-reply
     type: io.kestra.plugin.core.http.Request
     description: |
       Run `conversation-message.ts publish` through `POST /scripts` with the
       reference, execution ID, and any new answer. Save and post the reply,
       then claim and start the next message. A message without an answer remains queued.
-    runIf: "{{ trigger._context.id == 'start-message' }}"
+    runIf: >-
+      {{ trigger._context.id == 'start-message'
+         and (fromJson(fromJson(outputs['claim-hotfix'].body).stdout).status ?? '') in ['run', 'publish'] }}
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
@@ -117,6 +162,7 @@ tasks:
     body: >-
       {{ {"path":"commands/conversation-message.ts", "args":["publish",
           {"message_ref": trigger.body.message_ref, "attempt": trigger.body.attempt,
+           "dispatch": fromJson(fromJson(outputs['claim-hotfix'].body).stdout).dispatch ?? null,
            "answer": (outputs['process-message'].code ?? 0) == 200 ? fromJson(outputs['process-message'].body).text : null
           } | toJson]} | toJson }}
     timeout: PT55S

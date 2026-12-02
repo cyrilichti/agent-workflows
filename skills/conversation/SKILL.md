@@ -19,6 +19,7 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | Input | Meaning |
 | --- | --- |
 | `message_ref` | Internal reference to one stored message, supplied by Kestra. |
+| `attempt` | Claim identifier supplied alongside `message_ref` by Kestra. |
 | `text` | Current message when invoking the skill directly. |
 | `history` | Earlier turns in the same thread, when supplied alongside text. |
 
@@ -30,7 +31,9 @@ node commands/read-conversation.ts "<message_ref>"
 ```
 
 On `ready`, use the returned `text` as the current message and `history` as
-earlier thread context. The command bounds the history before returning it.
+earlier thread context. Use an optional `hotfix_checkpoint` to decide whether
+the current message answers a pending Hotfix question. The command bounds the
+history before returning it.
 If the shell tool exposes an output limit, allow at least 33,000 output tokens
 so the command's JSON is returned intact.
 On `message_too_long`, ask the user to shorten the message. On `not_found`

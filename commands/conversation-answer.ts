@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { eventMarker, hasEventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
+import { eventMarker, hasEventMarker, historyPath, hotfixStatePath, readHistory, writeAtomic } from './conversation-files.ts';
 import type { ConversationEvent, QueuedMessage } from './conversation-queue.ts';
 
 export type ReplyConfig = { providerUrl: string; botUserId: string; botToken: string };
@@ -30,6 +30,9 @@ export async function publishStoredReply(
 ) {
   const { event, answer } = message;
   if (answer === undefined) throw new Error('No saved conversation answer.');
+  if (message.hotfix?.entered) {
+    writeAtomic(hotfixStatePath(config.historyDirectory, event), JSON.stringify(message.hotfix.checkpoint ?? null));
+  }
   const history = historyPath(config.historyDirectory, event);
   recordTurn(history, event, answer);
   const attempted = message.attempted ?? false;
