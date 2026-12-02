@@ -6,9 +6,10 @@ unclear, ask which one is affected. Name it once identified and respect the
 session's existing project write permissions.
 
 Before sending any reply in this workflow, apply the User-Facing Output
-rule. Rewrite questions, confirmations, notices, and results in clear,
-reassuring language for a non-technical reader. Keep the details the
-requester needs to understand the situation or make a decision.
+rule. Use accessible, reassuring language in questions, confirmations,
+notices, and results. Explain what the requester will experience or see
+change in everyday words, with enough context to understand the situation
+and make a decision.
 
 ## Call the handoffs
 
@@ -21,12 +22,15 @@ requester needs to understand the situation or make a decision.
   When the requester answers, call [Pick](../../pick/SKILL.md) with the
   existing ticket, plan, and answer. Resume at the pending planning step.
 - **Start confirmation.** Replace the technical Plan preview with the
-  created ticket's link, a short recap of the requested correction, and
-  two choices, **Start** or **Modify the request**. Keep the full plan,
-  local paths, labels, and workflow details internal. Map **Start** to
-  plan approval and **Modify the request** to adjusting the plan. If the
-  requester chooses to modify it, ask what should change if they have not
-  already said. Resume Pick with the same ticket and plan.
+  created ticket's link and a plain-language recap. Keep the context,
+  the problem the requester is experiencing, and the expected outcome.
+  Give each enough detail to confirm the request. Keep implementation
+  steps, validation checks, local paths, labels, and workflow details in
+  the internal plan. End with two choices, **Start** or **Modify the
+  request**. Map **Start** to plan approval and **Modify the request** to
+  adjusting the plan. If the requester chooses to modify it, ask what
+  should change if they have not already said. Resume Pick with the same
+  ticket and plan.
 
 Pass a dedicated worktree and the constraints against starting services or
 accessing a browser in the handoff context from Hotfix onward, including for
