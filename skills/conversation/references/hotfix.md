@@ -25,8 +25,8 @@ plan references in the thread for the next turn.
 ## Start Work and report the result
 
 Once the plan is approved, intercept Pick's handoff to [Work](../../work/SKILL.md).
-Before calling Work, post a separate reply in the same thread, using the
-requester's language. In French, say **« Le travail est en cours. »**
+Before calling Work, post a separate reply in the same thread announcing
+that work is in progress.
 Wait for the notice to be posted, then pass the approved plan and ticket to
 Work. If the channel cannot post the notice before execution or ensure a
 single attempt, report that delivery is unavailable there.
