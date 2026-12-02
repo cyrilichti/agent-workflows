@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isReviewStatus, passingHotfixInspection, verifyMutation } from './conversation-hotfix-delivery.ts';
+import { isReservedHotfixStatus, isReviewStatus, passingHotfixInspection, verifyMutation } from './conversation-hotfix-delivery.ts';
 
 test('gates each write on its previous confirmed effects and rejects repeats', () => {
   const ticket = { id: 'B1', url: 'https://tickets.test/B1' };
@@ -33,4 +33,12 @@ test('requires a passing inspection bound to the exact request and delivered hea
     [{ severity: 'blocking', head_sha: head }]), /did not pass/);
   assert.throws(() => passingHotfixInspection(delivery, 7, head,
     [{ severity: 'non-blocking', head_sha: 'b'.repeat(40) }]), /did not pass/);
+});
+
+test('requires a confirmed active state outside each provider’s scheduled selection', () => {
+  assert.ok(isReservedHotfixStatus('linear', { name: 'In Progress', type: 'started' }, 'In Progress'));
+  assert.ok(isReservedHotfixStatus('clickup', { status: 'Doing', type: 'custom' }, 'Doing'));
+  assert.equal(isReservedHotfixStatus('clickup', { status: 'to do', type: 'custom' }, 'To do'), false);
+  assert.equal(isReservedHotfixStatus('clickup', { status: 'in review', type: 'custom' }, 'In review'), false);
+  assert.equal(isReservedHotfixStatus('linear', { name: 'Todo' }, 'In Progress'), false);
 });

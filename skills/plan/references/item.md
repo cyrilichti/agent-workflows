@@ -32,7 +32,8 @@ preserving its existing fields and provider. On failure, report `stage` and
    to confirm publication of the progress reply. Transition the official
    item to in progress before applying `agent-planned` so scheduled Work
    cannot claim it. Use the existing `transition-item-status.ts` command
-   with the item ID and require `status: transitioned`.
+   with the item ID and require `status: transitioned`. Verify the live
+   status through the handoff's scheduler exclusion check before proceeding.
 2. For an approved plan, publish its exact authoritative file content:
 
    ```sh

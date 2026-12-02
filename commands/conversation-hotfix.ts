@@ -8,7 +8,7 @@ import { conversationReplyConfig, readConversationWork } from './conversation-me
 import { conversationReplyId, type ConversationPublisher } from './conversation-answer.ts';
 import { hotfixProjects, verifyHotfixProject } from './conversation-hotfix-project.ts';
 import { hotfixPlanPath, planRevision, prepareHotfixWorktree, readHotfixPlan, verifyHotfixWorktree } from './conversation-hotfix-worktree.ts';
-import { confirmHotfixReview, passingHotfixInspection, reserveHotfixPlan, verifyMutation } from './conversation-hotfix-delivery.ts';
+import { confirmActiveHotfix, confirmHotfixReview, passingHotfixInspection, reserveHotfixPlan, verifyMutation } from './conversation-hotfix-delivery.ts';
 import { dispatchHotfix, enterHotfix, routeHotfix, withClaimedMessage, type ConversationEvent, type HotfixCheckpoint } from './conversation-queue.ts';
 
 export function boundedText(value: unknown, limit = 8192) {
@@ -119,12 +119,19 @@ async function run(operation: string, input: Record<string, unknown>, provider: 
       save();
       return { status: 'recorded' };
     }
+    if (operation === 'observe-active') {
+      if (!receipts.ticket || hotfix.mutation !== 'plan-publication') throw new Error('Hotfix is not publishing a plan.');
+      confirmActiveHotfix(projectWorktree(), receipts.ticket, boundedText(input.status_name, 256));
+      hotfix.activeObserved = true;
+      save();
+      return { status: 'confirmed' };
+    }
     if (operation === 'observed') {
       if (!hotfix.mutation || input.mutation !== hotfix.mutation) throw new Error('No matching Hotfix write.');
       if (hotfix.mutation === 'ticket') {
         receipts.ticket = { id: identifier(input.item_id), url: resultUrl(input.url) };
       } else if (hotfix.mutation === 'plan-publication') {
-        if (input.published !== true) throw new Error('Hotfix plan publication is unconfirmed.');
+        if (input.published !== true || !hotfix.activeObserved) throw new Error('Hotfix plan publication is unconfirmed.');
         receipts.publishedPlan = true;
       } else {
         const branch = boundedText(input.branch, 256);

@@ -50,6 +50,7 @@ type HotfixTurn = {
   checkpoint?: HotfixCheckpoint;
   receipts?: HotfixReceipts;
   mutation?: HotfixMutation;
+  activeObserved?: boolean;
   progress?: HotfixProgress;
   project?: string;
   binding?: string;

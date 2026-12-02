@@ -6,6 +6,8 @@ import { hotfixPlanPath } from './conversation-hotfix-worktree.ts';
 import { readItem, type ItemProvider } from './read-item.ts';
 import { resolveRequestForProject } from './resolve-request.ts';
 import { selectNextTodo } from './work-todo-plan.ts';
+import { scheduledCategory as clickupCategory } from '../providers/clickup/select-next-item.ts';
+import { scheduledCategory as linearCategory } from '../providers/linear/select-next-item.ts';
 
 type Worktree = { path: string; commands: string; provider: ItemProvider };
 
@@ -34,11 +36,31 @@ export function reserveHotfixPlan(worktree: Worktree, identity: string, date = n
   return path;
 }
 
-export function isReviewStatus(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
+function statusName(value: unknown) {
+  if (!value || typeof value !== 'object') return;
   const status = value as { status?: unknown; name?: unknown };
   const name = status.name ?? status.status;
-  return typeof name === 'string' && /\b(review|revue|examen)\b/i.test(name);
+  return typeof name === 'string' ? name.trim() : undefined;
+}
+
+export function isReviewStatus(value: unknown): boolean {
+  const name = statusName(value);
+  return Boolean(name && /\b(review|revue|examen)\b/i.test(name));
+}
+
+export function isReservedHotfixStatus(provider: ItemProvider, value: unknown, expected: string) {
+  const name = statusName(value);
+  const category = provider === 'linear' ? linearCategory : clickupCategory;
+  return Boolean(name && name.toLowerCase() === expected.trim().toLowerCase() &&
+    category(name) === null && !isReviewStatus(value));
+}
+
+export function confirmActiveHotfix(worktree: Worktree, ticket: NonNullable<HotfixReceipts['ticket']>, expected: string) {
+  const item = readItem(worktree.provider, ticket.id);
+  if (item.id !== ticket.id || item.closed !== false ||
+      !isReservedHotfixStatus(worktree.provider, item.status, expected)) {
+    throw new Error('Hotfix ticket can still be selected by scheduled Work or its transition is unconfirmed.');
+  }
 }
 
 export function passingHotfixInspection(

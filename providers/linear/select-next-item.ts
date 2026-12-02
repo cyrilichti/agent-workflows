@@ -23,6 +23,10 @@ const categories: Record<string, 'waiting' | 'review'> = {
   'in review': 'review',
 };
 
+export function scheduledCategory(name: string | undefined) {
+  return categories[name?.trim().toLowerCase() ?? ''] ?? null;
+}
+
 const firstPageQuery = `query PlannedIssues {
   issues(filter: {labels: {name: {eq: "agent-planned"}}},
          includeArchived: false, first: 250) {
@@ -71,13 +75,12 @@ export function fetchCandidates() {
       labels = page.data.issue.labels;
       names.push(...labels.nodes.map(label => label.name));
     }
-    const status = issue.state?.name?.trim().toLowerCase();
     return {
       name: issue.title,
       id: issue.id,
       url: issue.url,
       list: issue.project?.name ?? null,
-      category: status ? categories[status] ?? null : null,
+      category: scheduledCategory(issue.state?.name),
       labels: names,
       updatedAt: Date.parse(issue.updatedAt),
     };

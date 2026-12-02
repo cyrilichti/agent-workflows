@@ -110,7 +110,11 @@ revisions of this hotfix.
 
 After confirmed progress, call `before` with `mutation: plan-publication`
 before the transition and publication in Plan. Require `recorded` before
-writing. On `plan_changed`, stop and report the changed plan. After publication and the
+writing. On `plan_changed`, stop and report the changed plan. After the
+transition, call `observe-active` with `status_name` from the transition
+result. Require `confirmed` before applying `agent-planned`. If the actual
+status remains eligible for scheduled Work, report the blocker in the thread.
+After publication and the
 `agent-planned` label are observed, record `observed` with the same mutation
 and `published: true`. Before Work initializes the branch and draft request,
 call `before` with `mutation: delivery` and require `recorded`. Record the observed branch with
