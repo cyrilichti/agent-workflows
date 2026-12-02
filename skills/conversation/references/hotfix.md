@@ -29,11 +29,10 @@ plan references in the thread for the next turn.
 ## Start Work and report the result
 
 Once the plan is approved, intercept Pick's handoff to [Work](../../work/SKILL.md).
-Before calling Work, post a separate reply in the same thread announcing
-that work is in progress.
-Wait for the notice to be posted, then pass the approved plan and ticket to
-Work. If the channel cannot post the notice before execution or ensure a
-single attempt, report that delivery is unavailable there.
+If the channel supports a separate reply before execution, post a start
+notice in the thread. Pass the approved plan and ticket to Work in the same
+turn. In channels that publish one reply per turn, call Work directly and
+use that reply for the delivery result.
 
 Run delivery autonomously after the handoff. Handle routine decisions
 inside the workflow. Treat any decision that blocks delivery as a blocker
