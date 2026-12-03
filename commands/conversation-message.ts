@@ -4,7 +4,8 @@ import { PROJECT_ROOT } from '../src/config/keys.ts';
 import { publishStoredReply, type ConversationPublisher } from './conversation-answer.ts';
 import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
 import {
-  admitMessage, finishConversationMessage, parseMessageReference, type ConversationEvent, type QueueKey,
+  admitMessage, beginConversationContinuation, finishConversationMessage, parseMessageReference,
+  type Continuation, type ConversationEvent, type QueueKey,
 } from './conversation-queue.ts';
 import { processingWebhook, wakeNextConversationMessage } from './resume-conversation-messages.ts';
 
@@ -30,6 +31,25 @@ export function readConversationWork(input: unknown, provider: string) {
   if (reference.platform !== provider) throw new Error('Invalid conversation queue scope.');
   if (answer != null && typeof answer !== 'string') throw new Error('Invalid conversation answer.');
   return { reference, attempt: identifier(attempt), answer: answer ?? undefined };
+}
+
+export function readConversationReply(answer: string | undefined): { reply?: string; next?: Continuation } {
+  if (!answer?.trim()) return {};
+  let value: unknown;
+  try { value = JSON.parse(answer); } catch { return { reply: answer }; }
+  if (!value || typeof value !== 'object' || !('reply' in value) || !('continuation' in value)) {
+    return { reply: answer };
+  }
+  const { reply, continuation, context, failure_reply } = record(value);
+  if (typeof reply !== 'string' || !reply.trim()) return {};
+  if (continuation === null) return { reply };
+  if (typeof continuation !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(continuation) ||
+      typeof failure_reply !== 'string' || !failure_reply.trim() || failure_reply.length > 2000 ||
+      (context !== undefined && (!context || typeof context !== 'object' ||
+        Array.isArray(context) || Buffer.byteLength(JSON.stringify(context)) > 8192))) {
+    return {};
+  }
+  return { reply, next: { point: continuation, context: context as Continuation['context'], failureReply: failure_reply } };
 }
 
 async function wakeNextMessage(queue: QueueKey) {
@@ -61,14 +81,21 @@ async function run(operation: string | undefined, input: Record<string, unknown>
 
   if (operation === 'publish') {
     const { reference, attempt, answer } = readConversationWork(input, provider);
-    const status = await finishConversationMessage(conversationQueueDirectory, reference, attempt, answer,
+    const { reply, next } = readConversationReply(answer);
+    const status = await finishConversationMessage(conversationQueueDirectory, reference, attempt, reply,
       (message, path) => publishStoredReply(message, path, {
         historyDirectory: conversationDirectory,
         botUserId, botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
         providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
-      }, adapter.publishConversationReply));
-    const started = status === 'published' && await wakeNextMessage(reference);
+      }, adapter.publishConversationReply), next);
+    const started = (status === 'published' || status === 'continued') && await wakeNextMessage(reference);
     return { status, started };
+  }
+
+  if (operation === 'begin-continuation') {
+    const { reference, attempt } = readConversationWork(input, provider);
+    const continuation = await beginConversationContinuation(conversationQueueDirectory, reference, attempt);
+    return continuation ? { status: 'started', continuation } : { status: 'skipped' };
   }
 
   throw new Error('Invalid conversation command.');

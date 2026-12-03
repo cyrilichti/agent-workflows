@@ -13,9 +13,16 @@ and make a decision.
 
 ## Call the handoffs
 
-- **New correction.** Call the project's [Hotfix](../../hotfix/SKILL.md) with
-  the report and destination. Follow its handoff to [Pick](../../pick/SKILL.md),
-  which calls [Plan](../../plan/SKILL.md). Retain the ticket and plan.
+- **New correction.** In an inference with `message_ref`, return an
+  acknowledgment with `continuation: "prepare_hotfix"` before project lookup
+  or calling Hotfix. Say that the request has been received and will be
+  recorded, details may be needed in this thread, and the result will be
+  shared there. In a direct session, send the acknowledgment before preparing
+  the correction if the session supports intermediate replies.
+- **Resume `prepare_hotfix`.** Use the original request to identify the project.
+  Call its [Hotfix](../../hotfix/SKILL.md) with the report and destination.
+  Follow its handoff to [Pick](../../pick/SKILL.md), which calls
+  [Plan](../../plan/SKILL.md). Retain the ticket and plan.
 - **Hotfix question.** Return the question in the thread. When the requester
   answers, resume Hotfix at that question.
 - **Plan question.** Ask only for the missing information in plain language.
@@ -41,10 +48,14 @@ when resuming a later turn.
 ## Start Work and report the result
 
 Once the plan is approved, intercept Pick's handoff to [Work](../../work/SKILL.md).
-If the channel supports a separate reply before execution, post a start
-notice in the thread. Pass the approved plan and ticket to Work in the same
-turn. In channels that publish one reply per turn, call Work directly and
-use that reply for the delivery result.
+For `message_ref`, return a start notice with `continuation: "start_work"`
+and the approved ticket, plan, and worktree references as `context`.
+In a direct session, post a separate start notice when supported and proceed
+with the same handoff.
+
+**Resume `start_work`.** Load the approved plan and ticket from the saved
+references. Complete any pending plan publication and call Work with that plan
+and ticket. Continue from this handoff.
 
 Run delivery autonomously after the handoff. Handle routine decisions
 inside the workflow. Treat any decision that blocks delivery as a blocker

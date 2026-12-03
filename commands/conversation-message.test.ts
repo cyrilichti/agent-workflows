@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readConversationWork } from './conversation-message.ts';
+import { readConversationReply, readConversationWork } from './conversation-message.ts';
 
 test('accepts a work reference and attempt for the configured provider', () => {
   const provider = 'testchat';
@@ -16,4 +16,21 @@ test('accepts a work reference and attempt for the configured provider', () => {
   assert.throws(() => readConversationWork({ ...work, message_ref: 'testchat:../outside:Event' }, provider), /Invalid conversation identifier/);
   assert.throws(() => readConversationWork({ ...work, attempt: '../outside' }, provider), /Invalid conversation identifier/);
   assert.throws(() => readConversationWork({ ...work, answer: {} }, provider), /Invalid conversation answer/);
+});
+
+test('separates the published reply from an opaque continuation and its context', () => {
+  const control = {
+    reply: 'Acknowledged', continuation: 'another_step',
+    context: { reference: 'T-1' }, failure_reply: 'Interrupted',
+  };
+  assert.deepEqual(readConversationReply(JSON.stringify(control)), {
+    reply: 'Acknowledged',
+    next: { point: 'another_step', context: { reference: 'T-1' }, failureReply: 'Interrupted' },
+  });
+  assert.deepEqual(readConversationReply(JSON.stringify({ reply: 'Which project?', continuation: null })),
+    { reply: 'Which project?' });
+  assert.deepEqual(readConversationReply('Legacy reply'), { reply: 'Legacy reply' });
+  for (const invalid of [{ continuation: '../elsewhere' }, { failure_reply: '' }, { context: [] }]) {
+    assert.deepEqual(readConversationReply(JSON.stringify({ ...control, ...invalid })), {});
+  }
 });

@@ -18,7 +18,7 @@ export async function wakeNextConversationMessage(url: string, queue: string, ke
   const claim = claimNextConversationMessage(queue, key);
   if (!claim) return 'skipped';
 
-  const { event, attempt, needsInference } = claim;
+  const { event, attempt, needsInference, continuation } = claim;
   const { platform, conversation_id, thread_id, user_id } = event;
   const sessionId = createHash('sha256')
     .update(JSON.stringify([platform, conversation_id, thread_id, user_id])).digest('hex');
@@ -27,7 +27,7 @@ export async function wakeNextConversationMessage(url: string, queue: string, ke
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message_ref: messageReference(event), attempt, needs_inference: needsInference,
-        platform, session_id: sessionId,
+        platform, session_id: sessionId, continuation,
       }),
       signal: AbortSignal.timeout(5000), redirect: 'error',
     });

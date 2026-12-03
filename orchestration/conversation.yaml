@@ -8,8 +8,9 @@ description: |
   | `receive-message` · webhook | Receive a messaging event and wait for `queue-message` to acknowledge it. |
   | `queue-message` · script | Run `conversation-message.ts receive` via `POST /scripts`. Validate and store the event, then claim the next available message and send its reference to `start-message`. |
   | `start-message` · webhook | Receive a single stored message reference and start its processing execution. |
+  | `begin-continuation` · script | Confirm that a saved continuation can start and return its value unchanged. |
   | `process-message` · inference | Call the model directly via `POST /` with the `conversation` skill and the message reference. The skill reads the current message and its thread from disk. |
-  | `publish-reply` · script | Run `conversation-message.ts publish` via `POST /scripts`. Save an answer, publish it in the original thread, and wake the next message. If inference produced no answer, release the claim for scheduled recovery. |
+  | `publish-reply` · script | Save and publish the reply. Wake the same message if it has a continuation, or wake the next queued message. |
   | `resume-message` · schedule | Start recovery every minute. |
   | `resume-pending` · script | Run `resume-conversation-messages.ts` via `POST /scripts`. Claim the next available message in each pending queue and send its reference to `start-message`. |
 triggers:
@@ -68,6 +69,20 @@ tasks:
       timeout:
         connectTimeout: PT5S
         readIdleTimeout: PT4M55S
+  - id: begin-continuation
+    type: io.kestra.plugin.core.http.Request
+    description: Confirm ownership of the saved continuation before inference starts.
+    runIf: >-
+      {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true
+         and (trigger.body.continuation ?? '') != '' }}
+    uri: "{{ envs.bridge_url }}/scripts"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+    body: >-
+      {{ {"path":"commands/conversation-message.ts", "args":["begin-continuation",
+          {"message_ref": trigger.body.message_ref, "attempt": trigger.body.attempt} | toJson]} | toJson }}
   - id: process-message
     type: io.kestra.plugin.core.http.Request
     description: |
@@ -77,7 +92,9 @@ tasks:
     runIf: >-
       {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true
          and (trigger.body.message_ref | toJson
-         | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first) }}
+         | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first)
+         and ((trigger.body.continuation ?? '') == ''
+           or fromJson(fromJson(outputs['begin-continuation'].body).stdout).status == 'started') }}
     uri: "{{ envs.bridge_url }}/"
     method: POST
     contentType: application/json
@@ -86,9 +103,12 @@ tasks:
     body: >-
       {{ {
           "requestId": "conversation-" ~ execution.id,
-          "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref " ~ trigger.body.message_ref ~ ".",
+          "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref "
+            ~ trigger.body.message_ref
+            ~ ((trigger.body.continuation ?? '') == '' ? "." :
+              " and continuation " ~ fromJson(fromJson(outputs['begin-continuation'].body).stdout).continuation ~ "."),
           "directory": ".",
-          "timeoutMs": 120000,
+          "timeoutMs": (trigger.body.continuation ?? '') == '' ? 120000 : 3300000,
           "trace": {
             "name": "conversation",
             "observationName": "answer-message",
@@ -96,19 +116,23 @@ tasks:
             "sessionId": trigger.body.session_id
           }
       } | toJson }}
-    timeout: PT2M10S
+    timeout: PT56M
     options:
       allowFailed: true
       timeout:
         connectTimeout: PT5S
-        readIdleTimeout: PT2M5S
+        readIdleTimeout: PT55M30S
   - id: publish-reply
     type: io.kestra.plugin.core.http.Request
     description: |
       Run `conversation-message.ts publish` through `POST /scripts` with the
-      reference, execution ID, and any new answer. Save and post the reply,
-      then claim and start the next message. A message without an answer remains queued.
-    runIf: "{{ trigger._context.id == 'start-message' }}"
+      reference, claim, and any new answer. Publish in the original thread
+      before waking the same message with its saved continuation or waking
+      the next message.
+    runIf: >-
+      {{ trigger._context.id == 'start-message'
+         and ((trigger.body.continuation ?? '') == '' or trigger.body.needs_inference == false
+           or fromJson(fromJson(outputs['begin-continuation'].body).stdout).status == 'started') }}
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json

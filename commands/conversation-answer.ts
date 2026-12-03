@@ -12,12 +12,18 @@ export type ConversationPublisher = (
   fetchImpl?: typeof fetch,
 ) => Promise<void>;
 
-function recordTurn(path: string, event: ConversationEvent, answer: string) {
+function recordTurn(path: string, event: ConversationEvent, answer: string, replyIndex: number) {
   const marker = eventMarker(event.event_id);
   const previous = readHistory(path);
+  const reply = answer.replaceAll('<!--', '&lt;!--');
+  if (replyIndex > 0) {
+    const replyMarker = `<!-- reply:${event.event_id}:${replyIndex} -->`;
+    if (previous.split('\n').includes(replyMarker)) return;
+    writeAtomic(path, `${previous}${replyMarker}\n\n### Agent\n\n${reply}\n\n`);
+    return;
+  }
   if (hasEventMarker(previous, event.event_id)) return;
   const question = event.text.replaceAll('<!--', '&lt;!--');
-  const reply = answer.replaceAll('<!--', '&lt;!--');
   writeAtomic(path, `${previous}${marker}\n\n### User\n\n${question}\n\n### Agent\n\n${reply}\n\n`);
 }
 
@@ -31,7 +37,6 @@ export async function publishStoredReply(
   const { event, answer } = message;
   if (answer === undefined) throw new Error('No saved conversation answer.');
   const history = historyPath(config.historyDirectory, event);
-  recordTurn(history, event, answer);
   const attempted = message.attempted ?? false;
   if (!attempted) {
     message.attempted = true;
@@ -39,6 +44,8 @@ export async function publishStoredReply(
   }
 
   const identity = [event.platform, event.conversation_id, event.event_id];
+  if (message.replyIndex) identity.push(String(message.replyIndex));
   const replyId = 'agent' + createHash('sha256').update(identity.join('/')).digest('hex').slice(0, 32);
   await publish(event, answer, replyId, config, attempted, fetchImpl);
+  recordTurn(history, event, answer, message.replyIndex ?? 0);
 }

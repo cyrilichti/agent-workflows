@@ -24,12 +24,17 @@ Conversation replies in the original thread and supports five cases.
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
-    <strong>Publish one reply in the original thread</strong>
+    <strong>Publish the reply in the original thread</strong>
+    <span>Resume Conversation if it supplies a continuation.</span>
   </div>
   <div class="write-flow__step write-flow__step--focus">
     <strong>Recover queued messages after an interruption</strong>
   </div>
 </div>
+
+During a correction, Conversation can acknowledge the request and continue
+automatically. It can also announce that work is starting after plan approval.
+A question that needs an answer or a final result ends the turn.
 
 ## Configure conversations
 
