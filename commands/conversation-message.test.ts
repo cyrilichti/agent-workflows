@@ -30,7 +30,17 @@ test('separates the published reply from an opaque continuation and its context'
   assert.deepEqual(readConversationReply(JSON.stringify({ reply: 'Which project?', continuation: null })),
     { reply: 'Which project?' });
   assert.deepEqual(readConversationReply('Legacy reply'), { reply: 'Legacy reply' });
-  for (const invalid of [{ continuation: '../elsewhere' }, { failure_reply: '' }, { context: [] }]) {
+  for (const invalid of [{ continuation: '../elsewhere' }, { context: [] }]) {
     assert.deepEqual(readConversationReply(JSON.stringify({ ...control, ...invalid })), {});
+  }
+});
+
+test('keeps the reply and continuation when the failure reply is missing or unusable', () => {
+  for (const failure_reply of [undefined, '', null, 'x'.repeat(2001)]) {
+    const answer = JSON.stringify({ reply: 'Acknowledged', continuation: 'another_step', failure_reply });
+    assert.deepEqual(readConversationReply(answer), {
+      reply: 'Acknowledged',
+      next: { point: 'another_step', context: undefined, failureReply: 'I could not confirm the outcome of this request.' },
+    });
   }
 });

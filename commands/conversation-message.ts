@@ -44,12 +44,14 @@ export function readConversationReply(answer: string | undefined): { reply?: str
   if (typeof reply !== 'string' || !reply.trim()) return {};
   if (continuation === null) return { reply };
   if (typeof continuation !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(continuation) ||
-      typeof failure_reply !== 'string' || !failure_reply.trim() || failure_reply.length > 2000 ||
       (context !== undefined && (!context || typeof context !== 'object' ||
         Array.isArray(context) || Buffer.byteLength(JSON.stringify(context)) > 8192))) {
     return {};
   }
-  return { reply, next: { point: continuation, context: context as Continuation['context'], failureReply: failure_reply } };
+  const failureReply = typeof failure_reply === 'string' && failure_reply.trim() && failure_reply.length <= 2000
+    ? failure_reply
+    : 'I could not confirm the outcome of this request.';
+  return { reply, next: { point: continuation, context: context as Continuation['context'], failureReply } };
 }
 
 async function wakeNextMessage(queue: QueueKey) {

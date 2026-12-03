@@ -77,7 +77,9 @@ Use this format for an intermediate reply that Kestra resumes.
 ```
 
 Include only the references needed to resume in `context`. Omit `context`
-when the procedure needs none.
+when the procedure needs none. Include `failure_reply` to give the requester
+a localized message if continuation fails. It is optional and a generic
+message is used when it is missing.
 
 When invoked directly with `text`, use the current session's reply mechanism.
 
