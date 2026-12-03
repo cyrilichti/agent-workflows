@@ -51,7 +51,9 @@ export function readConversationReply(answer: string | undefined): { reply?: str
   const failureReply = typeof failure_reply === 'string' && failure_reply.trim() && failure_reply.length <= 2000
     ? failure_reply
     : 'I could not confirm the outcome of this request.';
-  return { reply, next: { point: continuation, context: context as Continuation['context'], failureReply } };
+  const next: Continuation = { point: continuation, failureReply };
+  if (context !== undefined) next.context = context as Record<string, unknown>;
+  return { reply, next };
 }
 
 async function wakeNextMessage(queue: QueueKey) {
