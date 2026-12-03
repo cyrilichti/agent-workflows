@@ -53,7 +53,7 @@ process.stdout.write(JSON.stringify(tasks.filter(task => !task.parent || args.in
 function task(id: string, status: string, updated: string, tags = ['agent-planned']) {
   return {
     name: `Task ${id}`, id, url: `https://example.test/${id}`, list: { name: 'List' },
-    status: { status }, tags: tags.map(name => ({ name })), date_updated: updated,
+    status: { status }, dependencies: [], tags: tags.map(name => ({ name })), date_updated: updated,
   };
 }
 
@@ -119,6 +119,7 @@ function issue(id: string, status: string, updatedAt: string, labels = ['agent-p
   return {
     id, identifier: id, title: `Issue ${id}`, url: `https://linear.test/${id}`, updatedAt,
     state: { name: status, type: 'unstarted' }, project: { name: 'Project' },
+    inverseRelations: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
     labels: { nodes: labels.map(name => ({ name })), pageInfo: { hasNextPage: false, endCursor: null as string | null } },
   };
 }
