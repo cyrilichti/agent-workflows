@@ -7,7 +7,7 @@ import test from 'node:test';
 
 const program = resolve('commands/select-next-item.ts');
 
-function fixture(tasks: unknown[], provider = 'clickup', remainingLabels?: unknown) {
+function fixture(tasks: readonly unknown[], provider = 'clickup', remainingLabels?: unknown) {
   const root = mkdtempSync(join(tmpdir(), 'next-test-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
