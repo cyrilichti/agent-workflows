@@ -51,12 +51,34 @@ results, or unavailable access plainly.
 
 ## Reply format
 
-For `message_ref`, return one bare JSON object with `reply` in the user's
-language and `continuation`. Use `continuation: null` for questions that need an answer
-or final replies. For an intermediate reply, use the continuation named by
-the selected procedure. Include a short localized `failure_reply` for an
-interrupted continuation and an optional `context` object containing only
-the references needed to resume. Keep this data separate from `reply`.
+For `message_ref`, return one bare JSON object using the matching format
+below. Write `reply` in the user's language.
+
+Use this format for a final reply or a question that needs an answer.
+
+```json
+{
+  "reply": "<message to the user>",
+  "continuation": null
+}
+```
+
+Use this format for an intermediate reply that Kestra resumes.
+
+```json
+{
+  "reply": "<message to the user>",
+  "continuation": "<continuation named by the selected procedure>",
+  "failure_reply": "<short message in the user's language if continuation fails>",
+  "context": {
+    "<reference name>": "<reference value>"
+  }
+}
+```
+
+Include only the references needed to resume in `context`. Omit `context`
+when the procedure needs none.
+
 When invoked directly with `text`, use the current session's reply mechanism.
 
 ## Branch Routing
