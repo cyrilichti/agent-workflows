@@ -170,6 +170,7 @@ if (args[0] === 'api' && args.includes('--variable')) {
     writeFileSync(fixture, JSON.stringify({ data: { issues: { nodes: [{
       id: 'issue-1', title: 'Ready item', url: 'https://linear.test/issue-1',
       updatedAt: '2026-01-01T00:00:00Z', state: { name: 'Backlog' }, project: { name: 'Project' },
+      inverseRelations: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
       labels: { nodes: [{ name: 'agent-planned' }], pageInfo: { hasNextPage: false, endCursor: null } },
     }] } } }));
     const token = 'test-only-token-'.repeat(4);

@@ -7,7 +7,7 @@ import test from 'node:test';
 
 const program = resolve('commands/select-next-item.ts');
 
-function fixture(tasks: unknown[], provider = 'clickup', remainingLabels?: unknown) {
+function fixture(tasks: readonly unknown[], provider = 'clickup', remainingLabels?: unknown) {
   const root = mkdtempSync(join(tmpdir(), 'next-test-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -53,7 +53,7 @@ process.stdout.write(JSON.stringify(tasks.filter(task => !task.parent || args.in
 function task(id: string, status: string, updated: string, tags = ['agent-planned']) {
   return {
     name: `Task ${id}`, id, url: `https://example.test/${id}`, list: { name: 'List' },
-    status: { status }, tags: tags.map(name => ({ name })), date_updated: updated,
+    status: { status }, dependencies: [], tags: tags.map(name => ({ name })), date_updated: updated,
   };
 }
 
@@ -119,6 +119,7 @@ function issue(id: string, status: string, updatedAt: string, labels = ['agent-p
   return {
     id, identifier: id, title: `Issue ${id}`, url: `https://linear.test/${id}`, updatedAt,
     state: { name: status, type: 'unstarted' }, project: { name: 'Project' },
+    inverseRelations: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
     labels: { nodes: labels.map(name => ({ name })), pageInfo: { hasNextPage: false, endCursor: null as string | null } },
   };
 }
@@ -137,6 +138,34 @@ test('Linear selection uses the first 250 filtered issues and returns the oldest
     assert.match(readFileSync(join(f.root, 'linear-query-1.txt'), 'utf8'), /first: 250/);
     assert.match(readFileSync(join(f.root, 'linear-query-1.txt'), 'utf8'), /agent-planned/);
   } finally { f.cleanup(); }
+});
+
+test('Linear selection skips older candidates with incomplete blockers', () => {
+  const withBlockers = (id: string, day: string, ...states: string[]) => {
+    const candidate = issue(id, 'Todo', `2026-01-${day}T00:00:00Z`);
+    return {
+      ...candidate,
+      inverseRelations: { ...candidate.inverseRelations, nodes: states.map(type => ({
+        type: 'blocks', issue: { state: { type } },
+      })) },
+    };
+  };
+  const blocked = ['unstarted', 'backlog', 'started', 'canceled'].map((state, index) =>
+    withBlockers(state, `0${index + 1}`, 'completed', state));
+  blocked.push({ ...withBlockers('in-review', '05', 'started'), state: { name: 'In Review', type: 'started' } });
+  for (const [candidates, expected] of [
+    [[...blocked, withBlockers('eligible', '06', 'completed'), issue('newer', 'Todo', '2026-01-07T00:00:00Z')], 'eligible'],
+    [blocked, null],
+  ] as const) {
+    const f = fixture(candidates, 'linear');
+    try {
+      const result = f.run();
+      assert.equal(result.status, 0, result.stderr);
+      const selection = JSON.parse(result.stdout);
+      if (expected) assert.equal(selection.id, expected);
+      else assert.deepEqual(selection, { status: 'no eligible item' });
+    } finally { f.cleanup(); }
+  }
 });
 
 test('Linear completes partial labels before deciding review eligibility', () => {

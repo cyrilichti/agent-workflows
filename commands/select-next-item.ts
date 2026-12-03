@@ -12,6 +12,7 @@ type Candidate = {
   list: string | null;
   category: 'waiting' | 'review' | null;
   labels: string[];
+  blocked: boolean;
   updatedAt: number;
 };
 
@@ -19,7 +20,7 @@ function selectNext(candidates: Candidate[]): NextResult {
   let selected: Candidate | null = null;
   let oldest = Infinity;
   for (const candidate of candidates) {
-    if (!candidate.labels.includes('agent-planned')) {
+    if (candidate.blocked || !candidate.labels.includes('agent-planned')) {
       continue;
     }
     if (candidate.category !== 'waiting' && candidate.category !== 'review') {

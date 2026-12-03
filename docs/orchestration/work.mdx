@@ -70,7 +70,7 @@ second concurrent execution.
     <tr>
       <td>1</td>
       <th scope="row">Select</th>
-      <td>The bridge runs <code>select-next-item.ts</code>. It picks the oldest eligible item in the returned provider page with <code>agent-planned</code> and a waiting or review status. Review items with <code>agent-inspected</code> are excluded.</td>
+      <td>The bridge runs <code>select-next-item.ts</code>. It picks the oldest eligible item in the returned provider page with <code>agent-planned</code> and a waiting or review status. It skips review items with <code>agent-inspected</code> and items with any incomplete blocker. A canceled blocker still prevents selection while the dependency remains linked.</td>
     </tr>
     <tr>
       <td>2</td>
