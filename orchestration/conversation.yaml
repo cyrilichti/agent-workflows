@@ -8,7 +8,7 @@ description: |
   | `receive-message` · webhook | Receive a messaging event and wait for `queue-message` to acknowledge it. |
   | `queue-message` · script | Run `conversation-message.ts receive` via `POST /scripts`. Validate and store the event, then claim the next available message and send its reference to `start-message`. |
   | `start-message` · webhook | Receive a single stored message reference and start its processing execution. |
-  | `begin-continuation` · script | Confirm that a saved continuation can start and return its value unchanged. |
+  | `begin-inference` · script | Confirm the message claim, extend it for inference, and return a saved continuation when present. |
   | `process-message` · inference | Call the model directly via `POST /` with the `conversation` skill and the message reference. The skill reads the current message and its thread from disk. |
   | `publish-reply` · script | Save and publish the reply. Wake the same message if it has a continuation, or wake the next queued message. |
   | `resume-message` · schedule | Start recovery every minute. |
@@ -69,19 +69,18 @@ tasks:
       timeout:
         connectTimeout: PT5S
         readIdleTimeout: PT4M55S
-  - id: begin-continuation
+  - id: begin-inference
     type: io.kestra.plugin.core.http.Request
-    description: Confirm ownership of the saved continuation before inference starts.
+    description: Keep the message reserved for the full inference and reply publication.
     runIf: >-
-      {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true
-         and (trigger.body.continuation ?? '') != '' }}
+      {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true }}
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
     headers:
       Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
     body: >-
-      {{ {"path":"commands/conversation-message.ts", "args":["begin-continuation",
+      {{ {"path":"commands/conversation-message.ts", "args":["begin-inference",
           {"message_ref": trigger.body.message_ref, "attempt": trigger.body.attempt} | toJson]} | toJson }}
   - id: process-message
     type: io.kestra.plugin.core.http.Request
@@ -93,8 +92,7 @@ tasks:
       {{ trigger._context.id == 'start-message' and trigger.body.needs_inference == true
          and (trigger.body.message_ref | toJson
          | jq('type == "string" and length > 0 and length <= 386 and (test("[^A-Za-z0-9_:-]") | not)') | first)
-         and ((trigger.body.continuation ?? '') == ''
-           or fromJson(fromJson(outputs['begin-continuation'].body).stdout).status == 'started') }}
+         and fromJson(fromJson(outputs['begin-inference'].body).stdout).status == 'started' }}
     uri: "{{ envs.bridge_url }}/"
     method: POST
     contentType: application/json
@@ -105,10 +103,10 @@ tasks:
           "requestId": "conversation-" ~ execution.id,
           "prompt": "Read and follow skills/conversation/SKILL.md. Execute /conversation with message_ref "
             ~ trigger.body.message_ref
-            ~ ((trigger.body.continuation ?? '') == '' ? "." :
-              " and continuation " ~ fromJson(fromJson(outputs['begin-continuation'].body).stdout).continuation ~ "."),
+            ~ ((fromJson(fromJson(outputs['begin-inference'].body).stdout).continuation ?? '') == '' ? "." :
+              " and continuation " ~ fromJson(fromJson(outputs['begin-inference'].body).stdout).continuation ~ "."),
           "directory": ".",
-          "timeoutMs": (trigger.body.continuation ?? '') == '' ? 120000 : 3300000,
+          "timeoutMs": 3300000,
           "trace": {
             "name": "conversation",
             "observationName": "answer-message",
@@ -131,8 +129,8 @@ tasks:
       the next message.
     runIf: >-
       {{ trigger._context.id == 'start-message'
-         and ((trigger.body.continuation ?? '') == '' or trigger.body.needs_inference == false
-           or fromJson(fromJson(outputs['begin-continuation'].body).stdout).status == 'started') }}
+         and (trigger.body.needs_inference == false
+           or fromJson(fromJson(outputs['begin-inference'].body).stdout).status == 'started') }}
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json

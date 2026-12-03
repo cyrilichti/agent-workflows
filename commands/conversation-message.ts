@@ -4,7 +4,7 @@ import { PROJECT_ROOT } from '../src/config/keys.ts';
 import { publishStoredReply, type ConversationPublisher } from './conversation-answer.ts';
 import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
 import {
-  admitMessage, beginConversationContinuation, finishConversationMessage, parseMessageReference,
+  admitMessage, beginConversationInference, finishConversationMessage, parseMessageReference,
   type Continuation, type ConversationEvent, type QueueKey,
 } from './conversation-queue.ts';
 import { processingWebhook, wakeNextConversationMessage } from './resume-conversation-messages.ts';
@@ -92,10 +92,10 @@ async function run(operation: string | undefined, input: Record<string, unknown>
     return { status, started };
   }
 
-  if (operation === 'begin-continuation') {
+  if (operation === 'begin-inference' || operation === 'begin-continuation') {
     const { reference, attempt } = readConversationWork(input, provider);
-    const continuation = await beginConversationContinuation(conversationQueueDirectory, reference, attempt);
-    return continuation ? { status: 'started', continuation } : { status: 'skipped' };
+    const inference = await beginConversationInference(conversationQueueDirectory, reference, attempt);
+    return inference ? { status: 'started', ...inference } : { status: 'skipped' };
   }
 
   throw new Error('Invalid conversation command.');

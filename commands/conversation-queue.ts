@@ -20,7 +20,7 @@ export type QueuedMessage = {
   replyIndex?: number;
   next?: Continuation;
   resume?: Continuation & { started?: boolean };
-  claim?: { attempt: string; expiresAt: number };
+  claim?: { attempt: string; expiresAt: number; started?: boolean };
 };
 
 export type Continuation = { point: string; context?: Record<string, unknown>; failureReply: string };
@@ -107,7 +107,8 @@ export async function admitMessage(root: string, historyDirectory: string, event
 }
 
 const CLAIM_DURATION_MS = 180_000;
-const CONTINUATION_CLAIM_MS = 3_720_000;
+// This includes the inference timeout and time to publish the reply.
+const INFERENCE_CLAIM_MS = 3_720_000;
 
 async function waitForProcessingLock(directory: string) {
   const deadline = performance.now() + 5000;
@@ -154,21 +155,22 @@ export function claimNextConversationMessage(root: string, key: QueueKey, now = 
   }
 }
 
-export async function beginConversationContinuation(root: string, reference: MessageReference, attempt: string, now = Date.now()) {
+export async function beginConversationInference(root: string, reference: MessageReference, attempt: string, now = Date.now()) {
   const directory = pendingUserDirectory(root, reference);
   if (!existsSync(directory)) return;
   const release = await waitForProcessingLock(directory);
-  if (!release) throw new Error('Conversation continuation is busy.');
+  if (!release) throw new Error('Conversation inference is busy.');
   try {
     const pending = readPendingMessage(root, reference);
     const claim = pending?.message.claim;
     const resume = pending?.message.resume;
     if (!pending || !claim || claim.attempt !== attempt || claim.expiresAt <= now ||
-        !resume || resume.started || pending.message.answer !== undefined) return;
-    resume.started = true;
-    claim.expiresAt = now + CONTINUATION_CLAIM_MS;
+        claim.started || resume?.started || pending.message.answer !== undefined) return;
+    claim.started = true;
+    claim.expiresAt = now + INFERENCE_CLAIM_MS;
+    if (resume) resume.started = true;
     writeAtomic(pending.path, JSON.stringify(pending.message));
-    return resume.point;
+    return { continuation: resume?.point ?? null };
   } finally {
     release();
   }

@@ -7,7 +7,7 @@ import { publishConversationReply } from '../providers/rocketchat/conversation.t
 import { publishStoredReply } from './conversation-answer.ts';
 import { historyPath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
 import {
-  admitMessage, beginConversationContinuation, claimNextConversationMessage, finishConversationMessage, messageReference,
+  admitMessage, beginConversationInference, claimNextConversationMessage, finishConversationMessage, messageReference,
   pendingUserDirectory,
 } from './conversation-queue.ts';
 import { readConversation } from './read-conversation.ts';
@@ -114,7 +114,7 @@ test('publishes the acknowledgment before waking the same message and records bo
     resumedAttempt = body.attempt;
     return new Response(null, { status: 200 });
   }), 'started');
-  assert.equal(await beginConversationContinuation(queue, event, resumedAttempt), 'prepare');
+  assert.deepEqual(await beginConversationInference(queue, event, resumedAttempt), { continuation: 'prepare' });
   assert.deepEqual(readConversation(queue, root, messageReference(event)),
     { status: 'ready', text: 'Original request', history: '', continuation: 'prepare', context: { ticket: 'T-1' } });
   assert.equal(await finishConversationMessage(queue, event, resumedAttempt, 'Which project?', publish), 'published');
@@ -128,7 +128,7 @@ test('publishes the acknowledgment before waking the same message and records bo
     point: 'execute', context: { plan: 'plan.md' }, failureReply: 'Work was interrupted.',
   }), 'continued');
   const execution = claimNextConversationMessage(queue, later)!;
-  assert.equal(await beginConversationContinuation(queue, later, execution.attempt), 'execute');
+  assert.deepEqual(await beginConversationInference(queue, later, execution.attempt), { continuation: 'execute' });
   assert.equal(await finishConversationMessage(queue, later, execution.attempt, 'Ready for review', publish), 'published');
   assert.deepEqual([...replies.values()], ['Acknowledged', 'Which project?', 'Work is in progress', 'Ready for review']);
 });
