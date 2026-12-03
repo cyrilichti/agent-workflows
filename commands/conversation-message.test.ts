@@ -40,7 +40,7 @@ test('keeps the reply and continuation when the failure reply is missing or unus
     const answer = JSON.stringify({ reply: 'Acknowledged', continuation: 'another_step', failure_reply });
     assert.deepEqual(readConversationReply(answer), {
       reply: 'Acknowledged',
-      next: { point: 'another_step', context: undefined, failureReply: 'I could not confirm the outcome of this request.' },
+      next: { point: 'another_step', failureReply: 'I could not confirm the outcome of this request.' },
     });
   }
 });
