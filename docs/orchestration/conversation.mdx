@@ -1,53 +1,56 @@
 ---
 title: Conversation
-description: Answer incoming messages in their original thread and carry forward conversation history.
+description: Reply to incoming messages in the original thread.
 ---
 
-The Conversation flow replies in the original thread and
-keeps track of earlier messages. Mention the bot to start, then continue
-in the same thread without repeating the mention. The flow answers each user's
-messages in order.
+Conversation replies in the original thread and supports five cases.
+
+- Questions answered from the conversation history
+- Ticket lookups
+- Repository, branch, Git status, and pull or merge request lookups
+- Questions about a project
+- Requests to fix a bug or anomaly, including follow-up answers
 
 ## How Conversation runs
 
 <div class="write-flow" role="group" aria-label="Conversation intake, inference, publication, and recovery">
   <div class="write-flow__step write-flow__step--focus">
-    <strong>Receive the message</strong>
-    <span>Accept the bot mention or a follow-up in the same thread.</span>
+    <strong>Receive and queue the message</strong>
+    <span>Process each user's messages in order.</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
-    <strong>Generate a reply</strong>
-    <span>Use earlier messages in the thread as context.</span>
+    <strong>Generate a reply from the thread and project sources</strong>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
-    <strong>Publish in the original thread</strong>
-    <span>Send the reply to the thread where the message arrived.</span>
+    <strong>Publish the reply in the original thread</strong>
+    <span>Resume Conversation if it supplies a continuation.</span>
   </div>
   <div class="write-flow__step write-flow__step--focus">
-    <strong>Recover pending messages</strong>
-    <span>Resume processing automatically after an interruption.</span>
+    <strong>Recover queued messages after an interruption</strong>
   </div>
 </div>
 
+During a correction, Conversation can acknowledge the request and continue
+automatically. It can also announce that work is starting after plan approval.
+A question that needs an answer or a final result ends the turn.
+
 ## Configure conversations
 
-1. **Create a messaging account named `agent`.** Add it to the channels where it
-   should reply. Find its user ID and generate a personal access token for it.
+1. **Create the `agent` account.** Add it to the channels where it should reply.
+   Record its user ID and generate a personal access token.
 
-2. **Create an outgoing message webhook.** Select the channels to listen to and
-   leave trigger-word filtering disabled so follow-ups reach Kestra. Generate a
-   key with `openssl rand -hex 32` and replace `<key>` in the URL with that key.
-   Keep the webhook token for the next step.
+2. **Create an outgoing webhook.** Select the channels and disable
+   trigger-word filtering so follow-ups reach Kestra. Generate `<key>` with
+   `openssl rand -hex 32` and keep the webhook token.
 
    ```text
    http://host.docker.internal:3000/api/v1/main/executions/webhook/agent-workflows/conversation/<key>-incoming
    ```
 
-3. **Fill in `.env`.** Select the installed provider adapter and set the
-   messaging server URL. Use the outgoing webhook token and the account ID
-   and personal access token from the previous steps.
+3. **Fill in `.env`.** Use the installed provider adapter, server URL,
+   webhook token, bot user ID, and personal access token.
 
    ```dotenv
    CONVERSATION_PROVIDER=
@@ -58,17 +61,12 @@ messages in order.
    SECRET_CONVERSATION_WEBHOOK_KEY=
    ```
 
-   Put the Base64 value of the key from the webhook URL in
-   `SECRET_CONVERSATION_WEBHOOK_KEY`.
+   Set `SECRET_CONVERSATION_WEBHOOK_KEY` to the Base64-encoded webhook URL key.
 
    ```sh
    printf '%s' 'PASTE_KEY_HERE' | openssl base64 -A
    ```
 
 4. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
-   and start the bridge from the project checkout with `npm start`. For an
-   existing installation, update the Conversation flow in Kestra from
-   `orchestration/conversation.yaml` alongside the project checkout.
-
-Start with `@agent`, then continue in the same thread without repeating the
-mention. Set `CONVERSATION_BOT_MENTION` if the bot uses a different mention.
+   and `npm start` from the project checkout. On an existing installation,
+   update the Kestra flow from `orchestration/conversation.yaml`.

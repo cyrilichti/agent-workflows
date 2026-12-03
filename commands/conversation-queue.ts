@@ -17,8 +17,13 @@ export type QueuedMessage = {
   event: ConversationEvent;
   answer?: string;
   attempted?: boolean;
-  claim?: { attempt: string; expiresAt: number };
+  replyIndex?: number;
+  next?: Continuation;
+  resume?: Continuation & { started?: boolean };
+  claim?: { attempt: string; expiresAt: number; started?: boolean };
 };
+
+export type Continuation = { point: string; context?: Record<string, unknown>; failureReply: string };
 
 export function pendingUserDirectory(root: string, key: QueueKey) {
   return join(root, 'pending', identifier(key.platform), pathKey(key.user_id));
@@ -102,6 +107,8 @@ export async function admitMessage(root: string, historyDirectory: string, event
 }
 
 const CLAIM_DURATION_MS = 180_000;
+// This includes the inference timeout and time to publish the reply.
+const INFERENCE_CLAIM_MS = 3_720_000;
 
 async function waitForProcessingLock(directory: string) {
   const deadline = performance.now() + 5000;
@@ -133,10 +140,37 @@ export function claimNextConversationMessage(root: string, key: QueueKey, now = 
     const head = pendingHead(root, key);
     if (!head || (head.message.claim && head.message.claim.expiresAt > now)) return;
     const { message, path } = head;
+    if (message.answer === undefined && message.resume?.started) {
+      message.answer = message.resume.failureReply;
+    }
     const attempt = randomUUID();
     message.claim = { attempt, expiresAt: now + CLAIM_DURATION_MS };
     writeAtomic(path, JSON.stringify(message));
-    return { event: message.event, attempt, needsInference: message.answer === undefined };
+    return {
+      event: message.event, attempt, needsInference: message.answer === undefined,
+      ...(message.resume ? { continuation: message.resume.point } : {}),
+    };
+  } finally {
+    release();
+  }
+}
+
+export async function beginConversationInference(root: string, reference: MessageReference, attempt: string, now = Date.now()) {
+  const directory = pendingUserDirectory(root, reference);
+  if (!existsSync(directory)) return;
+  const release = await waitForProcessingLock(directory);
+  if (!release) throw new Error('Conversation inference is busy.');
+  try {
+    const pending = readPendingMessage(root, reference);
+    const claim = pending?.message.claim;
+    const resume = pending?.message.resume;
+    if (!pending || !claim || claim.attempt !== attempt || claim.expiresAt <= now ||
+        claim.started || resume?.started || pending.message.answer !== undefined) return;
+    claim.started = true;
+    claim.expiresAt = now + INFERENCE_CLAIM_MS;
+    if (resume) resume.started = true;
+    writeAtomic(pending.path, JSON.stringify(pending.message));
+    return { continuation: resume?.point ?? null };
   } finally {
     release();
   }
@@ -148,6 +182,7 @@ export async function finishConversationMessage(
   attempt: string,
   answer: string | undefined,
   publish: (message: QueuedMessage, path: string) => Promise<void>,
+  next?: Continuation,
 ) {
   const directory = pendingUserDirectory(root, reference);
   if (!existsSync(directory)) return 'skipped';
@@ -157,8 +192,10 @@ export async function finishConversationMessage(
     const pending = readPendingMessage(root, reference);
     if (!pending || pending.message.claim?.attempt !== attempt) return 'skipped';
     const { message, path } = pending;
-    if (message.answer === undefined && answer?.trim()) {
-      message.answer = answer.trim();
+    const reply = answer?.trim();
+    if (message.answer === undefined && (reply || message.resume?.started)) {
+      message.answer = reply || message.resume!.failureReply;
+      if (reply && next) message.next = next;
       writeAtomic(path, JSON.stringify(message));
     }
     if (message.answer === undefined) {
@@ -173,6 +210,16 @@ export async function finishConversationMessage(
       delete message.claim;
       writeAtomic(path, JSON.stringify(message));
       throw error;
+    }
+    if (message.next) {
+      message.resume = message.next;
+      message.replyIndex = (message.replyIndex ?? 0) + 1;
+      delete message.next;
+      delete message.answer;
+      delete message.attempted;
+      delete message.claim;
+      writeAtomic(path, JSON.stringify(message));
+      return 'continued';
     }
     unlinkSync(path);
     syncDirectory(directory);

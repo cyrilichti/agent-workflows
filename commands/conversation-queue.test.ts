@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { eventMarker, historyPath, readHistory, writeAtomic } from './conversation-files.ts';
 import {
-  admitMessage, claimNextConversationMessage, finishConversationMessage,
+  admitMessage, beginConversationInference, claimNextConversationMessage, finishConversationMessage,
 } from './conversation-queue.ts';
 
 function event(event_id: string, user_id = 'Alice') {
@@ -30,6 +30,40 @@ test('deduplicates admissions before and after the reply is published', async t 
   await finishConversationMessage(root, first, claim.attempt, 'Answer', async ({ event }) => recordProcessed(root, event));
   assert.equal(await admitMessage(root, root, first), 'completed');
   await assert.rejects(admitMessage(root, root, event('../outside')), /Invalid conversation identifier/);
+});
+
+test('an interrupted started continuation recovers its error reply without running again', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-continuation-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = event('First');
+  await admitMessage(root, root, first);
+  const initial = claimNextConversationMessage(root, first, 0)!;
+  assert.equal(await finishConversationMessage(root, first, initial.attempt, 'Starting', async () => {}, {
+    point: 'execute', failureReply: 'The result could not be confirmed.',
+  }), 'continued');
+  const resume = claimNextConversationMessage(root, first, 1)!;
+  assert.deepEqual(await beginConversationInference(root, first, resume.attempt, 2), { continuation: 'execute' });
+  assert.equal(await beginConversationInference(root, first, resume.attempt, 3), undefined);
+  assert.equal(claimNextConversationMessage(root, first, 1_000_000), undefined);
+  const recovery = claimNextConversationMessage(root, first, 4_000_000)!;
+  assert.equal(recovery.needsInference, false);
+  assert.equal(await beginConversationInference(root, first, recovery.attempt, 4_000_001), undefined);
+  assert.equal(await finishConversationMessage(root, first, recovery.attempt, undefined, async message => {
+    assert.equal(message.answer, 'The result could not be confirmed.');
+  }), 'published');
+});
+
+test('keeps an ordinary inference reserved after the initial claim would expire', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-inference-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = event('First');
+  await admitMessage(root, root, first);
+  const claim = claimNextConversationMessage(root, first, 0)!;
+  assert.deepEqual(await beginConversationInference(root, first, claim.attempt, 1), { continuation: null });
+  assert.equal(await beginConversationInference(root, first, claim.attempt, 2), undefined);
+  assert.equal(claimNextConversationMessage(root, first, 181_000), undefined);
+  assert.equal(claimNextConversationMessage(root, first, 3_300_001), undefined);
+  assert.equal(await finishConversationMessage(root, first, claim.attempt, 'Done', async () => {}), 'published');
 });
 
 test('admits a reply only if its thread has a pending message or existing history', async t => {
