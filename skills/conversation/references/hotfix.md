@@ -14,6 +14,11 @@ names, rule quotations, internal links, and local paths out of the thread.
 
 ## Call the handoffs
 
+- **Correction still unspecified.** If the requester only says they have
+  something to fix and the thread does not identify what, ask what they
+  would like to correct. Return the question with `continuation: null`.
+  Wait for the answer before looking up the project or starting Hotfix.
+  Once the requester describes the correction, handle it as a new correction.
 - **New correction.** In an inference with `message_ref`, return an
   acknowledgment and restate the request in your own words. Say that it will
   be recorded, details may be needed in this thread, and the result will be

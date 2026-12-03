@@ -87,7 +87,7 @@ Select exactly one branch:
 
 | Situation | Procedure |
 | --- | --- |
-| A Hotfix continuation, an explicit request to fix a bug or anomaly, or an answer to a pending question about that correction | [Hotfix request](references/hotfix.md) |
+| A Hotfix continuation, a request to make a correction with or without details, or an answer to a pending question about that correction | [Hotfix request](references/hotfix.md) |
 | The current message or thread is enough to reply and the question does not ask about current state | [Thread reply](references/thread.md) |
 | Ticket lookup | [Item lookup](references/item.md) |
 | Repository, branch, Git status, or PR/MR lookup | [Version lookup](references/version.md) |
