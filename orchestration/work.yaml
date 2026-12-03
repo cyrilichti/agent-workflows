@@ -69,7 +69,7 @@ tasks:
               | Step | Execution |
               | --- | --- |
               | 1. Configure | Read the Linear or ClickUp provider from `agent-workflows.yaml`; no item reference is needed. |
-              | 2. Filter | Require `agent-planned` and a waiting or review status. Exclude review items already labeled `agent-inspected`. |
+              | 2. Filter | Require `agent-planned` and a waiting or review status. Exclude review items already labeled `agent-inspected` and items with a linked blocker that is incomplete, including canceled blockers. |
               | 3. Return | A found item returns only `{"name":"…","id":"…","url":"…","list":"…"}`. `list` is the Linear project name or ClickUp list name. No match returns `{"status":"no eligible item"}`; a missing destination or provider failure is an error. |
               | 4. Stop | Selection does not invoke Codex or change the item. `/work` starts delivery for the selected item. |
             uri: '{{ envs.bridge_url }}/scripts'

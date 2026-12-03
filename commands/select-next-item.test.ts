@@ -140,6 +140,34 @@ test('Linear selection uses the first 250 filtered issues and returns the oldest
   } finally { f.cleanup(); }
 });
 
+test('Linear selection skips older candidates with incomplete blockers', () => {
+  const withBlockers = (id: string, day: string, ...states: string[]) => {
+    const candidate = issue(id, 'Todo', `2026-01-${day}T00:00:00Z`);
+    return {
+      ...candidate,
+      inverseRelations: { ...candidate.inverseRelations, nodes: states.map(type => ({
+        type: 'blocks', issue: { state: { type } },
+      })) },
+    };
+  };
+  const blocked = ['unstarted', 'backlog', 'started', 'canceled'].map((state, index) =>
+    withBlockers(state, `0${index + 1}`, 'completed', state));
+  blocked.push({ ...withBlockers('in-review', '05', 'started'), state: { name: 'In Review', type: 'started' } });
+  for (const [candidates, expected] of [
+    [[...blocked, withBlockers('eligible', '06', 'completed'), issue('newer', 'Todo', '2026-01-07T00:00:00Z')], 'eligible'],
+    [blocked, null],
+  ] as const) {
+    const f = fixture(candidates, 'linear');
+    try {
+      const result = f.run();
+      assert.equal(result.status, 0, result.stderr);
+      const selection = JSON.parse(result.stdout);
+      if (expected) assert.equal(selection.id, expected);
+      else assert.deepEqual(selection, { status: 'no eligible item' });
+    } finally { f.cleanup(); }
+  }
+});
+
 test('Linear completes partial labels before deciding review eligibility', () => {
   const reviewed = issue('reviewed', 'Review', '2026-01-01T00:00:00Z');
   reviewed.labels.pageInfo = { hasNextPage: true, endCursor: 'cursor-1' };
