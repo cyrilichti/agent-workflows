@@ -41,12 +41,11 @@ names, rule quotations, internal links, and local paths out of the thread.
   the problem the requester is experiencing, and the expected outcome.
   Give each enough detail to confirm the request. Keep implementation
   steps, validation checks, local paths, labels, and workflow details in
-  the internal plan. Ask whether to start or change the request. Offer
-  **Start** and **Modify the request** directly. Map **Start** to plan
-  approval and **Modify the request** to
-  adjusting the plan. If the requester chooses to modify it, ask what
-  should change if they have not already said. Resume Pick with the same
-  ticket and plan.
+  the internal plan. End with a natural question asking whether the
+  requester wants you to go ahead with the correction as described. Accept
+  any clear agreement as plan approval. If they ask for a change, use what
+  they tell you to adjust the request, or ask what they want to change if
+  they have not said. Resume Pick with the same ticket and plan.
 
 Pass a dedicated worktree and the constraints against starting services or
 accessing a browser in the handoff context from Hotfix onward, including for
