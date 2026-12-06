@@ -21,13 +21,19 @@ cat ../../rules/default-language.md ../../rules/skill-activation.md ../../rules/
 
 | Input | Description |
 | --- | --- |
-| `report` | Available urgent bug report. |
+| `report` | Available request and conversation context to qualify. |
 | `destination reference` | Explicit destination when present. |
 | `current project name` | Active project name when present. |
 
 ## Steps
 
-### 1. Resolve the Destination
+### 1. Qualify the Request
+
+Follow [Qualify the Request](references/qualify.md). Continue below only for
+an urgent defect. When Conversation already qualified the same report, reuse
+that outcome unless new information changes it.
+
+### 2. Resolve the Destination
 
 Run from this file's directory with the explicit destination reference or
 current project name, if available. Omit `reference` when neither exists:
@@ -45,7 +51,7 @@ destination reference` when all matches are only `possible`. On refinement,
 repeat with the new reference. On failure, report `stage` and `reason`, then
 stop.
 
-### 2. Draft the Item
+### 3. Draft the Item
 
 Use the supplied report directly. Ask one focused question only when missing
 information prevents identifying the failure or the intended correction.
@@ -57,7 +63,7 @@ expected result, and how to verify the correction when known. Retain supplied
 reproduction steps and evidence. Omit unknown optional details rather than
 asking for them or inventing facts.
 
-### 3. Save the Item
+### 4. Save the Item
 
 Once the destination and required report information are available, create the
 item with the drafted title and body and the selected destination. Run once
@@ -72,7 +78,7 @@ JSON
 On failure, report `stage` and `reason`, then stop. On `saved`, retain the
 save result and continue with the saved `item_id`.
 
-### 4. Apply Labels
+### 5. Apply Labels
 
 Run from this file's directory for the required label:
 
@@ -97,7 +103,7 @@ Report the saved item with its link when available and both label results. If
 `hotfix` fails, report the returned `reason` and `stage` when available, but
 continue to `/pick`.
 
-### 5. Continue to Pick
+### 6. Continue to Pick
 
 Follow `../../skills/pick/SKILL.md` with:
 
