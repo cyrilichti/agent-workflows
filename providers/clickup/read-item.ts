@@ -1,16 +1,14 @@
 import { execFileSync } from 'node:child_process';
+import { json } from '../item-destination.ts';
 import type { ItemComment, WorkItem } from '../../commands/read-item.ts';
 
 type Comment = { id: string; date: string; comment?: { text: string }[] };
 export function readJson(args: string[]): unknown {
-  const output = execFileSync('clickup-cli', args, {
+  return json((program, cliArgs) => execFileSync(program, cliArgs, {
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  // The CLI can write warnings before its JSON payload.
-  const start = output.search(/^[\[{]/m);
-  return JSON.parse(output.slice(start));
+  }), 'clickup-cli', args);
 }
 
 export function matchItemUrl(url: URL): RegExpExecArray | null {
