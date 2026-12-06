@@ -7,7 +7,7 @@ import { pathKey } from './conversation-files.ts';
 import { admitMessage, claimNextConversationMessage } from './conversation-queue.ts';
 import { resumeConversationMessages } from './resume-conversation-messages.ts';
 
-test('wakes with the oldest eligible message in each queue and reports failed wake-ups', async t => {
+test('wakes the oldest eligible message in each thread and reports failed wake-ups', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'conversation-resume-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const config = { provider: 'testchat', queueDirectory: directory, kestraWebhook: 'http://localhost/receive' };
@@ -18,14 +18,17 @@ test('wakes with the oldest eligible message in each queue and reports failed wa
   await writeFile(join(oldQueue, 'pending.json'), '{}');
   await mkdir(join(root, pathKey('Empty')), { recursive: true });
   await writeFile(join(root, pathKey('Empty'), 'sequence'), '1');
-  for (const [user_id, event_id] of [['Alice', 'Z'], ['Alice', 'A'], ['Bob', 'B'], ['Busy', 'C']] as const) {
+  for (const [user_id, event_id, thread_id] of [
+    ['Alice', 'Z', 'First'], ['Alice', 'A', 'First'], ['Alice', 'D', 'Second'],
+    ['Alice', 'C', 'Busy'], ['Alice', 'E', 'Busy'], ['Bob', 'B', 'First'],
+  ] as const) {
     await admitMessage(directory, directory, {
       platform: config.provider, user_id, event_id,
-      conversation_id: 'Room', thread_id: 'Thread', text: 'Question',
+      conversation_id: 'Room', thread_id, text: 'Question',
     });
   }
   assert.ok(claimNextConversationMessage(directory, {
-    platform: config.provider, user_id: 'Busy', conversation_id: 'Room', thread_id: 'Thread',
+    platform: config.provider, user_id: 'Alice', conversation_id: 'Room', thread_id: 'Busy',
   })?.needsInference);
   await mkdir(join(root, 'bad-dir'), { recursive: true });
   const references: string[] = [];
@@ -40,6 +43,6 @@ test('wakes with the oldest eligible message in each queue and reports failed wa
     references.push(body.message_ref);
     return new Response(null, { status: body.message_ref.includes(':Alice:') ? 200 : 503 });
   });
-  assert.deepEqual(references.sort(), ['testchat:Alice:Z', 'testchat:Bob:B']);
-  assert.deepEqual(result, { resumed: 1, failed: 1 });
+  assert.deepEqual(references.sort(), ['testchat:Alice:D', 'testchat:Alice:Z', 'testchat:Bob:B']);
+  assert.deepEqual(result, { resumed: 2, failed: 1 });
 });
