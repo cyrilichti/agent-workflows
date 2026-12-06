@@ -45,7 +45,9 @@ If a project convention could affect the deliverables, use the `guidelines`
 skill’s `find` mode before deciding what to deliver.
 
 Before choosing an approach, open the project's `memory/adr/index.md`.
-Read the linked architecture decision records (ADRs) relevant to the work.
+Match each entry's consultation criterion against the planned changes and
+affected components, then read the relevant architecture decision records
+(ADRs) and their `Scope` sections.
 Follow `Superseded by` links and apply only ADRs with status `Accepted`.
 Resolve conflicts through Step 3 before approval.
 
@@ -184,7 +186,8 @@ cat ../../architecture-decision-record-skill/SKILL.md
 ```
 
 Use its bundled Nygard template and writing guide to draft each approved ADR
-with status `Accepted`.
+with status `Accepted`. Add a `## Scope` section describing the types of
+changes or affected components that require consulting the decision.
 
 Write each ADR to `memory/adr/NNNN-short-decision-title.md`. Start at `0001`
 or increment the highest existing number. Reuse matching records on retry.
@@ -194,4 +197,6 @@ status to `Superseded by` with a link to the new ADR. Link back from the new
 ADR.
 
 Add one relative link per new ADR to `memory/adr/index.md`, using its title
-as the link text.
+as the link text, followed by a one-sentence consultation criterion summarizing
+its `Scope`. When superseding an ADR, update its index entry to state that it
+is superseded and link to the replacement.
