@@ -48,7 +48,8 @@ test('Codex output limit counts UTF-8 bytes before retaining chunks', async () =
   const capture = new CodexOutputCaptureService();
   capture.append(child, state, 'é');
   assert.equal(state.outputBytes, MAX_CODEX_OUTPUT_BYTES);
-  assert.equal(state.failure, undefined);
+  const { failure: failureAtLimit } = state;
+  assert.equal(failureAtLimit, undefined);
   capture.append(child, state, 'é');
   const retained = { ...state, itemCompletedAt: [...state.itemCompletedAt] };
   capture.append(child, state, '{"type":"item.completed","item":{}}\n');
