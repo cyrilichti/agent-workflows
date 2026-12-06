@@ -25,14 +25,14 @@ test('Codex events map to common result and usage', () => {
       usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 2 },
     },
   ];
-  assert.deepEqual(new CodexEventService().parseTurnResult(events.map((event) => JSON.stringify(event)).join('\n'), 'test'), new TaskResultEntity({
+  assert.deepEqual(new CodexEventService().analyze(events.map((event) => JSON.stringify(event)).join('\n'), { model: 'test', prompt: 'Hello' }).result, new TaskResultEntity({
     text: 'OK',
     model: 'test',
     requestId: 'thread-1',
     usage: { input: 10, cachedInput: 4, output: 2 },
   }));
-  assert.throws(() => new CodexEventService().parseTurnResult('{"type":"turn.failed"}', 'test'), { code: 'codex_error' });
-  assert.throws(() => new CodexEventService().parseTurnResult('bad json', 'test'), { code: 'invalid_output' });
+  assert.equal(new CodexEventService().analyze('{"type":"turn.failed"}', { model: 'test', prompt: 'Hello' }).failure?.code, 'codex_error');
+  assert.equal(new CodexEventService().analyze('bad json', { model: 'test', prompt: 'Hello' }).failure?.code, 'invalid_output');
 });
 
 test('Codex output limit counts UTF-8 bytes before retaining chunks', async () => {
@@ -222,28 +222,45 @@ test('Codex provider records item completion arrival times in stream order', asy
   assert.ok(Date.parse(first.completedAt) < Date.parse(second.completedAt));
 });
 
-test('failed Codex turns still return observable events with unknown usage', async (t) => {
+test('failed Codex executions retain available summaries and process error precedence', async () => {
   const { spawn } = await import('node:child_process');
-  const directory = mkdtempSync(`${tmpdir()}/codex-failed-usage-`);
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const provider = new CodexCliService({
-    spawnImpl: (_file, _args, options) => spawn(process.execPath, ['-e', `
-      process.stdin.resume();
-      process.stdin.on('end', () => console.log(JSON.stringify({type:'turn.failed'})));
-    `], options),
-  });
-  let error: unknown;
-  try {
-    await provider.generate('Execute /work', {
+  const completed = JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'OK' } });
+  const cases = [
+    { jsonl: '{"type":"turn.failed"}\n', exit: 0, code: 'codex_error', event: 'turn.failed', malformed: 0 },
+    { jsonl: `${completed}\n{"type":"turn.completed","usage":{"input_tokens":"bad"}}\n`, exit: 0,
+      code: 'invalid_output', event: 'item.completed', malformed: 1 },
+    { jsonl: `${completed}\n{"type":`, exit: 0, code: 'invalid_output', event: 'item.completed', malformed: 1 },
+    { jsonl: `${completed}\n{"type":"turn.completed"}\n`, exit: 2,
+      code: 'codex_error', event: 'turn.completed', malformed: 0 },
+    { jsonl: '{"type":"turn.completed","usage":{"input_tokens":"bad"}}', exit: 2,
+      code: 'codex_error', event: undefined, malformed: 1 },
+    { jsonl: '', exit: 2, code: 'codex_error', event: undefined, malformed: 0 },
+  ];
+  for (const scenario of cases) {
+    const provider = new CodexCliService({
+      spawnImpl: (_file, _args, options) => spawn(process.execPath, ['-e', `
+        process.stdin.resume();
+        process.stdin.on('end', () => {
+          process.stdout.write(${JSON.stringify(scenario.jsonl)});
+          process.exitCode = ${scenario.exit};
+        });
+      `], options),
+    });
+    await assert.rejects(provider.generate('Execute /work', {
       signal: new AbortController().signal,
       traceId: 'c'.repeat(32),
+    }), (error: unknown) => {
+      assert.ok(error instanceof ProviderError);
+      assert.equal(error.code, scenario.code);
+      if (!scenario.jsonl) {
+        assert.equal(error.codexSummary, undefined);
+        return true;
+      }
+      assert.ok(error.codexSummary);
+      assert.equal(error.codexSummary.usage, null);
+      assert.equal(error.codexSummary.malformedLines, scenario.malformed);
+      if (scenario.event) assert.equal(error.codexSummary.eventCounts[scenario.event], 1);
+      return true;
     });
-  } catch (caught) {
-    error = caught;
   }
-  assert.ok(error instanceof ProviderError);
-  assert.equal(error.code, 'codex_error');
-  assert.ok(error.codexSummary);
-  assert.equal(error.codexSummary.usage, null);
-  assert.equal(error.codexSummary.eventCounts['turn.failed'], 1);
 });
