@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -113,10 +113,9 @@ test('local CLI uses the same default or explicit directory for -C and cwd', asy
     const expectedDirectory = directory || projectRoot;
     const provider = new CodexCliService({
       environment,
-      ...(directory ? { directory } : {}),
-      executable: '/custom/codex',
+      
       spawnImpl: (file, args, options) => {
-        assert.equal(file, '/custom/codex');
+        assert.equal(file, 'codex');
         assert.equal(options.cwd, expectedDirectory);
         assert.equal(args[args.indexOf('-C') + 1], expectedDirectory);
         assert.deepEqual(options.env, environment);
@@ -134,7 +133,7 @@ test('local CLI uses the same default or explicit directory for -C and cwd', asy
         );
       },
     });
-    const result = await provider.generate('Hello', { signal: new AbortController().signal });
+    const result = await provider.generate('Hello', { signal: new AbortController().signal, ...(directory ? { directory } : {}) });
     assert.equal(result.text, 'OK');
     assert.equal(result.model, 'configured-default');
   }
@@ -224,4 +223,27 @@ test('failed Codex turns still return observable events with unknown usage', asy
   assert.ok(error.codexSummary);
   assert.equal(error.codexSummary.usage, null);
   assert.equal(error.codexSummary.eventCounts['turn.failed'], 1);
+});
+
+
+test('Codex launches from PATH with the repository default and request directory', async (t) => {
+  const directory = mkdtempSync(`${tmpdir()}/codex-path-`);
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(`${directory}/codex`, `#!${process.execPath}
+    process.stdin.resume();
+    process.stdin.on('end', () => {
+      console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',
+        text:JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2)})}}));
+      console.log(JSON.stringify({type:'turn.completed'}));
+    });
+  `, { mode: 0o755 });
+  const provider = new CodexCliService({ environment: { PATH: directory } });
+  for (const requested of [undefined, directory]) {
+    const result = await provider.generate('Hello', {
+      signal: new AbortController().signal, ...(requested ? { directory: requested } : {}),
+    });
+    const { cwd, args } = JSON.parse(result.text);
+    assert.equal(cwd, realpathSync(requested ?? projectRoot));
+    assert.equal(args[args.indexOf('-C') + 1], requested ?? projectRoot);
+  }
 });

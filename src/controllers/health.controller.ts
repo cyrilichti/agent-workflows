@@ -14,6 +14,6 @@ export class HealthController {
   }
 
   reportHealth(): void {
-    this.responses.send(this.response, 200, new HealthEntity(this.config.providerName, this.config.execution.enabled));
+    this.responses.send(this.response, 200, new HealthEntity(this.config.providerName, true));
   }
 }

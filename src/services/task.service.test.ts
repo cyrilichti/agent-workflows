@@ -22,7 +22,6 @@ function fixture(options: Partial<TaskServiceOptions> = {}) {
     trace: async () => {},
     publicUrl: 'http://localhost:3001',
     projectId: 'agent-workflows',
-    enabled: true,
     ...options,
   };
   return { service: new TaskService(settings), calls: () => calls };
@@ -42,12 +41,6 @@ test('repeated request IDs run new inference and produce distinct traces', async
   assert.notEqual(first.traceId, second.traceId);
   assert.equal(first.traceStatus, 'accepted');
   assert.equal(second.traceStatus, 'accepted');
-});
-
-test('disabled inference consumes no provider calls', async () => {
-  const f = fixture({ enabled: false });
-  await assert.rejects(f.service.executeTask(input), { code: 'disabled' });
-  assert.equal(f.calls(), 0);
 });
 
 test('caller trace labels are validated and forwarded to tracing', async () => {

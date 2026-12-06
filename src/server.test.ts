@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, copyFileSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -179,15 +179,16 @@ if (args[0] === 'api' && args.includes('--variable')) {
       'LANGFUSE_SECRET_KEY=test-secret',
       `SECRET_BRIDGE_TOKEN=${Buffer.from(token).toString('base64')}`,
       `BRIDGE_PORT=${port}`,
-      'INFERENCE_ENABLED=false',
+      
     ].join('\n'));
 
-    const entry = fileURLToPath(new URL('./server.ts', import.meta.url));
+    cpSync(fileURLToPath(new URL('.', import.meta.url)), join(directory, 'src'), { recursive: true });
+    const entry = join(directory, 'src/server.ts');
     const child = spawn(process.execPath, [entry], {
       cwd: directory,
       env: { PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: process.env.HOME,
         NEXT_CLI_FIXTURE: fixture, NEXT_CLI_ITEM_COMMENTS: itemComments,
-        CODEX_WORKING_DIRECTORY: directory, CODEX_HOME: codexHome },
+        CODEX_HOME: codexHome },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
@@ -223,7 +224,7 @@ if (args[0] === 'api' && args.includes('--variable')) {
     const url = `http://127.0.0.1:${port}`;
     const health = await fetch(`${url}/health`, { signal: AbortSignal.timeout(3_000) });
     assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { status: 'ok', provider: 'codex', inferenceEnabled: false });
+    assert.deepEqual(await health.json(), { status: 'ok', provider: 'codex', inferenceEnabled: true });
     const unauthorized = await fetch(url, { method: 'POST', body: 'Hello', signal: AbortSignal.timeout(3_000) });
     assert.equal(unauthorized.status, 401);
     const scriptRequest = (path: string, args: string[] = []) => fetch(`${url}/scripts`, {

@@ -23,7 +23,7 @@ export class TaskService {
   }
 
   getHealth(): HealthEntity {
-    return new HealthEntity(this.options.providerName, this.options.enabled);
+    return new HealthEntity(this.options.providerName, true);
   }
 
   cancelActiveTask(): void {

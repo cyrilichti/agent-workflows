@@ -40,7 +40,7 @@ if (import.meta.main) {
   httpServer.requestTimeout = HTTP_REQUEST_TIMEOUT_MS;
   httpServer.listen(appConfig.http.port, appConfig.http.host, () => {
     console.log(
-      `Local bridge ready on port ${appConfig.http.port} (${appConfig.providerName}); inference enabled: ${appConfig.execution.enabled}`,
+      `Local bridge ready on port ${appConfig.http.port} (${appConfig.providerName})`,
     );
   });
   for (const event of ['SIGTERM', 'SIGINT']) {

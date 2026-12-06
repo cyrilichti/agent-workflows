@@ -24,9 +24,6 @@ export class TaskExecutionService {
   }
 
   run(input: TaskInputEntity): Promise<TaskEntity> {
-    if (!this.options.enabled) {
-      throw new ProviderError('disabled', 'Inference disabled. Verify credentials and usage controls before enabling it.');
-    }
     return this.executions.run(async (signal) => {
       const outcome = new TaskEntity({
         requestId: input.requestId, prompt: input.prompt, directory: input.directory,

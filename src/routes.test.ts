@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtempSync, mkdirSync, rmSync, realpathSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, realpathSync, symlinkSync, writeFileSync, existsSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,10 +37,11 @@ test('route declarations and imports have no startup effects', () => {
 test('procedural bridge preserves HTTP contracts and shutdown', { timeout: 30_000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'bridge-http-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(fileURLToPath(new URL('.', import.meta.url)), join(root, 'src'), { recursive: true });
   const token = 'test-only-token-'.repeat(4);
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Connection: 'close' };
   // Exercise the real task service through a local executable, without inference credentials.
-  const executable = join(root, 'provider.cjs');
+  const executable = join(root, 'codex');
   writeFileSync(executable, `#!${process.execPath}
     const fs = require('node:fs');
     let prompt = '';
@@ -75,14 +76,13 @@ test('procedural bridge preserves HTTP contracts and shutdown', { timeout: 30_00
     'LANGFUSE_PUBLIC_KEY=test-public', 'LANGFUSE_SECRET_KEY=test-secret',
     `LANGFUSE_URL=http://127.0.0.1:${traceAddress.port}`,
     `SECRET_BRIDGE_TOKEN=${Buffer.from(token).toString('base64')}`,
-    `BRIDGE_PORT=${address.port}`, 'INFERENCE_ENABLED=true', 'REQUEST_TIMEOUT_MS=2000',
-    `CODEX_BIN=${executable}`, `CODEX_WORKING_DIRECTORY=${root}`,
+    `BRIDGE_PORT=${address.port}`, 'REQUEST_TIMEOUT_MS=2000',
   ].join('\n'));
   // Extend only the table to check dynamic dispatch and guard-before-constructor ordering.
   const declaration = `
-    import { routes } from ${JSON.stringify(new URL('./routes.ts', import.meta.url).href)};
-    import { TaskRequestService } from ${JSON.stringify(new URL('./services/task-request.service.ts', import.meta.url).href)};
-    import { JsonHttpResponseService } from ${JSON.stringify(new URL('./core/services/json-http-response.service.ts', import.meta.url).href)};
+    import { routes } from ${JSON.stringify(new URL('file://' + join(root, 'src', './routes.ts')).href)};
+    import { TaskRequestService } from ${JSON.stringify(new URL('file://' + join(root, 'src', './services/task-request.service.ts')).href)};
+    import { JsonHttpResponseService } from ${JSON.stringify(new URL('file://' + join(root, 'src', './core/services/json-http-response.service.ts')).href)};
     class DeclaredController {
       constructor(request, response) { this.request = request; this.response = response; }
       async executeDeclared() {
@@ -103,8 +103,8 @@ test('procedural bridge preserves HTTP contracts and shutdown', { timeout: 30_00
   `;
   const child = spawn(process.execPath, [
     '--import', `data:text/javascript,${encodeURIComponent(declaration)}`,
-    fileURLToPath(new URL('./server.ts', import.meta.url)),
-  ], { cwd: root, env: { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
+    join(root, 'src/server.ts'),
+  ], { cwd: root, env: { PATH: `${root}:${process.env.PATH}` }, stdio: ['ignore', 'pipe', 'pipe'] });
   const closed = once(child, 'close');
   t.after(async () => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); await closed; });
   let stderr = '';
