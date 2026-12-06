@@ -35,13 +35,35 @@ test('Codex events map to common result and usage', () => {
   assert.throws(() => new CodexEventService().parseTurnResult('bad json', 'test'), { code: 'invalid_output' });
 });
 
-test('Codex output limit counts UTF-8 bytes across chunks', () => {
+test('Codex output limit counts UTF-8 bytes before retaining chunks', async () => {
+  const { PassThrough } = await import('node:stream');
+  const controller = new AbortController();
+  const child = new ChildProcess();
+  Object.assign(child, { stdin: new PassThrough(), stdout: new PassThrough() });
+  const provider = new CodexCliService({ spawnImpl: () => child as never });
+  const result = provider.generate('Hello', { signal: controller.signal });
   const state: CodexRunState = {
-    output: '', outputBytes: MAX_CODEX_OUTPUT_BYTES - 1, pendingLine: '', itemCompletedAt: [],
+    output: '', outputBytes: MAX_CODEX_OUTPUT_BYTES - 2, pendingLine: '', itemCompletedAt: [],
   };
-  new CodexOutputCaptureService().append(new ChildProcess(), state, 'é');
-  assert.equal(state.outputBytes, MAX_CODEX_OUTPUT_BYTES + 1);
+  const capture = new CodexOutputCaptureService();
+  capture.append(child, state, 'é');
+  assert.equal(state.outputBytes, MAX_CODEX_OUTPUT_BYTES);
+  assert.equal(state.failure, undefined);
+  capture.append(child, state, 'é');
+  const retained = { ...state, itemCompletedAt: [...state.itemCompletedAt] };
+  capture.append(child, state, '{"type":"item.completed","item":{}}\n');
+  assert.deepEqual(state, retained);
+  assert.equal(state.output, 'é');
+  assert.equal(state.pendingLine, 'é');
   assert.equal(state.failure?.code, 'output_limit');
+
+  child.stdout!.emit('data', ' '.repeat(MAX_CODEX_OUTPUT_BYTES));
+  child.stdout!.emit('data', 'é');
+  child.stdout!.emit('data', '{"type":"item.completed","item":{}}\n');
+  controller.abort();
+  child.emit('error', new Error('late process error'));
+  child.emit('close', 1);
+  await assert.rejects(result, { code: 'output_limit' });
 });
 
 test('Codex uses an ephemeral task with local configuration and a working directory', () => {

@@ -22,6 +22,7 @@ export class CodexProcessService {
     const state: CodexRunState = { output: '', outputBytes: 0, pendingLine: '', itemCompletedAt: [] };
     return new Promise((resolve, reject) => {
       const abort = () => {
+        if (state.failure?.code === 'output_limit') return;
         state.failure = new ProviderError(
           'timeout',
           'Execution cancelled; remote outcome may be unknown. Inspect its effects before starting another request.',
@@ -33,10 +34,14 @@ export class CodexProcessService {
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', (chunk) => this.capture.append(child, state, chunk));
       child.stdin.on('error', () => {});
-      child.on('error', () => { state.failure = new ProviderError('codex_start', 'Codex could not start.'); });
+      child.on('error', () => {
+        if (state.failure?.code !== 'output_limit') {
+          state.failure = new ProviderError('codex_start', 'Codex could not start.');
+        }
+      });
       child.on('close', (code) => {
         signal.removeEventListener('abort', abort);
-        if (state.pendingLine.trim()) this.capture.recordItemCompletion(state, state.pendingLine);
+        if (state.failure?.code !== 'output_limit' && state.pendingLine.trim()) this.capture.recordItemCompletion(state, state.pendingLine);
         try {
           resolve(this.completion.complete(context, state, options.model ?? 'configured-default', code));
         } catch (error) {
