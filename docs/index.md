@@ -166,6 +166,15 @@ hero:
     <a class="landing-text-link" href="/agent-workflows/skills/">Explore all delivery skills <span aria-hidden="true">→</span></a>
   </section>
 
+  <section class="landing-section landing-memory" aria-labelledby="memory-title">
+    <div class="landing-memory__copy">
+      <p class="landing-eyebrow">Project memory</p>
+      <h2 id="memory-title">Stop repeating the same decisions.</h2>
+      <p>Your team’s conventions and architecture decisions live in the repository. Agents consult them when planning and implementing work, so you don’t have to explain the same decisions on every ticket.</p>
+    </div>
+    <img src="/agent-workflows/project-memory.png" alt="Isometric coding agent with two floppy disks labeled Guidelines and ADR." width="1200" height="984" loading="lazy" decoding="async" />
+  </section>
+
   <section class="landing-cta">
     <div>
       <p class="landing-eyebrow">Start with one command</p>

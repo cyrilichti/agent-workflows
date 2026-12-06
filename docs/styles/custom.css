@@ -1058,6 +1058,25 @@ site-search dialog::backdrop {
   color: var(--sl-color-accent);
 }
 
+.landing-memory {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+.landing-memory__copy {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.landing-memory > img {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  height: auto;
+  margin: 0;
+  justify-self: center;
+}
+
 .landing-cta {
   display: grid;
   padding: clamp(1.5rem, 5vw, 3.5rem);
@@ -1181,6 +1200,7 @@ site-search dialog::backdrop {
     gap: 4.5rem;
   }
 
+  .landing-memory,
   .landing-cta {
     grid-template-columns: 1fr;
   }
