@@ -4,6 +4,10 @@
 
 Accepted on 2026-12-02.
 
+## Scope
+
+Consult when changing how Conversation resumes hotfixes from thread history, recovers pending questions and ticket or plan references, or hands planning answers to Pick for delivery.
+
 ## Context
 
 A hotfix can pause while the requester clarifies the project, report, or plan.

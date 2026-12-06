@@ -4,6 +4,10 @@
 
 Accepted on 2026-12-01. Supersedes [Keep Kestra and Codex CLI for messaging](0001-keep-kestra-and-codex-cli-for-messaging.md).
 
+## Scope
+
+Consult when changing message processing in Kestra, conversation inference, queue ownership, the host bridge boundary, reply publication, or recovery of interrupted message processing.
+
 ## Context
 
 The conversation command handled a whole user queue in one task. Keeping
