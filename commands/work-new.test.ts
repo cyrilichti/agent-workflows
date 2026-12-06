@@ -84,9 +84,17 @@ function fixture() {
   const bin = join(root, 'bin');
   mkdirSync(commands);
   mkdirSync(bin);
-  copyFileSync(resolve('commands/work-new.ts'), join(commands, 'work-new.ts'));
-  copyFileSync(resolve('commands/resolve-item-provider.ts'),
-    join(commands, 'resolve-item-provider.ts'));
+  for (const name of ['work-new', 'resolve-item-provider',
+    'resolve-version-repository', 'resolve-request']) {
+    copyFileSync(resolve(`commands/${name}.ts`), join(commands, `${name}.ts`));
+  }
+  for (const name of ['github', 'gitlab']) {
+    const directory = join(root, 'providers', name);
+    mkdirSync(directory, { recursive: true });
+    for (const module of ['read-request', 'resolve-version-repository']) {
+      copyFileSync(resolve(`providers/${name}/${module}.ts`), join(directory, `${module}.ts`));
+    }
+  }
   writeFileSync(join(root, 'agent-workflows.yaml'),
     'item:\n  provider: linear\nversion:\n  provider: github\n');
   for (const name of ['transition-item-status', 'create-request', 'link-request-to-item']) {

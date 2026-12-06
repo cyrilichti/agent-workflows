@@ -14,7 +14,7 @@ function parsePaths(input: string): string[] {
   return paths;
 }
 
-function configuredPaths(input?: string): string[] {
+export function configuredPaths(input?: string): string[] {
   if (input !== undefined) return parsePaths(input);
   const config = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml');
   let content: string;
@@ -55,7 +55,7 @@ function inspectRepository(path: string): { path?: string; incomplete: boolean }
   }
 }
 
-function inspectConfigured(paths: string[]): { repositories: string[]; incomplete: boolean } {
+export function inspectConfigured(paths: string[]): { repositories: string[]; incomplete: boolean } {
   const repositories: string[] = [];
   let incomplete = false;
   for (const path of paths) {
@@ -66,7 +66,7 @@ function inspectConfigured(paths: string[]): { repositories: string[]; incomplet
   return { repositories, incomplete };
 }
 
-function inspectParents(paths: string[]): { repositories: string[]; incomplete: boolean } {
+export function inspectParents(paths: string[]): { repositories: string[]; incomplete: boolean } {
   const repositories: string[] = [];
   let incomplete = false;
   for (const parent of new Set(paths.map(dirname))) {
@@ -174,16 +174,18 @@ async function result(paths: string[], list: string, itemId: string): Promise<Se
   return { path: chooseRepository(candidates, plan, content) };
 }
 
-const [list, itemId, paths] = process.argv.slice(2);
-try {
-  if (list === '--list-clones') {
-    process.stdout.write(`${JSON.stringify(discoverLocalRepositories(configuredPaths(itemId)))}\n`);
-  } else {
-    if (!list?.trim()) throw new Error('Missing list.');
-    if (!itemId?.trim()) throw new Error('Missing item ID.');
-    process.stdout.write(`${JSON.stringify(await result(configuredPaths(paths), list, itemId))}\n`);
+if (import.meta.main) {
+  const [list, itemId, paths] = process.argv.slice(2);
+  try {
+    if (list === '--list-clones') {
+      process.stdout.write(`${JSON.stringify(discoverLocalRepositories(configuredPaths(itemId)))}\n`);
+    } else {
+      if (!list?.trim()) throw new Error('Missing list.');
+      if (!itemId?.trim()) throw new Error('Missing item ID.');
+      process.stdout.write(`${JSON.stringify(await result(configuredPaths(paths), list, itemId))}\n`);
+    }
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
   }
-} catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-  process.exitCode = 1;
 }
