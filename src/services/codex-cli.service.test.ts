@@ -113,7 +113,7 @@ test('local CLI uses the same default or explicit directory for -C and cwd', asy
     const expectedDirectory = directory || projectRoot;
     const provider = new CodexCliService({
       environment,
-      
+
       spawnImpl: (file, args, options) => {
         assert.equal(file, 'codex');
         assert.equal(options.cwd, expectedDirectory);

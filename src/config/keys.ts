@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PROJECT_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-export const DEFAULT_TIMEOUT_MS = 1_800_000;
+export const DEFAULT_TIMEOUT_MS = 3_600_000;
 export const MAX_TIMEOUT_MS = 3_600_000;
 export const HTTP_REQUEST_TIMEOUT_MS = 120_000;
 export const MAX_HTTP_BODY_BYTES = 65_536;

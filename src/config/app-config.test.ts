@@ -44,7 +44,7 @@ test('configuration preserves host CLI environment without injecting .env secret
   assert.equal(config.providerOptions.directory, projectRoot);
   assert.equal(config.http.token, 'test-token-'.repeat(4));
   assert.equal(config.execution.maxConcurrent, 1);
-  assert.equal(config.execution.timeoutMs, 1_800_000);
+  assert.equal(config.execution.timeoutMs, 3_600_000);
   assert.equal(config.langfuse.projectId, 'agent-workflows');
 });
 
@@ -87,4 +87,11 @@ test('configuration rejects unsupported providers before serving requests', (t) 
       assert.ok(result.stderr.includes(`Unknown AI_PROVIDER: ${provider}`), result.stderr);
     }
   }
+});
+
+
+test('configuration accepts a valid request timeout override', (t) => {
+  const result = readConfig(envFile(t, 'REQUEST_TIMEOUT_MS=120000\n'));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).execution.timeoutMs, 120_000);
 });

@@ -179,7 +179,7 @@ if (args[0] === 'api' && args.includes('--variable')) {
       'LANGFUSE_SECRET_KEY=test-secret',
       `SECRET_BRIDGE_TOKEN=${Buffer.from(token).toString('base64')}`,
       `BRIDGE_PORT=${port}`,
-      
+
     ].join('\n'));
 
     cpSync(fileURLToPath(new URL('.', import.meta.url)), join(directory, 'src'), { recursive: true });
@@ -278,3 +278,20 @@ if (args[0] === 'api' && args.includes('--variable')) {
     assert.deepEqual(await failedProject.json(), { error: 'script_failed' });
   });
 }
+
+
+test('Kestra inference deadlines leave time for connection, traces and response', () => {
+  const conversation = readFileSync(new URL('../orchestration/conversation.yaml', import.meta.url), 'utf8');
+  for (const [yaml, taskId, endId] of [
+    [flow, 'work', 'is-success'],
+    [conversation, 'process-message', 'publish-reply'],
+  ]) {
+    const task = yaml.slice(yaml.indexOf(`- id: ${taskId}\n`), yaml.indexOf(`- id: ${endId}\n`));
+    assert.match(task, /"timeoutMs": 3600000/);
+    const taskMinutes = Number(task.match(/timeout: PT(\d+)M/)?.[1]);
+    const readMinutes = Number(task.match(/readIdleTimeout: PT(\d+)M/)?.[1]);
+    const connectSeconds = Number(task.match(/connectTimeout: PT(\d+)S/)?.[1]);
+    assert.ok(readMinutes * 60_000 > 3_600_000 + 5_000);
+    assert.ok(taskMinutes * 60_000 > readMinutes * 60_000 + connectSeconds * 1_000);
+  }
+});

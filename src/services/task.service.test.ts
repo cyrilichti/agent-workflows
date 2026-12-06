@@ -239,3 +239,35 @@ test('shutdown cancellation reaches the running provider and returns an unknown 
   f.service.cancelActiveTask();
   assert.equal((await next).status, 'unknown');
 });
+
+
+test('request timeout overrides the configured deadline and returns a traced result', async () => {
+  const timeouts: number[] = [];
+  let traces = 0;
+  const f = fixture({
+    timeoutMs: 40,
+    trace: async () => { traces++; },
+    provider: { generate: (_prompt, { signal }) => new Promise((_resolve, reject) => {
+      const started = performance.now();
+      signal.addEventListener('abort', () => {
+        timeouts.push(performance.now() - started);
+        reject(new ProviderError('timeout', 'Expired'));
+      }, { once: true });
+    }) },
+  });
+  // AbortSignal.timeout does not keep the event loop alive by itself.
+  const keepAlive = setInterval(() => {}, 1_000);
+  try {
+    for (const timeoutMs of [undefined, 200]) {
+      const result = await f.service.executeTask({ ...input, ...(timeoutMs ? { timeoutMs } : {}) });
+      assert.equal(result.status, 'unknown');
+      assert.equal(result.error?.code, 'timeout');
+      assert.equal(result.traceStatus, 'accepted');
+    }
+    assert.ok(timeouts[0]! >= 30);
+    assert.ok(timeouts[1]! >= 180);
+    assert.equal(traces, 2);
+  } finally {
+    clearInterval(keepAlive);
+  }
+});
