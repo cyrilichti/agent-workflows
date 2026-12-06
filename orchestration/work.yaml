@@ -197,14 +197,14 @@ tasks:
                             "trace": {"name": "agent-workflows.work.work", "observationName": "work", "tags": ["work"], "sessionId": execution.id},
                             "prompt": "Execute /work for item " ~ fromJson(fromJson(outputs.next.body).stdout).id ~ ".",
                             "directory": fromJson(fromJson(outputs.project.body).stdout).path,
-                            "timeoutMs": 3585000
+                            "timeoutMs": 3600000
                           } | toJson }}
-                        timeout: PT1H
+                        timeout: PT62M
                         options:
                           allowFailed: true
                           timeout:
                             connectTimeout: PT5S
-                            readIdleTimeout: PT59M55S
+                            readIdleTimeout: PT61M
                       - id: is-success
                         type: io.kestra.plugin.core.flow.Switch
                         description: |

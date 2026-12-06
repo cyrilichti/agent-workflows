@@ -11,9 +11,8 @@ export const appConfig = {
   providerOptions: {
     model: env.AI_MODEL || undefined,
     workspace: env.CODEX_WORKSPACE_ID,
-    executable: env.CODEX_BIN || 'codex',
     environment: { ...process.env },
-    directory: env.CODEX_WORKING_DIRECTORY || PROJECT_ROOT,
+    directory: PROJECT_ROOT,
   },
   http: {
     host: env.BRIDGE_HOST || '127.0.0.1',
@@ -21,7 +20,6 @@ export const appConfig = {
     token: Buffer.from(env.SECRET_BRIDGE_TOKEN ?? '', 'base64').toString('utf8'),
   },
   execution: {
-    enabled: env.INFERENCE_ENABLED === 'true',
     maxConcurrent: Number(env.INFERENCE_CONCURRENCY || 1),
     timeoutMs: Number(env.REQUEST_TIMEOUT_MS || DEFAULT_TIMEOUT_MS),
   },

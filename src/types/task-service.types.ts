@@ -8,12 +8,11 @@ export type TaskServiceOptions = {
   trace: (outcome: TaskEntity) => Promise<void>;
   publicUrl: string;
   projectId: string;
-  enabled: boolean;
   timeoutMs?: number;
   maxConcurrent?: number;
 };
 
 export type TaskExecutionOptions = Pick<
   TaskServiceOptions,
-  'provider' | 'providerName' | 'model' | 'enabled' | 'timeoutMs' | 'maxConcurrent'
+  'provider' | 'providerName' | 'model' | 'timeoutMs' | 'maxConcurrent'
 >;

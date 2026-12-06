@@ -106,7 +106,7 @@ tasks:
             ~ ((fromJson(fromJson(outputs['begin-inference'].body).stdout).continuation ?? '') == '' ? "." :
               " and continuation " ~ fromJson(fromJson(outputs['begin-inference'].body).stdout).continuation ~ "."),
           "directory": ".",
-          "timeoutMs": 3300000,
+          "timeoutMs": 3600000,
           "trace": {
             "name": "conversation",
             "observationName": "answer-message",
@@ -114,12 +114,12 @@ tasks:
             "sessionId": trigger.body.session_id
           }
       } | toJson }}
-    timeout: PT56M
+    timeout: PT62M
     options:
       allowFailed: true
       timeout:
         connectTimeout: PT5S
-        readIdleTimeout: PT55M30S
+        readIdleTimeout: PT61M
   - id: publish-reply
     type: io.kestra.plugin.core.http.Request
     description: |

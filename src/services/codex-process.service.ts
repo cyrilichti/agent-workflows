@@ -15,7 +15,7 @@ export class CodexProcessService {
 
   execute(context: CodexRunContext, signal: AbortSignal, options: CodexProviderOptions): Promise<TaskResultEntity> {
     const spawnImpl = options.spawnImpl ?? spawn;
-    const child = spawnImpl(options.executable ?? 'codex', this.commands.build(options, context.directory), {
+    const child = spawnImpl('codex', this.commands.build(options, context.directory), {
       cwd: context.directory, detached: true, stdio: ['pipe', 'pipe', 'ignore'],
       env: { ...(options.environment ?? process.env) },
     });

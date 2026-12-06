@@ -8,12 +8,12 @@ export type SpawnProcess = (
 ) => ChildProcessByStdio<Writable, Readable, null>;
 
 export type ProviderOptions = {
-  model?: string | undefined; workspace?: string | undefined; executable?: string | undefined;
+  model?: string | undefined; workspace?: string | undefined;
   environment?: NodeJS.ProcessEnv | undefined; directory?: string | undefined;
 };
 
 export type CodexProviderOptions = {
-  model?: string | undefined; workspace?: string | undefined; executable?: string | undefined;
+  model?: string | undefined; workspace?: string | undefined;
   environment?: NodeJS.ProcessEnv | undefined; directory?: string | undefined; spawnImpl?: SpawnProcess;
 };
 

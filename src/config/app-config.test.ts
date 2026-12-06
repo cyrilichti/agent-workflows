@@ -43,9 +43,8 @@ test('configuration preserves host CLI environment without injecting .env secret
   assert.equal(config.model, 'host-model');
   assert.equal(config.providerOptions.directory, projectRoot);
   assert.equal(config.http.token, 'test-token-'.repeat(4));
-  assert.equal(config.execution.enabled, false);
   assert.equal(config.execution.maxConcurrent, 1);
-  assert.equal(config.execution.timeoutMs, 1_800_000);
+  assert.equal(config.execution.timeoutMs, 3_600_000);
   assert.equal(config.langfuse.projectId, 'agent-workflows');
 });
 
@@ -58,14 +57,6 @@ test('configuration rejects invalid execution settings', (t) => {
   const config = JSON.parse(result.stdout);
   assert.equal(config.providerOptions.directory, projectRoot);
   assert.equal(JSON.parse(readConfig(envFile(t, 'INFERENCE_CONCURRENCY=10\n')).stdout).execution.maxConcurrent, 10);
-  const projectConfig = readConfig(envFile(t, 'CODEX_WORKING_DIRECTORY=/host/project with spaces\n'));
-  assert.equal(JSON.parse(projectConfig.stdout).providerOptions.directory, '/host/project with spaces');
-});
-
-test('empty working directory defaults to the project root outside the launch directory', (t) => {
-  const result = readConfig(envFile(t, 'CODEX_WORKING_DIRECTORY=\n'));
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).providerOptions.directory, projectRoot);
 });
 
 test('deployment environment is passed to tracing configuration', (t) => {
@@ -96,4 +87,11 @@ test('configuration rejects unsupported providers before serving requests', (t) 
       assert.ok(result.stderr.includes(`Unknown AI_PROVIDER: ${provider}`), result.stderr);
     }
   }
+});
+
+
+test('configuration accepts a valid request timeout override', (t) => {
+  const result = readConfig(envFile(t, 'REQUEST_TIMEOUT_MS=120000\n'));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).execution.timeoutMs, 120_000);
 });
