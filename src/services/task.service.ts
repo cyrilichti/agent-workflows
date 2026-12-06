@@ -1,5 +1,4 @@
 import { TaskResponseBuilder } from '../builders/task-response.builder.ts';
-import { HealthEntity } from '../entities/health.entity.ts';
 import { TaskInputEntity } from '../entities/task-input.entity.ts';
 import type { TaskResponseEntity } from '../entities/task-response.entity.ts';
 import type { TaskServiceOptions } from '../types/task-service.types.ts';
@@ -20,10 +19,6 @@ export class TaskService {
     this.options = { ...options };
     this.execution = new TaskExecutionService(options);
     this.traces = new TaskTraceService(options.trace);
-  }
-
-  getHealth(): HealthEntity {
-    return new HealthEntity(this.options.providerName, this.options.enabled);
   }
 
   cancelActiveTask(): void {

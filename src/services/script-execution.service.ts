@@ -5,7 +5,6 @@ import { PROJECT_ROOT } from '../config/keys.ts';
 import { HttpError } from '../core/errors/http.error.ts';
 import { ProcessGroupService } from '../core/services/process-group.service.ts';
 
-export type ScriptInput = { path: string; args?: string[] };
 export type ScriptOutput = { stdout: string; stderr: string };
 
 export class ScriptExecutionService {
