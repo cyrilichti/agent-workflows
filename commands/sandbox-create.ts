@@ -41,7 +41,7 @@ function localBuildContext(service: any): string | undefined {
   return typeof context === 'string' && !/^(?:[a-z][a-z0-9+.-]*:|git@)/i.test(context) ? context : undefined;
 }
 
-export function composePaths(model: Compose): string[] {
+function composePaths(model: Compose): string[] {
   const paths: string[] = [];
   for (const service of Object.values<any>(model.services ?? {})) {
     const context = localBuildContext(service);

@@ -13,66 +13,46 @@ export class CodexEventService {
   private readonly items = new CodexEventItemBuilder();
   private readonly validator: Validator<CodexRawEvent> = new CodexEventValidator();
 
-  summarize(jsonl: string, options: CodexSummaryOptions): CodexSummary {
+  analyze(jsonl: string, options: CodexSummaryOptions):
+    { summary: CodexSummary; result: TaskResultEntity; failure?: never } |
+    { summary: CodexSummary; failure: ProviderError; result?: never } {
     const eventCounts: Record<string, number> = {};
     const items: CodexEventItem[] = [];
-    let usage = null;
+    let summaryUsage = null;
     let threadId = null;
     let malformedLines = 0;
-
-    for (const line of jsonl.split('\n').filter(Boolean)) {
-      const event = this.json.parseOrNull(line);
-      try {
-        this.validator.validate(event);
-      } catch {
-        malformedLines++;
-        continue;
-      }
-      eventCounts[event.type] = (eventCounts[event.type] ?? 0) + 1;
-      if (event.type === 'thread.started') threadId = event.thread_id ?? null;
-      if (event.type === 'turn.completed') usage = event.usage ?? null;
-      const item = this.items.build(event, options.itemCompletedAt?.[items.length]);
-      if (item) items.push(item);
-    }
-
-    return {
-      schemaVersion: 2,
-      traceId: options.traceId,
-      phase: options.phase ?? null,
-      requestId: options.requestId ?? null,
-      threadId,
-      model: options.model,
-      promptCharacters: options.prompt.length,
-      jsonlBytes: Buffer.byteLength(jsonl),
-      usage,
-      eventCounts,
-      malformedLines,
-      items,
-      measurementNote: 'Only turn.completed.usage is a token count. Character counts are context-size indicators, not attributable billed tokens.',
-    };
-  }
-
-  parseTurnResult(jsonl: string, model: string): TaskResultEntity {
     let output = '';
     let requestId;
     let usage: TokenUsage | undefined;
     let completed = false;
+    let failure: ProviderError | undefined;
+
     for (const line of jsonl.split('\n').filter(Boolean)) {
       const event = this.json.parseOrNull(line);
       try {
         this.validator.validate(event);
       } catch (error) {
+        if (!(error instanceof ProviderError)) throw error;
+        malformedLines++;
         const raw = isRecord(event) ? event : null;
         if (raw?.type === 'turn.completed' || raw?.type === 'turn.failed' ||
             (raw?.type === 'item.completed' && isRecord(raw.item) && raw.item.type === 'agent_message')) {
-          throw error;
+          failure ??= error;
         }
         continue;
       }
+      eventCounts[event.type] = (eventCounts[event.type] ?? 0) + 1;
+      if (event.type === 'thread.started') threadId = event.thread_id ?? null;
+      if (event.type === 'turn.completed') summaryUsage = event.usage ?? null;
+      const item = this.items.build(event, options.itemCompletedAt?.[items.length]);
+      if (item) items.push(item);
+
+      // Result errors stop result interpretation, but all events still contribute to the summary.
+      if (failure) continue;
       if (event.type === 'thread.started') requestId = event.thread_id;
       if (event.type === 'item.completed' && event.item?.type === 'agent_message') output = event.item.text ?? '';
       if (event.type === 'turn.failed') {
-        throw new ProviderError('codex_error', 'Codex failed. Check authentication, model access and quota. No fallback was attempted.');
+        failure = new ProviderError('codex_error', 'Codex failed. Check authentication, model access and quota. No fallback was attempted.');
       }
       if (event.type === 'turn.completed') {
         completed = true;
@@ -85,10 +65,27 @@ export class CodexEventService {
         }
       }
     }
+
+    const summary: CodexSummary = {
+      schemaVersion: 2,
+      traceId: options.traceId,
+      phase: options.phase ?? null,
+      requestId: options.requestId ?? null,
+      threadId,
+      model: options.model,
+      promptCharacters: options.prompt.length,
+      jsonlBytes: Buffer.byteLength(jsonl),
+      usage: summaryUsage,
+      eventCounts,
+      malformedLines,
+      items,
+      measurementNote: 'Only turn.completed.usage is a token count. Character counts are context-size indicators, not attributable billed tokens.',
+    };
     if (!completed || !output) {
-      throw new ProviderError('invalid_output', 'Codex did not complete a text response.');
+      failure ??= new ProviderError('invalid_output', 'Codex did not complete a text response.');
     }
-    return new TaskResultEntity({ text: output, model, requestId, usage });
+    if (failure) return { summary, failure };
+    return { summary, result: new TaskResultEntity({ text: output, model: options.model, requestId, usage }) };
   }
 
   isItemCompletion(line: string): boolean {

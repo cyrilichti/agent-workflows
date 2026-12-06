@@ -45,7 +45,8 @@ If a project convention could affect the deliverables, use the `guidelines`
 skill’s `find` mode before deciding what to deliver.
 
 Before choosing an approach, open the project's `memory/adr/index.md`.
-Read the linked architecture decision records (ADRs) relevant to the work.
+Match the index entries' consultation criteria against the task and affected
+components, then open the matching architecture decision records (ADRs).
 Follow `Superseded by` links and apply only ADRs with status `Accepted`.
 Resolve conflicts through Step 3 before approval.
 
@@ -194,4 +195,6 @@ status to `Superseded by` with a link to the new ADR. Link back from the new
 ADR.
 
 Add one relative link per new ADR to `memory/adr/index.md`, using its title
-as the link text.
+as the link text. Follow it with one sentence describing the changes or
+components that warrant consulting the ADR. When superseding an ADR, update
+its index entry to state that it is superseded and link to the replacement.

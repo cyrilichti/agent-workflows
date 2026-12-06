@@ -7,10 +7,11 @@ export class CodexCompletionService {
   private readonly events = new CodexEventService();
 
   complete(context: CodexRunContext, state: CodexRunState, model: string, code: number | null): TaskResultEntity {
-    const summary = state.output ? this.events.summarize(state.output, {
+    const analysis = this.events.analyze(state.output, {
       traceId: context.traceId, phase: context.phase, requestId: context.requestId,
       model, prompt: context.prompt, itemCompletedAt: state.itemCompletedAt,
-    }) : undefined;
+    });
+    const summary = state.output ? analysis.summary : undefined;
     if (state.failure) {
       state.failure.codexSummary = summary;
       throw state.failure;
@@ -20,13 +21,11 @@ export class CodexCompletionService {
       error.codexSummary = summary;
       throw error;
     }
-    try {
-      const result = this.events.parseTurnResult(state.output, model);
-      result.codexSummary = summary;
-      return result;
-    } catch (error) {
-      if (error instanceof ProviderError) error.codexSummary = summary;
-      throw error;
+    if (analysis.failure) {
+      analysis.failure.codexSummary = summary;
+      throw analysis.failure;
     }
+    analysis.result.codexSummary = summary;
+    return analysis.result;
   }
 }

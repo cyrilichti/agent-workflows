@@ -10,18 +10,21 @@ export class CodexOutputCaptureService {
   private readonly termination = new ProcessGroupService();
 
   append(child: ChildProcess, state: CodexRunState, chunk: string): void {
+    if (state.failure?.code === 'output_limit') return;
+    const chunkBytes = Buffer.byteLength(chunk);
+    if (chunkBytes > MAX_CODEX_OUTPUT_BYTES - state.outputBytes) {
+      state.failure = new ProviderError('output_limit', 'Codex output exceeded the local limit.');
+      this.termination.terminate(child);
+      return;
+    }
     state.output += chunk;
-    state.outputBytes += Buffer.byteLength(chunk);
+    state.outputBytes += chunkBytes;
     state.pendingLine += chunk;
     let newline = state.pendingLine.indexOf('\n');
     while (newline !== -1) {
       this.recordItemCompletion(state, state.pendingLine.slice(0, newline));
       state.pendingLine = state.pendingLine.slice(newline + 1);
       newline = state.pendingLine.indexOf('\n');
-    }
-    if (state.outputBytes > MAX_CODEX_OUTPUT_BYTES) {
-      state.failure = new ProviderError('output_limit', 'Codex output exceeded the local limit.');
-      this.termination.terminate(child);
     }
   }
 

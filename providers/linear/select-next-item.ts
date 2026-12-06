@@ -101,10 +101,14 @@ export function fetchCandidates() {
   return response.data.issues.nodes.map(issue => {
     let labels = issue.labels;
     const names = labels.nodes.map(label => label.name);
+    const seen = new Set<string>();
     while (labels.pageInfo.hasNextPage) {
+      const after = labels.pageInfo.endCursor;
+      if (!after || seen.has(after)) throw new Error('Linear issue label pagination did not advance.');
+      seen.add(after);
       const page = queryLinear<{ data: { issue: { labels: Labels } } }>(remainingLabelsQuery, {
         id: issue.id,
-        after: labels.pageInfo.endCursor,
+        after,
       });
       labels = page.data.issue.labels;
       names.push(...labels.nodes.map(label => label.name));

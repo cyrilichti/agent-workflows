@@ -53,7 +53,7 @@ function sameBody(left: string, right: string): boolean {
   return left.replace(/[\r\n]+$/, '') === right.replace(/[\r\n]+$/, '');
 }
 
-export function updateRequest(context: Context) {
+function updateRequest(context: Context) {
   let stage = 'validate_context';
   let request: Request | undefined;
   try {

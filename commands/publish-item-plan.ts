@@ -1,30 +1,25 @@
 import { formatPlanComment as linear } from '../providers/linear/publish-item-plan.ts';
 import { formatPlanComment as clickup } from '../providers/clickup/publish-item-plan.ts';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { publishItemComment } from './publish-item-comment.ts';
+import { publishItemComment, type Run } from './publish-item-comment.ts';
+import { approvedPlanMarker } from './read-item-plan.ts';
 import { resolveItemProvider } from './resolve-item-provider.ts';
 
 type Provider = 'linear' | 'clickup';
 type Input = { item_id: string; plan_path: string };
-type Run = (program: string, args: string[], input?: string) => string;
 type Read = (path: string) => string;
 
-const runCli: Run = (program, args, input) => execFileSync(program, args, {
-  encoding: 'utf8', input, maxBuffer: 32 * 1024 * 1024,
-});
 const readPlan: Read = path => readFileSync(path, 'utf8');
 
 const adapters = { linear, clickup };
 
 export function formatPlanComment(provider: Provider, content: string): string {
-  const marker = 'Agent-Workflows-Approved-Plan:\n\n';
-  return adapters[provider](marker, content);
+  return adapters[provider](approvedPlanMarker, content);
 }
 
 export function publishItemPlan(provider: Provider, input: Input,
-  run: Run = runCli, read: Read = readPlan) {
+  run?: Run, read: Read = readPlan) {
   if (!input.item_id?.trim() || !input.plan_path?.trim()) {
     throw new Error('Official item ID and approved plan path are required.');
   }
