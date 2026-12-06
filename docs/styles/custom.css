@@ -1071,7 +1071,7 @@ site-search dialog::backdrop {
 .landing-memory > img {
   display: block;
   width: 100%;
-  max-width: 32rem;
+  max-width: 20rem;
   height: auto;
   margin: 0;
   justify-self: center;

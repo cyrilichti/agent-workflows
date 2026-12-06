@@ -172,7 +172,7 @@ hero:
       <h2 id="memory-title">Stop repeating the same decisions.</h2>
       <p>Your team’s conventions and architecture decisions live in the repository. Agents consult them when planning and implementing work, so you don’t have to explain the same decisions on every ticket.</p>
     </div>
-    <img src="/agent-workflows/project-memory.png" alt="Isometric coding agent with two floppy disks labeled Guidelines and ADR." width="1200" height="984" loading="lazy" decoding="async" />
+    <img src="/agent-workflows/project-memory.png" alt="Isometric coding agent with two floppy disks labeled Guidelines and ADR." width="800" height="656" loading="lazy" decoding="async" />
   </section>
 
   <section class="landing-cta">
