@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -227,7 +227,7 @@ if (args[0] === 'api' && args.includes('--variable')) {
     const unauthorized = await fetch(url, { method: 'POST', body: 'Hello', signal: AbortSignal.timeout(3_000) });
     assert.equal(unauthorized.status, 401);
     const scriptRequest = (path: string, args: string[] = []) => fetch(`${url}/scripts`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Connection: 'close' },
       body: JSON.stringify({ path: `${commandsDirectory}/${path}`, args }), signal: AbortSignal.timeout(3_000),
     });
     const projectRequest = (list: string) => scriptRequest('resolve-local-project-directory.ts', [list, 'issue-1']);
@@ -275,5 +275,36 @@ if (args[0] === 'api' && args.includes('--variable')) {
     const failedProject = await projectRequest('Boutique');
     assert.equal(failedProject.status, 502);
     assert.deepEqual(await failedProject.json(), { error: 'script_failed' });
+
+    const started = join(directory, 'script-started');
+    const survived = join(directory, 'script-survived');
+    const grandchild = `require('fs').writeFileSync(${JSON.stringify(started)}, String(process.pid));
+      setTimeout(() => require('fs').writeFileSync(${JSON.stringify(survived)}, 'alive'), 600);`;
+    writeFileSync(join(commands, 'wait.ts'), `
+      import { spawn } from 'node:child_process';
+      spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'ignore' });
+      setInterval(() => {}, 1000);
+    `);
+    const running = scriptRequest('wait.ts');
+    const deadline = Date.now() + 2_000;
+    while (!existsSync(started) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.ok(existsSync(started), 'Script descendant must be running before shutdown');
+    child.kill('SIGTERM');
+    const cancelled = await running;
+    assert.equal(cancelled.status, 503);
+    assert.deepEqual(await cancelled.json(), { error: 'script_cancelled' });
+    await Promise.race([
+      closed,
+      new Promise((_, reject) => {
+        const timer = setTimeout(() => reject(new Error('Bridge did not stop promptly')), 2_000);
+        closed.then(() => clearTimeout(timer));
+      }),
+    ]);
+    await new Promise(resolve => setTimeout(resolve, 700));
+    assert.equal(existsSync(survived), false);
+    assert.throws(() => process.kill(Number(readFileSync(started, 'utf8')), 0), { code: 'ESRCH' });
+
   });
 }
