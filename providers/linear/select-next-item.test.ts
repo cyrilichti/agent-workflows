@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { fetchCandidates } from './select-next-item.ts';
 
 test('Linear adapter checks incoming blockers across pages and fetches remaining labels', (t) => {
@@ -70,4 +72,52 @@ cat "$LINEAR_TEST_ROOT/response-$count.json"
   assert.deepEqual(readFileSync(join(directory, 'args-3'), 'utf8').trim().split('\n'),
     ['--no-input', 'api', '--variables-json', JSON.stringify({ id: 'issue-1', after: 'relation-1' })]);
   assert.match(readFileSync(join(directory, 'query-3'), 'utf8'), /NextIssueBlockers/);
+});
+
+for (const cursors of [[null], [''], ['cursor-1', 'cursor-2', 'cursor-1']]) {
+  test(`Linear label pagination rejects invalid cursors ${JSON.stringify(cursors)} before fetching again`, t => {
+    let calls = 0;
+    const labels = (endCursor: string | null) => ({
+      nodes: [], pageInfo: { hasNextPage: true, endCursor },
+    });
+    const cli = t.mock.method(childProcess, 'execFileSync', () => {
+      const index = calls++;
+      if (index >= cursors.length) throw new Error('Unexpected extra fetch.');
+      return JSON.stringify(index === 0
+        ? { data: { issues: { nodes: [{ id: 'issue-1', labels: labels(cursors[index]!) }] } } }
+        : { data: { issue: { labels: labels(cursors[index]!) } } });
+    });
+    syncBuiltinESMExports();
+    t.after(() => {
+      cli.mock.restore();
+      syncBuiltinESMExports();
+    });
+
+    assert.throws(() => fetchCandidates(), /Linear issue label pagination did not advance\./);
+    assert.equal(calls, cursors.length);
+  });
+}
+
+test('Linear label cursors are tracked separately for each issue', t => {
+  let calls = 0;
+  const cli = t.mock.method(childProcess, 'execFileSync', () => {
+    calls++;
+    return JSON.stringify(calls === 1
+      ? { data: { issues: { nodes: ['issue-1', 'issue-2'].map(id => ({
+        id, title: id, url: id, updatedAt: '2026-01-02T00:00:00Z', project: null,
+        labels: { nodes: [], pageInfo: { hasNextPage: true, endCursor: 'shared-cursor' } },
+        inverseRelations: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+      })) } } }
+      : { data: { issue: { labels: {
+        nodes: [{ name: 'agent-planned' }], pageInfo: { hasNextPage: false, endCursor: null },
+      } } } });
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    cli.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  assert.deepEqual(fetchCandidates().map(candidate => candidate.labels), [['agent-planned'], ['agent-planned']]);
+  assert.equal(calls, 3);
 });

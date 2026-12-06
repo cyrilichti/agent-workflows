@@ -14,6 +14,7 @@ function run(t: TestContext, ...args: string[]) {
   for (const file of [
     'commands/cleanup.ts', 'commands/cleanup-clone.ts', 'commands/cleanup-remote.ts',
     'commands/read-item.ts', 'commands/resolve-item-provider.ts',
+    'providers/item-destination.ts',
     'providers/clickup/read-item.ts', 'providers/linear/read-item.ts',
     'providers/clickup/cleanup-items.ts', 'providers/linear/cleanup-items.ts',
     'providers/cleanup-request.ts', 'providers/github/cleanup-request.ts',

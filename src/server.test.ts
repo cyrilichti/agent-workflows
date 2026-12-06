@@ -140,6 +140,7 @@ for (const commandsDirectory of ['commands', '.agents/commands']) {
       mkdirSync(path, { recursive: true });
       copyFileSync(fileURLToPath(new URL(`../providers/${provider}/read-item.ts`, import.meta.url)), join(path, 'read-item.ts'));
     }
+    copyFileSync(fileURLToPath(new URL('../providers/item-destination.ts', import.meta.url)), join(linearProvider, '..', 'item-destination.ts'));
     copyFileSync(fileURLToPath(new URL('../providers/linear/select-next-item.ts', import.meta.url)), join(linearProvider, 'select-next-item.ts'));
     writeFileSync(join(directory, 'agent-workflows.yaml'), 'item:\n  provider: linear\n');
     const repository = join(directory, 'boutique');
