@@ -5,7 +5,7 @@ import { publishStoredReply, type ConversationPublisher } from './conversation-a
 import { conversationDirectory, conversationQueueDirectory, identifier } from './conversation-files.ts';
 import {
   admitMessage, beginConversationInference, finishConversationMessage, parseMessageReference,
-  type Continuation, type ConversationEvent, type QueueKey,
+  type Continuation, type ConversationEvent, type ThreadKey,
 } from './conversation-queue.ts';
 import { processingWebhook, wakeNextConversationMessage } from './resume-conversation-messages.ts';
 
@@ -56,7 +56,7 @@ export function readConversationReply(answer: string | undefined): { reply?: str
   return { reply, next };
 }
 
-async function wakeNextMessage(queue: QueueKey) {
+async function wakeNextMessage(queue: ThreadKey) {
   const webhook = processingWebhook(process.env.KESTRA_CONVERSATION_URL || 'http://127.0.0.1:3000',
     requiredEnv('SECRET_CONVERSATION_WEBHOOK_KEY'));
   return await wakeNextConversationMessage(webhook, conversationQueueDirectory, queue) === 'started';
@@ -86,14 +86,14 @@ async function run(operation: string | undefined, input: Record<string, unknown>
   if (operation === 'publish') {
     const { reference, attempt, answer } = readConversationWork(input, provider);
     const { reply, next } = readConversationReply(answer);
-    const status = await finishConversationMessage(conversationQueueDirectory, reference, attempt, reply,
+    const result = await finishConversationMessage(conversationQueueDirectory, reference, attempt, reply,
       (message, path) => publishStoredReply(message, path, {
         historyDirectory: conversationDirectory,
         botUserId, botToken: requiredEnv('CONVERSATION_BOT_TOKEN'),
         providerUrl: requiredEnv('CONVERSATION_PROVIDER_URL').replace(/\/$/, ''),
       }, adapter.publishConversationReply), next);
-    const started = (status === 'published' || status === 'continued') && await wakeNextMessage(reference);
-    return { status, started };
+    const started = 'thread' in result && await wakeNextMessage(result.thread);
+    return { status: result.status, started };
   }
 
   if (operation === 'begin-inference' || operation === 'begin-continuation') {

@@ -47,9 +47,9 @@ test('records the reply once and reconciles uncertain delivery with a stable rep
     if (posts.size === 1) throw new Error('Lost connection after publication');
     return Response.json({ success: true, message: { ...reply, u: { _id: 'Agent' } } });
   };
-  const complete = (event: typeof message, attempt: string, answer?: string) =>
-    finishConversationMessage(queueDirectory, event, attempt, answer,
-      (record, path) => publishStoredReply(record, path, config, publishConversationReply, fetchImpl));
+  const complete = async (event: typeof message, attempt: string, answer?: string) =>
+    (await finishConversationMessage(queueDirectory, event, attempt, answer,
+      (record, path) => publishStoredReply(record, path, config, publishConversationReply, fetchImpl))).status;
 
   const first = claimNextConversationMessage(queueDirectory, message);
   assert.ok(first?.needsInference);
@@ -104,7 +104,7 @@ test('publishes the acknowledgment before waking the same message and records bo
   const recovery = claimNextConversationMessage(queue, event)!;
   assert.equal(recovery.needsInference, false);
   assert.equal(recovery.continuation, undefined);
-  assert.equal(await finishConversationMessage(queue, event, recovery.attempt, undefined, publish), 'continued');
+  assert.equal((await finishConversationMessage(queue, event, recovery.attempt, undefined, publish)).status, 'continued');
   let resumedAttempt = '';
   assert.equal(await wakeNextConversationMessage('https://kestra.test', queue, event, async (_url, init) => {
     const body = JSON.parse(String(init?.body));
@@ -117,18 +117,18 @@ test('publishes the acknowledgment before waking the same message and records bo
   assert.deepEqual(await beginConversationInference(queue, event, resumedAttempt), { continuation: 'prepare' });
   assert.deepEqual(readConversation(queue, root, messageReference(event)),
     { status: 'ready', text: 'Original request', history: '', continuation: 'prepare', context: { ticket: 'T-1' } });
-  assert.equal(await finishConversationMessage(queue, event, resumedAttempt, 'Which project?', publish), 'published');
+  assert.equal((await finishConversationMessage(queue, event, resumedAttempt, 'Which project?', publish)).status, 'published');
   assert.deepEqual([...replies.values()], ['Acknowledged', 'Which project?']);
   const history = readFileSync(historyPath(root, event), 'utf8');
   assert.equal(history.match(/### User/g)?.length, 1);
   assert.ok(history.includes('Acknowledged') && history.includes('Which project?'));
   const approval = claimNextConversationMessage(queue, event)!;
   assert.deepEqual(approval.event, later);
-  assert.equal(await finishConversationMessage(queue, later, approval.attempt, 'Work is in progress', publish, {
+  assert.equal((await finishConversationMessage(queue, later, approval.attempt, 'Work is in progress', publish, {
     point: 'execute', context: { plan: 'plan.md' }, failureReply: 'Work was interrupted.',
-  }), 'continued');
+  })).status, 'continued');
   const execution = claimNextConversationMessage(queue, later)!;
   assert.deepEqual(await beginConversationInference(queue, later, execution.attempt), { continuation: 'execute' });
-  assert.equal(await finishConversationMessage(queue, later, execution.attempt, 'Ready for review', publish), 'published');
+  assert.equal((await finishConversationMessage(queue, later, execution.attempt, 'Ready for review', publish)).status, 'published');
   assert.deepEqual([...replies.values()], ['Acknowledged', 'Which project?', 'Work is in progress', 'Ready for review']);
 });

@@ -24,7 +24,9 @@ test('wakes with the oldest eligible message in each queue and reports failed wa
       conversation_id: 'Room', thread_id: 'Thread', text: 'Question',
     });
   }
-  assert.ok(claimNextConversationMessage(directory, { platform: config.provider, user_id: 'Busy' })?.needsInference);
+  assert.ok(claimNextConversationMessage(directory, {
+    platform: config.provider, user_id: 'Busy', conversation_id: 'Room', thread_id: 'Thread',
+  })?.needsInference);
   await mkdir(join(root, 'bad-dir'), { recursive: true });
   const references: string[] = [];
   const result = await resumeConversationMessages(config, async (url, options) => {

@@ -1,16 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ensureDirectory, fileError, hasEventMarker, historyPath, identifier, pathKey, pendingFiles, readHistory, syncDirectory, tryLock, writeAtomic } from './conversation-files.ts';
 
 export type QueueKey = { platform: string; user_id: string };
+export type ThreadKey = QueueKey & { conversation_id: string; thread_id: string };
 export type MessageReference = QueueKey & { event_id: string };
-export type ConversationEvent = MessageReference & {
-  conversation_id: string;
-  thread_id: string;
-  text: string;
-};
+export type ConversationEvent = MessageReference & ThreadKey & { text: string };
 
 export type QueuedMessage = {
   sequence: number;
@@ -59,16 +56,33 @@ export function readPendingMessage(root: string, reference: MessageReference) {
   return { path, message };
 }
 
-function hasPendingThread(directory: string, event: ConversationEvent) {
-  return pendingFiles(directory).some(name => {
-    try {
-      const { event: queued } = JSON.parse(readFileSync(join(directory, name), 'utf8')) as QueuedMessage;
-      return queued.conversation_id === event.conversation_id && queued.thread_id === event.thread_id;
-    } catch (error) {
-      if (fileError(error, 'ENOENT')) return false;
-      throw error;
-    }
-  });
+function threadIdentity({ conversation_id, thread_id }: ThreadKey) {
+  return JSON.stringify([conversation_id, thread_id]);
+}
+
+function processingLock(key: ThreadKey) {
+  return 'processing-' + createHash('sha256').update(threadIdentity(key)).digest('hex');
+}
+
+function pendingHead(directory: string, key: ThreadKey) {
+  let head: { path: string; message: QueuedMessage } | undefined;
+  for (const name of pendingFiles(directory)) {
+    const path = join(directory, name);
+    const message = readPendingFile(path);
+    if (message && message.event.conversation_id === key.conversation_id && message.event.thread_id === key.thread_id &&
+        (!head || message.sequence < head.message.sequence)) head = { path, message };
+  }
+  return head;
+}
+
+export function pendingConversationThreads(root: string, key: QueueKey): ThreadKey[] {
+  const directory = pendingUserDirectory(root, key);
+  const threads = new Map<string, ThreadKey>();
+  for (const name of pendingFiles(directory)) {
+    const event = readPendingFile(join(directory, name))?.event;
+    if (event) threads.set(threadIdentity(event), event);
+  }
+  return [...threads.values()];
 }
 
 export async function admitMessage(root: string, historyDirectory: string, event: ConversationEvent, requiresExistingThread = false) {
@@ -87,7 +101,7 @@ export async function admitMessage(root: string, historyDirectory: string, event
         if (hasEventMarker(readHistory(history), event.event_id)) return 'completed';
         // Check for a pending opener before rechecking history, since it may
         // finish processing while the pending files are being scanned.
-        if (requiresExistingThread && !existsSync(history) && !hasPendingThread(pending, event) && !existsSync(history)) {
+        if (requiresExistingThread && !existsSync(history) && !pendingHead(pending, event) && !existsSync(history)) {
           return 'ignored';
         }
 
@@ -110,34 +124,24 @@ const CLAIM_DURATION_MS = 180_000;
 // This includes the inference timeout and time to publish the reply.
 const INFERENCE_CLAIM_MS = 3_720_000;
 
-async function waitForProcessingLock(directory: string) {
+async function waitForProcessingLock(directory: string, thread: ThreadKey) {
+  const lock = processingLock(thread);
   const deadline = performance.now() + 5000;
   while (true) {
-    const release = tryLock(directory, 'processing');
+    const release = tryLock(directory, lock);
     if (release) return release;
     if (performance.now() >= deadline) return;
     await delay(50);
   }
 }
 
-function pendingHead(root: string, key: QueueKey) {
-  const directory = pendingUserDirectory(root, key);
-  let head: { path: string; message: QueuedMessage } | undefined;
-  for (const name of pendingFiles(directory)) {
-    const path = join(directory, name);
-    const message = readPendingFile(path);
-    if (message && (!head || message.sequence < head.message.sequence)) head = { path, message };
-  }
-  return head;
-}
-
-export function claimNextConversationMessage(root: string, key: QueueKey, now = Date.now()) {
+export function claimNextConversationMessage(root: string, key: ThreadKey, now = Date.now()) {
   const directory = pendingUserDirectory(root, key);
   if (!existsSync(directory)) return;
-  const release = tryLock(directory, 'processing');
+  const release = tryLock(directory, processingLock(key));
   if (!release) return;
   try {
-    const head = pendingHead(root, key);
+    const head = pendingHead(directory, key);
     if (!head || (head.message.claim && head.message.claim.expiresAt > now)) return;
     const { message, path } = head;
     if (message.answer === undefined && message.resume?.started) {
@@ -156,9 +160,10 @@ export function claimNextConversationMessage(root: string, key: QueueKey, now = 
 }
 
 export async function beginConversationInference(root: string, reference: MessageReference, attempt: string, now = Date.now()) {
+  const thread = readPendingMessage(root, reference)?.message.event;
+  if (!thread) return;
   const directory = pendingUserDirectory(root, reference);
-  if (!existsSync(directory)) return;
-  const release = await waitForProcessingLock(directory);
+  const release = await waitForProcessingLock(directory, thread);
   if (!release) throw new Error('Conversation inference is busy.');
   try {
     const pending = readPendingMessage(root, reference);
@@ -183,14 +188,15 @@ export async function finishConversationMessage(
   answer: string | undefined,
   publish: (message: QueuedMessage, path: string) => Promise<void>,
   next?: Continuation,
-) {
+): Promise<{ status: 'skipped' | 'retry' } | { status: 'continued' | 'published'; thread: ThreadKey }> {
+  const thread = readPendingMessage(root, reference)?.message.event;
+  if (!thread) return { status: 'skipped' };
   const directory = pendingUserDirectory(root, reference);
-  if (!existsSync(directory)) return 'skipped';
-  const release = await waitForProcessingLock(directory);
+  const release = await waitForProcessingLock(directory, thread);
   if (!release) throw new Error('Conversation publication is busy.');
   try {
     const pending = readPendingMessage(root, reference);
-    if (!pending || pending.message.claim?.attempt !== attempt) return 'skipped';
+    if (!pending || pending.message.claim?.attempt !== attempt) return { status: 'skipped' };
     const { message, path } = pending;
     const reply = answer?.trim();
     if (message.answer === undefined && (reply || message.resume?.started)) {
@@ -201,7 +207,7 @@ export async function finishConversationMessage(
     if (message.answer === undefined) {
       delete message.claim;
       writeAtomic(path, JSON.stringify(message));
-      return 'retry';
+      return { status: 'retry' };
     }
 
     try {
@@ -219,11 +225,11 @@ export async function finishConversationMessage(
       delete message.attempted;
       delete message.claim;
       writeAtomic(path, JSON.stringify(message));
-      return 'continued';
+      return { status: 'continued', thread };
     }
     unlinkSync(path);
     syncDirectory(directory);
-    return 'published';
+    return { status: 'published', thread };
   } finally {
     release();
   }
