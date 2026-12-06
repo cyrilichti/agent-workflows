@@ -83,7 +83,7 @@ directly into `.env`.
 openssl rand -hex 32 | tr -d '\n' | openssl base64 -A
 ```
 
-Set `AI_PROVIDER=codex` and `INFERENCE_ENABLED=true`. Leave `AI_MODEL` empty
+Set `AI_PROVIDER=codex`. Leave `AI_MODEL` empty
 to use the model configured in your Codex CLI.
 
 ## Start the services
@@ -98,6 +98,17 @@ Then start the bridge **on the host machine**, under your usual user account
 ```bash
 npm start
 ```
+
+Inference is available as soon as the bridge starts. It launches `codex` from
+the host's `PATH` and uses the repository root as its default working directory.
+A `directory` supplied in an inference request takes priority. Script entrypoints
+are resolved from the repository root.
+
+`REQUEST_TIMEOUT_MS` defaults to `3600000` ms (one hour), including when absent
+from `.env`. A JSON request's `timeoutMs` overrides it. Both Conversation and
+Work send `timeoutMs: 3600000`; their HTTP read timeout is 61 minutes and their
+task timeout is 62 minutes, allowing time to connect, send traces, and return
+the bridge response.
 
 Keep the bridge running and restart it after editing `.env`. Kestra reaches
 the host bridge through `BRIDGE_URL`, which defaults to

@@ -36,6 +36,12 @@ During a correction, Conversation can acknowledge the request and continue
 automatically. It can also announce that work is starting after plan approval.
 A question that needs an answer or a final result ends the turn.
 
+`process-message` sends `timeoutMs: 3600000` for one hour of inference. Its HTTP
+read timeout is 61 minutes and its task timeout is 62 minutes, leaving time for
+connection, tracing, and the bridge response. The bridge launches `codex` from
+the host's `PATH` as soon as it starts. Conversation supplies `directory: "."`,
+which is resolved from the repository root used to launch the bridge.
+
 ## Configure conversations
 
 1. **Create the `agent` account.** Add it to the channels where it should reply.
