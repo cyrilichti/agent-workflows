@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { findMatches } from './search-items.ts';
+import { findMatches, searchItems } from './search-items.ts';
 
 test('normalizes spacing and returns the exact title before partial matches', t => {
   const cli = t.mock.method(childProcess, 'execFileSync', (program: string, args: string[]) => {
@@ -20,8 +20,10 @@ test('normalizes spacing and returns the exact title before partial matches', t 
     syncBuiltinESMExports();
   });
 
-  assert.deepEqual(findMatches('team atlas'), [
+  const expected = [
     { provider_id: 'exact', title: ' Team  Atlas ', status: 'open', destination: 'Sprint' },
     { provider_id: 'second-partial', title: 'Team Atlas North', status: null, destination: null },
-  ]);
+  ];
+  assert.deepEqual(searchItems('team atlas'), expected);
+  assert.deepEqual(findMatches('team atlas'), expected);
 });

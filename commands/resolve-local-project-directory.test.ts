@@ -36,6 +36,7 @@ function fixture(paths: string[]) {
     copyFileSync(resolve('providers', provider, 'read-item.ts'),
       join(root, 'providers', provider, 'read-item.ts'));
   }
+  copyFileSync(resolve('providers/item-destination.ts'), join(root, 'providers/item-destination.ts'));
   writeFileSync(join(root, 'agent-workflows.yaml'), 'item:\n  provider: linear\n');
   return {
     root,
@@ -289,6 +290,7 @@ test('orchestration can invoke the installed resolver directly', () => {
     mkdirSync(directory, { recursive: true });
     copyFileSync(resolve(`providers/${provider}/read-item.ts`), join(directory, 'read-item.ts'));
   }
+  copyFileSync(resolve('providers/item-destination.ts'), join(root, '.agents/providers/item-destination.ts'));
   const repo = join(root, 'example');
   repository(repo);
   try {

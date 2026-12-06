@@ -69,6 +69,7 @@ function fixture(provider: 'clickup' | 'linear') {
     'commands/resolve-item-provider.ts',
     'commands/transition-item-status.ts',
     'providers/clickup/transition-item-status.ts',
+    'providers/item-destination.ts',
     'providers/clickup/read-item.ts',
     'providers/linear/transition-item-status.ts',
   ]) {
