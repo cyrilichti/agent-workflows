@@ -9,10 +9,12 @@ export class ScriptController {
   private readonly scripts: ScriptExecutionService;
   private readonly requests = new TaskRequestService();
   private readonly responses = new JsonHttpResponseService();
+  private readonly shutdown: AbortSignal;
   private readonly request: IncomingMessage;
   private readonly response: ServerResponse;
 
   constructor(request: IncomingMessage, response: ServerResponse, config: AppConfig, shutdown: AbortSignal) {
+    this.shutdown = shutdown;
     this.request = request;
     this.response = response;
     let scripts = ScriptController.executions.get(shutdown);
@@ -25,6 +27,6 @@ export class ScriptController {
 
   async executeScript(): Promise<void> {
     const input = await this.requests.parseTaskInput(this.request);
-    this.responses.send(this.response, 200, await this.scripts.execute(input));
+    this.responses.send(this.response, 200, await this.scripts.execute(input, this.shutdown));
   }
 }
