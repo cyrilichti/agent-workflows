@@ -77,17 +77,3 @@ A question that needs an answer or a final result ends the turn.
 4. **Start Kestra and the bridge.** Run `docker compose up -d kestra workflow-init`
    and `npm start` from the project checkout. On an existing installation,
    update the Kestra flow from `orchestration/conversation.yaml`.
-
-## Verify parallel replies in Rocket.Chat
-
-Set `INFERENCE_CONCURRENCY` to at least `2` in the bridge's `.env` so two
-inference calls can run at once.
-
-1. As the same user, post two separate `@agent` messages in `#general` a few
-   seconds apart. Ask for a detailed explanation first and a file path second.
-2. In Kestra, open the two `start-message` executions. Check that the second
-   `process-message` starts while the first is still running.
-3. In Rocket.Chat, check that each reply appears under its own message. To
-   check ordering within a thread, send a follow-up in the first thread while
-   its first request is still running. The follow-up starts after the first
-   reply is published.
