@@ -5,44 +5,79 @@ description: Answer threaded messages using conversation context and project sou
 
 Conversation answers messages in their original thread using the conversation history and project sources.
 
-## When to use Conversation
+Conversation is designed for messaging integrations that supply the incoming
+message and earlier turns. Playbooks such as
+[`/pick`](/agent-workflows/skills/pick/) and [`/work`](/agent-workflows/skills/work/)
+start a specific workflow when invoked directly in a chat with an agent.
 
-The skill is designed to be triggered by a messaging service integration. The
-integration supplies the incoming message and earlier turns so Conversation can
-resolve references and continue a request across replies.
+## How Conversation handles a message
 
-Playbooks such as [`/pick`](/agent-workflows/skills/pick/) and
-[`/work`](/agent-workflows/skills/work/) are launched directly in a chat with an
-agent to start a specific workflow. Conversation selects the appropriate
-response or handoff from the message and its thread context.
+<div class="write-flow" role="group" aria-label="Conversation uses the incoming message and its thread to answer directly, look up current project information, or continue a correction through Hotfix.">
+  <div class="write-flow__step write-flow__step--focus">
+    <strong>Read the message and thread</strong>
+    <span>Resolve references and check whether the message follows up on a correction.</span>
+  </div>
+
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+
+  <div class="plan-flow__scope plan-flow__scope--three">
+    <section class="plan-flow__scope-path">
+      <small class="pick-flow__path-label">Thread question</small>
+      <div class="write-flow__step write-flow__step--focus">
+        <strong>Reply in the thread</strong>
+        <span>Use the current message and earlier turns.</span>
+      </div>
+    </section>
+    <section class="plan-flow__scope-path">
+      <small class="pick-flow__path-label">Project lookup</small>
+      <div class="write-flow__step write-flow__step--focus">
+        <strong>Check the source</strong>
+        <span>Read project files, tickets, or Git state.</span>
+      </div>
+    </section>
+    <section class="plan-flow__scope-path">
+      <small class="pick-flow__path-label">Correction or follow-up</small>
+      <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/skills/hotfix/">
+        <strong>Continue through Hotfix</strong>
+        <span>Keep questions, approval, and the result in the thread.</span>
+      </a>
+    </section>
+  </div>
+</div>
 
 ## What Conversation does
 
-| Request | Response |
-| --- | --- |
-| A question the thread already answers | Reply from the current message and earlier turns when no current-state lookup is needed. |
-| A question about a project | Identify the local project checkout and read its relevant code or documentation. Ask which project is meant when the context is ambiguous. |
-| A ticket lookup | Read the ticket from the project's configured item provider, using its ID, URL, title, or a search phrase. |
-| A repository, branch, Git status, or pull or merge request lookup | Read local Git state or the configured version provider. |
-| A correction request or a follow-up answer about it | Continue the correction through the Hotfix workflow, preserving the existing ticket, plan, and worktree. |
+<table class="workflow-steps">
+  <thead>
+    <tr>
+      <th scope="col">Request</th>
+      <th scope="col">Response</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">Thread question</th>
+      <td>Reply from the current message and earlier turns when they provide enough context and no current-state lookup is needed.</td>
+    </tr>
+    <tr>
+      <th scope="row">Project question</th>
+      <td>Identify the local project checkout and read the relevant code or documentation. Ask which project is meant when the context is ambiguous.</td>
+    </tr>
+    <tr>
+      <th scope="row">Ticket lookup</th>
+      <td>Read the ticket from the configured item provider using its ID, URL, title, or a search phrase.</td>
+    </tr>
+    <tr>
+      <th scope="row">Git or review request lookup</th>
+      <td>Read local Git state or the configured version provider for information about a repository, branch, Git status, pull request, or merge request.</td>
+    </tr>
+    <tr>
+      <th scope="row">Correction or follow-up</th>
+      <td>Continue through Hotfix, preserving the existing ticket, plan, and worktree when resuming.</td>
+    </tr>
+  </tbody>
+</table>
 
 Conversation checks current state at the source. Lookups use read-only
 operations and sources permitted for the conversation. It reports unavailable
 access, lookup errors, and empty results plainly.
-
-## Corrections and follow-ups
-
-Conversation routes requests to fix a bug or anomaly to
-[`Hotfix`](/agent-workflows/skills/hotfix/). If the correction is unspecified,
-it first asks what needs to change. Otherwise, it acknowledges the request,
-identifies the project, and records the correction as a ticket.
-
-Questions and answers stay in the thread. Conversation continues pending
-preparation or planning questions with the same ticket and plan, then asks the
-requester to approve a plain-language recap before work starts. After approval,
-delivery runs autonomously. Conversation shares the result in the thread and,
-on success, explains what changed and that the team will check it before it is
-put into effect.
-
-For integration setup, execution, and recovery, see the
-[Conversation orchestration guide](/agent-workflows/orchestration/conversation/).
