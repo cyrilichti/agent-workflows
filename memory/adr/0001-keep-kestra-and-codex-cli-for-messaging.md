@@ -4,10 +4,6 @@
 
 Accepted on 2026-11-29. Superseded by [Orchestrate conversation inference in Kestra](0002-orchestrate-conversation-inference-in-kestra.md) on 2026-12-01.
 
-## Scope
-
-Consult for the history of the messaging stack choice between Kestra, the host bridge, Codex CLI, and Hermes Agent. For changes to message processing, consult the superseding [ADR 0002](0002-orchestrate-conversation-inference-in-kestra.md).
-
 ## Context
 
 Agent Workflows already runs Codex CLI through a host bridge orchestrated by Kestra. ICY-211 adds a Rocket.Chat conversation that carries context between messages in a thread. The existing stack has no ready-made integration for this path. Hermes Agent was considered because its messaging gateway provides built-in connectors and conversation session management. [Hermes messaging gateway](https://hermes-agent.nousresearch.com/docs/user-guide/messaging)
