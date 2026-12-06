@@ -10,6 +10,18 @@
 
 Use the same delivery workflows with your agent or through orchestration. This no-code approach takes approved plans to reviewed code, while you keep the final merge decision.
 
+## Install in your project
+
+Node.js 24 or later must be available in the environment where your coding agent runs the delivery skills.
+
+From the project root, install the bootstrap skill:
+
+```bash
+npx skills add cyrilichti/agent-workflows --skill agent-workflows
+```
+
+Then invoke `/agent-workflows` in your coding agent to install or update the delivery skills and choose your providers. Follow the [installation guide](https://cyrilichti.github.io/agent-workflows/installation/) for prerequisites and setup.
+
 ## Orchestrate delivery or code with your agent
 
 <table>
@@ -80,18 +92,6 @@ The environment is removed after delivery or on request.
 [Prepare or remove a sandbox →][sandbox]
 
 [sandbox]: https://cyrilichti.github.io/agent-workflows/skills/sandbox/
-
-## Install in your project
-
-Node.js 24 or later must be available in the environment where your coding agent runs the delivery skills.
-
-From the project root, install the bootstrap skill:
-
-```bash
-npx skills add cyrilichti/agent-workflows --skill agent-workflows
-```
-
-Then invoke `/agent-workflows` in your coding agent to install or update the delivery skills and choose your providers. Follow the [installation guide](https://cyrilichti.github.io/agent-workflows/installation/) for prerequisites and setup.
 
 ## Connect your tools
 
