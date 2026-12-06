@@ -54,10 +54,10 @@ Use the same delivery workflows with your agent or through orchestration. This n
 
 - Maintain project conventions with [`/guidelines`](https://cyrilichti.github.io/agent-workflows/skills/guidelines/) to find, record, or organize them.
 
-## Kestra workflows
+## Agent Workflows
 
 - [Work](https://cyrilichti.github.io/agent-workflows/orchestration/work/) runs a planned ticket through implementation and review.
-- [Clean](https://cyrilichti.github.io/agent-workflows/orchestration/cleanup/) removes delivery branches for completed tickets with merged requests.
+- [Clean](https://cyrilichti.github.io/agent-workflows/orchestration/cleanup/) removes local and remote delivery branches for completed tickets with merged requests.
 - [Conversation](https://cyrilichti.github.io/agent-workflows/orchestration/conversation/) responds in the original message thread using its conversation history.
 
 ## Project memory (RAG)
