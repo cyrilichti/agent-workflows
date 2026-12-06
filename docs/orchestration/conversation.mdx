@@ -16,7 +16,7 @@ Conversation replies in the original thread and supports five cases.
 <div class="write-flow" role="group" aria-label="Conversation intake, inference, publication, and recovery">
   <div class="write-flow__step write-flow__step--focus">
     <strong>Receive and queue the message</strong>
-    <span>Process each user's messages in order.</span>
+    <span>Keep each user's messages in order within a thread.</span>
   </div>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <div class="write-flow__step">
@@ -31,6 +31,13 @@ Conversation replies in the original thread and supports five cases.
     <strong>Recover queued messages after an interruption</strong>
   </div>
 </div>
+
+| Step | Behavior |
+| --- | --- |
+| Queue the message | The oldest pending message for the user and thread can start. Separate threads can run in parallel when the bridge has inference capacity. |
+| Generate a reply | The workflow reads the current message and its thread history. |
+| Publish the reply | The reply goes to the original thread. A continuation runs before the next message for that user and thread. |
+| Recover queued messages | A scheduled scan checks the oldest pending message in each thread and resumes it when available. |
 
 During a correction, Conversation can acknowledge the request and continue
 automatically. It can also announce that work is starting after plan approval.

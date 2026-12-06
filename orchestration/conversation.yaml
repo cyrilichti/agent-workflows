@@ -6,13 +6,13 @@ description: |
   | Step | Execution |
   | --- | --- |
   | `receive-message` · webhook | Receive a messaging event and wait for `queue-message` to acknowledge it. |
-  | `queue-message` · script | Run `conversation-message.ts receive` via `POST /scripts`. Validate and store the event, then claim the next available message and send its reference to `start-message`. |
+  | `queue-message` · script | Run `conversation-message.ts receive` via `POST /scripts`. Validate and store the event, then claim the oldest pending message for that user and thread if available and send its reference to `start-message`. |
   | `start-message` · webhook | Receive a single stored message reference and start its processing execution. |
   | `begin-inference` · script | Confirm the message claim, extend it for inference, and return a saved continuation when present. |
   | `process-message` · inference | Call the model directly via `POST /` with the `conversation` skill and the message reference. The skill reads the current message and its thread from disk. |
-  | `publish-reply` · script | Save and publish the reply. Wake the same message if it has a continuation, or wake the next queued message. |
+  | `publish-reply` · script | Save and publish the reply. Wake the same message if it has a continuation, or wake the next queued message for that user and thread. |
   | `resume-message` · schedule | Start recovery every minute. |
-  | `resume-pending` · script | Run `resume-conversation-messages.ts` via `POST /scripts`. Claim the next available message in each pending queue and send its reference to `start-message`. |
+  | `resume-pending` · script | Run `resume-conversation-messages.ts` via `POST /scripts`. Claim the oldest pending message for each user and thread when available and send its reference to `start-message`. |
 triggers:
   - id: receive-message
     type: io.kestra.plugin.core.trigger.Webhook
@@ -41,8 +41,8 @@ tasks:
     runIf: "{{ trigger._context.id == 'receive-message' }}"
     description: |
       Run the receive command through `/scripts`. It checks the messaging provider's
-      webhook token, filters bot events, and persists the message. It claims the next available
-      message and sends its reference to `start-message`.
+      webhook token, filters bot events, and persists the message. It claims the oldest pending
+      message for that user and thread if available and sends its reference to `start-message`.
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
@@ -55,9 +55,9 @@ tasks:
     runIf: "{{ trigger._context.id == 'resume-message' }}"
     description: |
       Run `commands/resume-conversation-messages.ts` through the bridge's
-      `/scripts` endpoint. The script lists pending user queues on disk and
-      claims the oldest available message in each queue and calls
-      `start-message` with its reference. It returns counts of successful and failed wake-ups.
+      `/scripts` endpoint. The script finds pending threads in each user's queue and claims
+      the oldest pending message in each thread when available. It calls `start-message`
+      with each claimed reference and returns counts of successful and failed wake-ups.
     uri: "{{ envs.bridge_url }}/scripts"
     method: POST
     contentType: application/json
@@ -126,7 +126,7 @@ tasks:
       Run `conversation-message.ts publish` through `POST /scripts` with the
       reference, claim, and any new answer. Publish in the original thread
       before waking the same message with its saved continuation or waking
-      the next message.
+      the next message for that user and thread.
     runIf: >-
       {{ trigger._context.id == 'start-message'
          and (trigger.body.needs_inference == false

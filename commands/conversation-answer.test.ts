@@ -47,9 +47,9 @@ test('records the reply once and reconciles uncertain delivery with a stable rep
     if (posts.size === 1) throw new Error('Lost connection after publication');
     return Response.json({ success: true, message: { ...reply, u: { _id: 'Agent' } } });
   };
-  const complete = (event: typeof message, attempt: string, answer?: string) =>
-    finishConversationMessage(queueDirectory, event, attempt, answer,
-      (record, path) => publishStoredReply(record, path, config, publishConversationReply, fetchImpl));
+  const complete = async (event: typeof message, attempt: string, answer?: string) =>
+    (await finishConversationMessage(queueDirectory, event, attempt, answer,
+      (record, path) => publishStoredReply(record, path, config, publishConversationReply, fetchImpl))).status;
 
   const first = claimNextConversationMessage(queueDirectory, message);
   assert.ok(first?.needsInference);
@@ -104,7 +104,7 @@ test('publishes the acknowledgment before waking the same message and records bo
   const recovery = claimNextConversationMessage(queue, event)!;
   assert.equal(recovery.needsInference, false);
   assert.equal(recovery.continuation, undefined);
-  assert.equal(await finishConversationMessage(queue, event, recovery.attempt, undefined, publish), 'continued');
+  assert.equal((await finishConversationMessage(queue, event, recovery.attempt, undefined, publish)).status, 'continued');
   let resumedAttempt = '';
   assert.equal(await wakeNextConversationMessage('https://kestra.test', queue, event, async (_url, init) => {
     const body = JSON.parse(String(init?.body));
@@ -117,18 +117,75 @@ test('publishes the acknowledgment before waking the same message and records bo
   assert.deepEqual(await beginConversationInference(queue, event, resumedAttempt), { continuation: 'prepare' });
   assert.deepEqual(readConversation(queue, root, messageReference(event)),
     { status: 'ready', text: 'Original request', history: '', continuation: 'prepare', context: { ticket: 'T-1' } });
-  assert.equal(await finishConversationMessage(queue, event, resumedAttempt, 'Which project?', publish), 'published');
+  assert.equal((await finishConversationMessage(queue, event, resumedAttempt, 'Which project?', publish)).status, 'published');
   assert.deepEqual([...replies.values()], ['Acknowledged', 'Which project?']);
   const history = readFileSync(historyPath(root, event), 'utf8');
   assert.equal(history.match(/### User/g)?.length, 1);
   assert.ok(history.includes('Acknowledged') && history.includes('Which project?'));
   const approval = claimNextConversationMessage(queue, event)!;
   assert.deepEqual(approval.event, later);
-  assert.equal(await finishConversationMessage(queue, later, approval.attempt, 'Work is in progress', publish, {
+  assert.equal((await finishConversationMessage(queue, later, approval.attempt, 'Work is in progress', publish, {
     point: 'execute', context: { plan: 'plan.md' }, failureReply: 'Work was interrupted.',
-  }), 'continued');
+  })).status, 'continued');
   const execution = claimNextConversationMessage(queue, later)!;
   assert.deepEqual(await beginConversationInference(queue, later, execution.attempt), { continuation: 'execute' });
-  assert.equal(await finishConversationMessage(queue, later, execution.attempt, 'Ready for review', publish), 'published');
+  assert.equal((await finishConversationMessage(queue, later, execution.attempt, 'Ready for review', publish)).status, 'published');
   assert.deepEqual([...replies.values()], ['Acknowledged', 'Which project?', 'Work is in progress', 'Ready for review']);
+});
+
+test('answers separate threads independently and makes each reply available to its own follow-up', { timeout: 5000 }, async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-parallel-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const queue = join(root, 'queue');
+  const first = { platform: 'rocketchat', conversation_id: 'General', thread_id: 'First',
+    user_id: 'Alice', event_id: 'First', text: 'First question' };
+  const second = { ...first, thread_id: 'Second', event_id: 'Second', text: 'Second question' };
+  const followup = { ...first, event_id: 'Followup', text: 'Follow-up question' };
+  for (const event of [first, second, followup]) await admitMessage(queue, root, event);
+
+  const start = async (event: typeof first) => {
+    let attempt = '';
+    const status = await wakeNextConversationMessage('https://kestra.test', queue, event, async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.message_ref, messageReference(event));
+      attempt = body.attempt;
+      return new Response(null, { status: 200 });
+    });
+    if (status === 'skipped') return;
+    assert.equal(status, 'started');
+    assert.deepEqual(await beginConversationInference(queue, event, attempt), { continuation: null });
+    return attempt;
+  };
+  const firstAttempt = await start(first);
+  const secondAttempt = await start(second);
+  assert.ok(firstAttempt && secondAttempt);
+  assert.equal(await start(followup), undefined);
+
+  const releaseFirst = Promise.withResolvers<void>();
+  const startedPublishingFirst = Promise.withResolvers<void>();
+  const posts: [string, string][] = [];
+  const config = { historyDirectory: root, providerUrl: 'https://chat.test', botUserId: 'Agent', botToken: 'test' };
+  const publish = (record: Parameters<typeof publishStoredReply>[0], path: string) =>
+    publishStoredReply(record, path, config, async (event, answer) => {
+      if (event.event_id === first.event_id) {
+        startedPublishingFirst.resolve();
+        await releaseFirst.promise;
+      }
+      posts.push([event.thread_id, answer]);
+    });
+  const publishing = finishConversationMessage(queue, first, firstAttempt, 'First answer', publish);
+  try {
+    await startedPublishingFirst.promise;
+    assert.equal((await finishConversationMessage(queue, second, secondAttempt, 'Second answer', publish)).status, 'published');
+    assert.equal(await start(followup), undefined);
+  } finally {
+    releaseFirst.resolve();
+    assert.equal((await publishing).status, 'published');
+  }
+  assert.deepEqual(posts, [['Second', 'Second answer'], ['First', 'First answer']]);
+  assert.ok(await start(followup));
+  const context = readConversation(queue, root, messageReference(followup));
+  assert.equal(context.status, 'ready');
+  assert.match(context.history, /First answer/);
+  assert.doesNotMatch(context.history, /Second answer/);
 });

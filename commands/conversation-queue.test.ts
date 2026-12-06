@@ -38,9 +38,9 @@ test('an interrupted started continuation recovers its error reply without runni
   const first = event('First');
   await admitMessage(root, root, first);
   const initial = claimNextConversationMessage(root, first, 0)!;
-  assert.equal(await finishConversationMessage(root, first, initial.attempt, 'Starting', async () => {}, {
+  assert.equal((await finishConversationMessage(root, first, initial.attempt, 'Starting', async () => {}, {
     point: 'execute', failureReply: 'The result could not be confirmed.',
-  }), 'continued');
+  })).status, 'continued');
   const resume = claimNextConversationMessage(root, first, 1)!;
   assert.deepEqual(await beginConversationInference(root, first, resume.attempt, 2), { continuation: 'execute' });
   assert.equal(await beginConversationInference(root, first, resume.attempt, 3), undefined);
@@ -48,9 +48,9 @@ test('an interrupted started continuation recovers its error reply without runni
   const recovery = claimNextConversationMessage(root, first, 4_000_000)!;
   assert.equal(recovery.needsInference, false);
   assert.equal(await beginConversationInference(root, first, recovery.attempt, 4_000_001), undefined);
-  assert.equal(await finishConversationMessage(root, first, recovery.attempt, undefined, async message => {
+  assert.equal((await finishConversationMessage(root, first, recovery.attempt, undefined, async message => {
     assert.equal(message.answer, 'The result could not be confirmed.');
-  }), 'published');
+  })).status, 'published');
 });
 
 test('keeps an ordinary inference reserved after the initial claim would expire', async t => {
@@ -63,7 +63,7 @@ test('keeps an ordinary inference reserved after the initial claim would expire'
   assert.equal(await beginConversationInference(root, first, claim.attempt, 2), undefined);
   assert.equal(claimNextConversationMessage(root, first, 181_000), undefined);
   assert.equal(claimNextConversationMessage(root, first, 3_300_001), undefined);
-  assert.equal(await finishConversationMessage(root, first, claim.attempt, 'Done', async () => {}), 'published');
+  assert.equal((await finishConversationMessage(root, first, claim.attempt, 'Done', async () => {})).status, 'published');
 });
 
 test('admits a reply only if its thread has a pending message or existing history', async t => {
@@ -83,27 +83,31 @@ test('admits a reply only if its thread has a pending message or existing histor
   assert.equal(await admitMessage(root, root, event('Later'), true), 'queued');
 });
 
-test('claims one head per user and preserves order when a claim expires or publication is interrupted', async t => {
+test('claims one head per user and thread and preserves order when a claim expires or publication is interrupted', async t => {
   const root = mkdtempSync(join(tmpdir(), 'conversation-claim-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const first = event('Z');
   const next = event('A');
   const other = event('B', 'Bob');
-  for (const message of [first, next, other]) await admitMessage(root, root, message);
+  const separateThread = { ...event('C'), thread_id: 'Other' };
+  const separateChannel = { ...event('D'), conversation_id: 'OtherRoom' };
+  for (const message of [first, next, other, separateThread, separateChannel]) await admitMessage(root, root, message);
 
   const original = claimNextConversationMessage(root, next, 0);
   assert.ok(original?.needsInference);
   assert.deepEqual(original.event, first);
   assert.equal(claimNextConversationMessage(root, next, 1), undefined);
   assert.deepEqual(claimNextConversationMessage(root, other, 1)?.event, other);
+  assert.deepEqual(claimNextConversationMessage(root, separateThread, 1)?.event, separateThread);
+  assert.deepEqual(claimNextConversationMessage(root, separateChannel, 1)?.event, separateChannel);
 
   const later = 1_000_000;
   const recovery = claimNextConversationMessage(root, next, later);
   assert.ok(recovery?.needsInference);
   assert.deepEqual(recovery.event, first);
   const unexpected = () => assert.fail('Unexpected attempt to publish');
-  assert.equal(await finishConversationMessage(root, first, original.attempt, 'Stale', unexpected), 'skipped');
-  assert.equal(await finishConversationMessage(root, first, recovery.attempt, undefined, unexpected), 'retry');
+  assert.equal((await finishConversationMessage(root, first, original.attempt, 'Stale', unexpected)).status, 'skipped');
+  assert.equal((await finishConversationMessage(root, first, recovery.attempt, undefined, unexpected)).status, 'retry');
 
   const ready = claimNextConversationMessage(root, first, later + 1);
   assert.ok(ready?.needsInference);
@@ -114,8 +118,8 @@ test('claims one head per user and preserves order when a claim expires or publi
   assert.ok(retry);
   assert.equal(retry.needsInference, false);
   assert.deepEqual(retry.event, first);
-  assert.equal(await finishConversationMessage(root, first, retry.attempt, 'Do not replace saved answer', async message => {
+  assert.equal((await finishConversationMessage(root, first, retry.attempt, 'Do not replace saved answer', async message => {
     assert.equal(message.answer, 'Saved');
-  }), 'published');
+  })).status, 'published');
   assert.deepEqual(claimNextConversationMessage(root, first, later + 2)?.event, next);
 });
