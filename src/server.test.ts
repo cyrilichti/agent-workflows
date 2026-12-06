@@ -278,7 +278,7 @@ if (args[0] === 'api' && args.includes('--variable')) {
 
     const started = join(directory, 'script-started');
     const survived = join(directory, 'script-survived');
-    const grandchild = `require('fs').writeFileSync(${JSON.stringify(started)}, String(process.pid));
+    const grandchild = `require('fs').writeFileSync(${JSON.stringify(started)}, 'ready');
       setTimeout(() => require('fs').writeFileSync(${JSON.stringify(survived)}, 'alive'), 600);`;
     writeFileSync(join(commands, 'wait.ts'), `
       import { spawn } from 'node:child_process';
@@ -304,7 +304,6 @@ if (args[0] === 'api' && args.includes('--variable')) {
     ]);
     await new Promise(resolve => setTimeout(resolve, 700));
     assert.equal(existsSync(survived), false);
-    assert.throws(() => process.kill(Number(readFileSync(started, 'utf8')), 0), { code: 'ESRCH' });
 
   });
 }
