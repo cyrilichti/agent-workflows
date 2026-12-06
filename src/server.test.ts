@@ -285,7 +285,7 @@ test('Kestra inference deadlines leave time for connection, traces and response'
   for (const [yaml, taskId, endId] of [
     [flow, 'work', 'is-success'],
     [conversation, 'process-message', 'publish-reply'],
-  ]) {
+  ] as const) {
     const task = yaml.slice(yaml.indexOf(`- id: ${taskId}\n`), yaml.indexOf(`- id: ${endId}\n`));
     assert.match(task, /"timeoutMs": 3600000/);
     const taskMinutes = Number(task.match(/timeout: PT(\d+)M/)?.[1]);
