@@ -1,0 +1,48 @@
+---
+title: Conversation
+description: Answer threaded messages using conversation context and project sources.
+---
+
+Conversation answers messages in their original thread using the conversation history and project sources.
+
+## When to use Conversation
+
+The skill is designed to be triggered by a messaging service integration. The
+integration supplies the incoming message and earlier turns so Conversation can
+resolve references and continue a request across replies.
+
+Playbooks such as [`/pick`](/agent-workflows/skills/pick/) and
+[`/work`](/agent-workflows/skills/work/) are launched directly in a chat with an
+agent to start a specific workflow. Conversation selects the appropriate
+response or handoff from the message and its thread context.
+
+## What Conversation does
+
+| Request | Response |
+| --- | --- |
+| A question the thread already answers | Reply from the current message and earlier turns when no current-state lookup is needed. |
+| A question about a project | Identify the local project checkout and read its relevant code or documentation. Ask which project is meant when the context is ambiguous. |
+| A ticket lookup | Read the ticket from the project's configured item provider, using its ID, URL, title, or a search phrase. |
+| A repository, branch, Git status, or pull or merge request lookup | Read local Git state or the configured version provider. |
+| A correction request or a follow-up answer about it | Continue the correction through the Hotfix workflow, preserving the existing ticket, plan, and worktree. |
+
+Conversation checks current state at the source. Lookups use read-only
+operations and sources permitted for the conversation. It reports unavailable
+access, lookup errors, and empty results plainly.
+
+## Corrections and follow-ups
+
+Conversation routes requests to fix a bug or anomaly to
+[`Hotfix`](/agent-workflows/skills/hotfix/). If the correction is unspecified,
+it first asks what needs to change. Otherwise, it acknowledges the request,
+identifies the project, and records the correction as a ticket.
+
+Questions and answers stay in the thread. Conversation continues pending
+preparation or planning questions with the same ticket and plan, then asks the
+requester to approve a plain-language recap before work starts. After approval,
+delivery runs autonomously. Conversation shares the result in the thread and,
+on success, explains what changed and that the team will check it before it is
+put into effect.
+
+For integration setup, execution, and recovery, see the
+[Conversation orchestration guide](/agent-workflows/orchestration/conversation/).
