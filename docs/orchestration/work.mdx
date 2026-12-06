@@ -8,12 +8,6 @@ repository, and runs its approved plan through implementation and inspection.
 Start it in Kestra and stop the execution to end the loop. Kestra rejects a
 second concurrent execution.
 
-The inference request sends `timeoutMs: 3600000` for one hour of execution.
-Its HTTP read timeout is 61 minutes and its task timeout is 62 minutes, leaving
-time for connection, tracing, and the bridge response. The bridge launches
-`codex` from the host's `PATH` as soon as it starts. Work supplies the resolved
-project directory, which takes priority over the bridge's repository root default.
-
 ## How Work runs
 
 <div class="write-flow" role="group" aria-label="Work cycle and decision paths">

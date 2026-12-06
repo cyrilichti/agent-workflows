@@ -176,11 +176,6 @@ tasks:
                           todo states. Otherwise, it copies the published plan locally and initializes
                           delivery. It routes each todo to the right specialist and hands the completed
                           plan directly to `/ready` without another approval.
-                          Codex launches from the host PATH in the resolved project directory,
-                          overriding the bridge's default repository root. Inference is available
-                          when the bridge starts. Allow one hour for inference, 61 minutes for
-                          the HTTP read, and 62 minutes for the task to finish traces and return
-                          the bridge response.
 
                           | Step | Execution |
                           | --- | --- |
