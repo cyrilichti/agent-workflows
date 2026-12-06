@@ -1,9 +1,20 @@
 # Hotfix requests
 
-Use the thread to identify the project and any pending preparation question.
-Find the checkout using [project lookup](checkout.md). If the project is
-unclear, ask which one is affected. Name it once identified and respect the
-session's existing project write permissions.
+Use the thread to identify any pending qualification question or delivery
+handoff. Resume pending Hotfix, planning, and approval steps at their saved
+point; do not requalify them as new requests.
+
+For a new request or an answer to a qualification question, follow
+[Qualify the Request](../../hotfix/references/qualify.md) before project lookup
+or the Hotfix acknowledgment. A clarification ends this turn; its answer
+resumes qualification with the original context. For a Write outcome, hand
+off the request and context to Write and end this Hotfix procedure.
+
+After an urgent defect is established, identify the project and find the
+checkout using [project lookup](checkout.md). If the project is unclear, ask
+which one is affected. Name it once identified and respect the session's
+existing project write permissions. For `message_ref`, send the acknowledgment
+below before this lookup.
 
 Before sending any reply in this workflow, apply the User-Facing Output
 rule. Use accessible, reassuring language in questions, confirmations,
@@ -14,16 +25,12 @@ names, rule quotations, internal links, and local paths out of the thread.
 
 ## Call the handoffs
 
-- **Correction still unspecified.** If the requester only says they have
-  something to fix and the thread does not identify what, ask what they
-  would like to correct. Return the question with `continuation: null`.
-  Wait for the answer before looking up the project or starting Hotfix.
-  Once the requester describes the correction, handle it as a new correction.
-- **New correction.** In an inference with `message_ref`, return an
+- **Qualified urgent defect.** In an inference with `message_ref`, return an
   acknowledgment and restate the request in your own words. Say that it will
   be recorded, details may be needed in this thread, and the result will be
   shared there. Return `continuation: "prepare_hotfix"` before project lookup
-  or calling Hotfix.
+  or calling Hotfix. Carry the original report, supplied context, and
+  qualification outcome in the saved `context`.
 - **Resume `prepare_hotfix`.** Use the original request to identify the project.
   Call its [Hotfix](../../hotfix/SKILL.md) with the report and destination.
   When Hotfix hands off a created ticket, stop before Pick. Tell the
