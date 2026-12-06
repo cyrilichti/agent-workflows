@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import childProcess from 'node:child_process';
+import childProcess, { type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { readJson } from './read-item.ts';
 import { readItem } from '../../commands/read-item.ts';
@@ -117,7 +117,11 @@ test('ClickUp read rejects incomplete text and repeated pagination boundaries', 
 test('ClickUp JSON reads preserve CLI options and report missing JSON explicitly', t => {
   let output = '[{"name":"Café"}]';
   const args = ['task', 'get', 'abc', '--output', 'json'];
-  const cli = t.mock.method(childProcess, 'execFileSync', (program, actualArgs, options) => {
+  const cli = t.mock.method(childProcess, 'execFileSync', (
+    program: string,
+    actualArgs: string[],
+    options: ExecFileSyncOptionsWithStringEncoding,
+  ) => {
     assert.equal(program, 'clickup-cli');
     assert.deepEqual(actualArgs, args);
     assert.equal(options.encoding, 'utf8');
