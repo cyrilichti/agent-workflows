@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { requireVersionProvider } from './resolve-item-provider.ts';
+import { requestPushRemoteForProject } from './resolve-request.ts';
 
 type Input = {
   item_id: string;
@@ -52,17 +53,6 @@ function run(program: string, args: string[]): string {
 
 function git(...args: string[]): string {
   return run('git', args);
-}
-
-function gitConfig(key: string): string | undefined {
-  const result = spawnSync('git', ['config', '--get', key], { cwd: root, encoding: 'utf8' });
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    return undefined;
-  }
-  return result.stdout.trim() || undefined;
 }
 
 function command(name: string, input: Record<string, unknown>): CommandResult {
@@ -147,27 +137,6 @@ function parseInput(): Input {
   return { item_id, plan_name, plan_objective, plan_reference };
 }
 
-function pushRemote(): string {
-  const current = git('branch', '--show-current');
-  const branchRemote = gitConfig(`branch.${current}.pushRemote`);
-  if (branchRemote) {
-    return branchRemote;
-  }
-  const defaultPushRemote = gitConfig('remote.pushDefault');
-  if (defaultPushRemote) {
-    return defaultPushRemote;
-  }
-  const upstreamRemote = gitConfig(`branch.${current}.remote`);
-  if (upstreamRemote) {
-    return upstreamRemote;
-  }
-  const remotes = git('remote').split('\n').filter(Boolean);
-  if (remotes.length !== 1) {
-    throw new Error('Cannot identify the current push remote.');
-  }
-  return remotes[0]!;
-}
-
 function defaultBranch(remote: string): string {
   const head = git('ls-remote', '--symref', remote, 'HEAD');
   const branch = /^ref: refs\/heads\/([^\s]+)\s+HEAD/m.exec(head)?.[1];
@@ -188,7 +157,7 @@ try {
   const itemReference = transition.item_reference;
 
   stage = 'prepare_base';
-  const remote = pushRemote();
+  const remote = requestPushRemoteForProject(root);
   const pushRemoteUrl = git('remote', 'get-url', '--push', remote);
   completed.push_remote_url = pushRemoteUrl;
   const base = defaultBranch(remote);
