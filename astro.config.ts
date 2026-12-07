@@ -50,7 +50,6 @@ export default defineConfig({
           label: 'Skills',
           items: [
             { label: 'Overview', slug: 'skills' },
-            { label: 'Conversation', slug: 'skills/conversation' },
             { label: '/write', slug: 'skills/write' },
             { label: '/refine', slug: 'skills/refine' },
             { label: '/plan', slug: 'skills/plan' },
@@ -62,6 +61,7 @@ export default defineConfig({
             { label: '/ready', slug: 'skills/ready' },
             { label: '/inspect', slug: 'skills/inspect' },
             { label: '/done', slug: 'skills/done' },
+            { label: 'Conversation', slug: 'skills/conversation' },
           ],
         },
         {
