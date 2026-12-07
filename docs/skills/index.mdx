@@ -90,6 +90,20 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
   />
 </CardGrid>
 
+## Ticket labels and tags
+
+The delivery workflows use Linear issue labels and ClickUp task tags to track
+progress and determine which tickets can move to the next step.
+
+| Label or tag | When it is applied | How workflows use it |
+| --- | --- | --- |
+| `agent-shaped` | `/write` applies it after saving a new or revised ticket, and `/hotfix` applies it after saving an urgent report. `/refine` gives it to new child tickets when the parent carries it. | `/pick` requires it to start planning an open ticket that has no `agent-planned` marker. |
+| `agent-planned` | The planning workflow applies it after the plan is approved and published on the ticket. | `/work` requires it when starting from an existing open ticket. Automated selection also requires it, checks the ticket status, and skips tickets with unresolved blockers. |
+| `agent-inspected` | `/inspect` applies it after completing the linked pull or merge request review with no blocking findings. | Automated selection skips tickets already in review with this marker. `/done` requires it and checks whether the linked request can be merged. |
+
+Agent Workflows can create a missing label in Linear. In ClickUp, create these
+tags in the relevant Space before running the workflows that apply them.
+
 ## Maintain project conventions
 
 <CardGrid>
