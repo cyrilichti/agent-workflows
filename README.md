@@ -130,6 +130,7 @@ Choose a work tracker and a code host. Orchestration also needs an AI provider.
   </tbody>
 </table>
 
+[Ticket labels and tags →](https://cyrilichti.github.io/agent-workflows/skills/#ticket-labels-and-tags) ·
 [Set up work and code providers →](https://cyrilichti.github.io/agent-workflows/providers/) ·
 [Configure orchestration →](https://cyrilichti.github.io/agent-workflows/orchestration/)
 
