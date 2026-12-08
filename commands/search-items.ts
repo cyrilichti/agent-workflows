@@ -36,6 +36,9 @@ if (import.meta.main) {
     const parent = dirname(import.meta.dirname);
     const root = basename(parent) === '.agents' ? dirname(parent) : parent;
     const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
+    if (provider !== 'linear' && provider !== 'clickup') {
+      throw new Error('Configure item provider as linear or clickup.');
+    }
     const { destination } = JSON.parse(readFileSync(0, 'utf8')) as { destination: Destination };
     process.stdout.write(`${JSON.stringify({ status: 'listed', items: listItemTitles(provider, destination) })}\n`);
   } catch (error) {

@@ -22,7 +22,7 @@ function fixture() {
       assert.equal(id, item.id);
       item.comments.push({ id: 'comment-1', body });
       events.push('comment');
-      return { status: 'published', published: true, comment_url: undefined };
+      return { status: 'published', published: true, comment_url: `${item.url}#comment-1` };
     },
     label(_provider, input) {
       assert.deepEqual(input, { item_id: item.id, label: 'proposal', operation: 'remove' });

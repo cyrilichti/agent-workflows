@@ -31,9 +31,10 @@ export function saveProposals(provider: ItemProvider, input: Input,
   let pending: ReturnType<typeof saveItem> | undefined;
   for (const proposal of proposals.slice(0, max)) {
     try {
-      pending = operations.save(provider, { mode: 'create', destination, ...proposal });
+      pending = operations.save(provider, { mode: 'create', destination,
+        title: proposal.title, body: proposal.body });
       const label = operations.label(provider, { item_id: pending.item_reference, label: 'proposal' });
-      if (!label.applied) throw new Error(label.reason);
+      if (label.status === 'failed') throw new Error(label.reason);
       created.push(pending);
       pending = undefined;
     } catch (error) {
@@ -51,6 +52,9 @@ if (import.meta.main) {
     const root = basename(parent) === '.agents' ? dirname(parent) : parent;
     process.chdir(root);
     const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
+    if (provider !== 'linear' && provider !== 'clickup') {
+      throw new Error('Configure item provider as linear or clickup.');
+    }
     const input = JSON.parse(readFileSync(0, 'utf8')) as Input;
     const result = saveProposals(provider, input);
     process.stdout.write(`${JSON.stringify(result)}\n`);

@@ -1,0 +1,50 @@
+id: explore
+namespace: agent-workflows
+description: |
+  Run Product Builder in a configured project and record its result in Kestra.
+
+  | Step | Execution |
+  | --- | --- |
+  | `explore-on-schedule` | Start one exploration on the configured cadence when enabled. |
+  | `require-destination` | Fail before contacting the bridge if the project directory or tracker destination is missing. |
+  | `explore-project` | Invoke the explore skill in the project through the bridge and retain its result in the task output. |
+variables:
+  projectDirectory: ''
+  destination: ''
+  options: {} # Optional theme, min_tickets, and max_tickets
+concurrency:
+  limit: 1
+  behavior: FAIL
+triggers:
+  - id: explore-on-schedule
+    type: io.kestra.plugin.core.trigger.Schedule
+    disabled: true
+    cron: '0 9 * * 1'
+    recoverMissedSchedules: NONE
+tasks:
+  - id: require-destination
+    type: io.kestra.plugin.core.execution.Fail
+    runIf: "{{ vars.projectDirectory == '' or vars.destination == '' }}"
+    errorMessage: Set the project directory and tracker destination before running Explore.
+  - id: explore-project
+    type: io.kestra.plugin.core.http.Request
+    uri: '{{ envs.bridge_url }}/'
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+    body: >-
+      {{ {
+        "requestId": "explore-" ~ execution.id,
+        "directory": vars.projectDirectory,
+        "prompt": "Run /explore in exploration mode. Read and follow the explore route in AGENTS.md. Use this tracker destination: "
+          ~ (vars.destination | toJson) ~ ". Use these exploration options: " ~ (vars.options | toJson)
+          ~ ". Complete the exploration and return its result in this execution.",
+        "timeoutMs": 3600000,
+        "trace": {"name": "explore", "observationName": "explore-project", "tags": ["explore"]}
+      } | toJson }}
+    timeout: PT62M
+    options:
+      timeout:
+        connectTimeout: PT5S
+        readIdleTimeout: PT61M

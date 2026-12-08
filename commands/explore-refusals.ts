@@ -73,7 +73,7 @@ export function applyFeedback(provider: ItemProvider, index: string, input: Feed
     }
     if (proposed) {
       const result = operations.label(provider, { item_id: item.id, label: 'proposal', operation: 'remove' });
-      if (!result.applied) throw new Error(`Acceptance recorded, but label removal failed: ${result.reason}`);
+      if (result.status === 'failed') throw new Error(`Acceptance recorded, but label removal failed: ${result.reason}`);
     }
     return { status: 'accepted' as const, item_id: item.id, url: item.url };
   }
@@ -100,6 +100,9 @@ if (import.meta.main) {
       process.stdout.write(`${JSON.stringify({ status: 'listed', refusals: listRefusals(index) })}\n`);
     } else if (action === 'feedback') {
       const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
+      if (provider !== 'linear' && provider !== 'clickup') {
+        throw new Error('Configure item provider as linear or clickup.');
+      }
       const result = applyFeedback(provider, index, JSON.parse(readFileSync(0, 'utf8')) as Feedback);
       process.stdout.write(`${JSON.stringify(result)}\n`);
     } else {
