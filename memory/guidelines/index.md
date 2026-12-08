@@ -1,5 +1,6 @@
 # Project guidelines
 
+- [Implementation simplicity (KISS)](implementation-simplicity.md) — Planning, implementing, or reviewing a change, especially when considering a safeguard, constraint, or optimization.
 - [Behavior preservation](behavior-preservation.md) — Planning, implementing, or reviewing a ticket that does not request a behavior change.
 - [Commands and providers](commands-and-providers.md) — Adding or changing a workflow command or its provider integration.
 - [TypeScript test files](typescript-test-files.md) — Adding, changing, moving, or reviewing TypeScript source, tests, fixtures, or test helpers.
