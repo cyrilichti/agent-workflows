@@ -1,5 +1,7 @@
 # Explore the project
 
+Read `templates/item.md` from the workflow bundle. Interpret `min_tickets` as a target and `max_tickets` as a hard cap, each optional and independent. Validate supplied values as nonnegative integers and report an input error if both are supplied and the minimum exceeds the maximum.
+
 ## Read project memory and the backlog
 
 1. Read the refusal index with `node <commands>/explore-refusals.ts list` before searching the tracker, repository, or web. An absent index is empty. If it cannot be read, report the error before changing any tickets.
@@ -26,3 +28,11 @@ In each path, compare relevant competitors or reference products that address a 
 Check the current code, tests, and documented behavior where applicable. Drop work already implemented and match past refusals by intended outcome and scope, including paraphrases. Keep ideas with a materially different outcome, even in the same part of the product. A closed proposal explicitly refused by the user stays closed during exploration.
 
 When an open ticket already covers the work, keep its title and description and append only material new evidence through `save-item.ts` in `update` mode. Read its current body before editing, even if its title was conclusive. Skip unchanged evidence. An enrichment uses the existing ticket and does not count towards either new-ticket bound. Treat closed tickets as evidence of prior work or decisions and verify their relevance against the current code and refusal index.
+
+## Save the result
+
+Rank the supported new work by relevance to the project goal and the impact of the finding. Keep prerequisites ahead of dependents, including work for a single outcome that takes several tickets. In each ticket, describe the finding, linked evidence, the next action, and why it belongs in the backlog now.
+
+Call `node <commands>/save-proposals.ts` once with JSON on stdin containing the resolved `destination`, the supplied bounds, and `proposals` as the ordered list of `{ "title", "body" }` records. The command creates tickets and applies `proposal` to each. In ClickUp the `proposal` tag must exist in the Space. If any mutation fails, keep the identities in the result. If it reports a pending ticket, recover that ticket's missing label using `apply-item-label.ts`; never create the ticket again. If creation was reported as failed, check for the attempted title before retrying an ambiguous mutation. Carry forward the number already created when enforcing the cap on any remaining work.
+
+Report the created and enriched tickets with links, with the reason for any shortfall against a supplied minimum. If no work warrants a new ticket, say so and return without creating filler tickets.
