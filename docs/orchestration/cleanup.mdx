@@ -1,82 +1,63 @@
 ---
 title: Clean
-description: Remove delivered branches for items completed in each cleanup interval.
+description: Clean delivered branches, completed-ticket sandboxes, and eligible local worktrees.
 ---
 
-The `agent-workflows.clean` flow finds completed items with merged requests
-and removes their delivered branches. Start it in Kestra and stop the
-execution to end the loop. Kestra rejects a second concurrent execution.
-
-## How Clean runs
+The `agent-workflows.clean` flow removes delivered branches, completed-ticket sandboxes, and eligible local worktrees. Start it in Kestra and stop the execution to end the loop. Kestra rejects concurrent executions.
 
 <div class="write-flow" role="group" aria-label="Cleanup cycle and decision paths">
   <div class="write-flow__step write-flow__step--focus">
-    <strong>Select completed items</strong>
-    <span>Look for inspected items completed in the cycle’s time window, starting at or after cleanup activation.</span>
+    <strong>Select completed tickets</strong>
+    <span>Use the current completion window and the agent-inspected label. A successful empty selection still starts cleanup.</span>
   </div>
-  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__connector" aria-hidden="true">↓</div>
   <div class="write-flow__step">
-    <small>Decision</small>
-    <strong>What did selection return?</strong>
-    <span>Items found → clean their branches. Empty list → wait for the next cycle. Selection error → record the reason, then wait.</span>
+    <strong>Clean remote branches</strong>
+    <span>Resolve the primary backlink and additional delivery requests in result comments. Delete verified source branches of closed or merged requests.</span>
   </div>
-  <div class="write-flow__connector write-flow__connector--labeled"><small>Items found</small><span aria-hidden="true">↓</span></div>
-  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/done/">
-    <small>Completion workflow</small>
-    <strong>Find each merged request</strong>
-    <span>Follow the completed item to its merged PR or MR and identify the matching clone. See how <code>/done</code> completes an item.</span>
-  </a>
-  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__connector" aria-hidden="true">↓</div>
   <div class="write-flow__step">
-    <strong>Clean delivered branches</strong>
-    <span>Check whether each branch can be safely removed against the delivered commit.</span>
+    <strong>Clean sandboxes and local Git resources</strong>
+    <span>Tear down sandboxes for completed tickets, reconcile local branches and worktrees, then process each automation clone’s primary checkout.</span>
   </div>
-  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__connector" aria-hidden="true">↓</div>
   <div class="write-flow__step">
-    <small>Decision</small>
-    <strong>Did cleanup report an error?</strong>
-    <span>Error → record the reason and wait. No error → wait for the next cycle.</span>
+    <strong>Report errors and wait</strong>
+    <span>Log failures through clean-error, then wait for the next cycle.</span>
   </div>
-  <div class="write-flow__connector write-flow__connector--labeled"><small>After every cycle</small><span aria-hidden="true">↓</span></div>
-  <a class="write-flow__step write-flow__step--focus" href="/agent-workflows/orchestration/#start-the-services">
-    <strong>Wait, then select again</strong>
-    <span>Wait for <code>intervalSeconds</code> before checking the next window. See how to start the orchestration services.</span>
-  </a>
 </div>
-
-## What Clean does
 
 <table class="workflow-steps">
   <tbody>
     <tr>
       <td>1</td>
       <th scope="row">Select a window</th>
-      <td>The first cycle looks back one <code>intervalSeconds</code> from the execution start time. Each cycle advances the window by that interval. Items must be completed before the upper bound and at or after the lower bound and activation time, with <code>agent-inspected</code>.</td>
+      <td>Each cycle selects tickets marked <code>agent-inspected</code> that completed at or after the lower bound and activation time and before the upper bound. An empty selection still runs both cleanup passes.</td>
     </tr>
     <tr>
       <td>2</td>
-      <th scope="row">Check selection</th>
-      <td>Kestra calls the cleanup command only when selection returns a nonempty list. An empty list skips branch cleanup.</td>
+      <th scope="row">Clean remote sources</th>
+      <td>Each verified closed or merged request qualifies its source branch at any commit age. The deletion lease uses the current remote tip. An open request protects its source branch. Every pass protects the effective default branch, <code>main</code>, and <code>master</code>.</td>
     </tr>
     <tr>
       <td>3</td>
-      <th scope="row">Find the delivery</th>
-      <td>For each selected item, resolve its merged PR or MR and locate the matching local clone. Record a reason when the delivery or clone cannot be resolved.</td>
+      <th scope="row">Tear down sandboxes</th>
+      <td>Read ownership markers under <code>~/sandboxes</code>. Use the existing <a href="/agent-workflows/skills/sandbox/">sandbox teardown</a> when the ticket is currently completed, including tickets completed before the window. Keep sandboxes with unknown status or unverifiable ownership.</td>
     </tr>
     <tr>
       <td>4</td>
-      <th scope="row">Clean local and remote branches</th>
-      <td>Remove the local branch if it points to the delivered commit or a verified ancestor. If it is checked out in the matching clone, move a clean checkout to the default branch and pull with <code>--ff-only</code>. Attempt remote deletion even if local cleanup is blocked, using the delivered commit as the expected remote tip. An already absent ref is a valid result.</td>
+      <th scope="row">Reconcile local Git resources</th>
+      <td>Inspect configured automation clones. If a remote source is still present and its request is closed or merged, remove it before the local branch. If the remote ref is absent and no closed or merged request was identified, the local branch becomes eligible at five minutes. Remove clean, reliably linked extra worktrees before their branches. Keep dirty worktrees and detached worktrees with no reliable link.</td>
     </tr>
     <tr>
       <td>5</td>
-      <th scope="row">Report failures</th>
-      <td>The cleanup command collects per-item results. A reported selection or cleanup error fails <code>clean-error</code> with the returned reason. Failed attempts still reach the delay.</td>
+      <th scope="row">Reset eligible primary checkouts</th>
+      <td>Process the checkout reserved for automation last. A closed or merged request bypasses the five-minute grace period. A remote branch with no request is retained, and its eligible primary local branch can be removed after five minutes. For an eligible checkout, discard uncommitted changes, switch to the effective default, pull with <code>--ff-only</code>, then delete the old local branch.</td>
     </tr>
     <tr>
       <td>6</td>
-      <th scope="row">Wait and repeat</th>
-      <td><code>intervalSeconds</code> sets both the delay and the window width. It defaults to 300 seconds and accepts 1 to 3600. Stop the Kestra execution to end the loop.</td>
+      <th scope="row">Report and repeat</th>
+      <td><code>clean-error</code> logs selection and cleanup failures. Independent verified work can continue within the cycle budget, and pending deliveries can be retried after their original window. <code>intervalSeconds</code> sets both the delay and window width. It defaults to 300 seconds and accepts 1 to 3600.</td>
     </tr>
   </tbody>
 </table>

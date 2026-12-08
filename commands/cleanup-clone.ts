@@ -1,3 +1,4 @@
+import { cleanupTimeout } from './cleanup-budget.ts';
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -5,12 +6,11 @@ import { branchRequests, sourceKey, type CleanupRepository } from './cleanup-rem
 import { configuredPaths, inspectConfigured } from './resolve-local-project-directory.ts';
 import { isSandboxWorktree } from './cleanup-sandbox.ts';
 
-export type CleanupClone = { path: string; remote: string; pushUrl: string };
-export type CleanupEndpoint = Pick<CleanupClone, 'path' | 'pushUrl'>;
+export type CleanupEndpoint = { path: string; pushUrl: string };
 
 export function runGit(path: string, args: string[], missingStatus?: number): string | undefined {
   const result = spawnSync('git', args, {
-    cwd: path, encoding: 'utf8', timeout: 25_000,
+    cwd: path, encoding: 'utf8', timeout: cleanupTimeout(25_000), killSignal: 'SIGKILL',
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
   if (result.error) throw result.error;
@@ -50,7 +50,7 @@ export function removeRemoteBranch(endpoint: CleanupEndpoint, branch: string, cu
 }
 
 export type LocalBranch = { name: string; sha: string; timestamp: number };
-export type Worktree = { path: string; branch?: string; head?: string; locked: boolean; prunable: boolean };
+export type Worktree = { path: string; branch: string | undefined; head: string | undefined; locked: boolean; prunable: boolean };
 
 export function worktrees(path: string): Worktree[] {
   return runGit(path, ['worktree', 'list', '--porcelain', '-z'])!.split('\0\0').flatMap(entry => {
@@ -103,7 +103,7 @@ function remoteRepository(value: string, version: CleanupRepository['provider'])
 }
 
 export function branchClone(path: string, branch: string, version: CleanupRepository['provider']):
-  { clone: CleanupClone; source: CleanupRepository } {
+  { clone: CleanupEndpoint; source: CleanupRepository } {
   const config = (key: string) => runGit(path, ['config', '--get', key], 1);
   const remotes = runGit(path, ['remote'])!.split('\n').filter(Boolean);
   const remote = config(`branch.${branch}.pushRemote`) || config('remote.pushDefault') ||
@@ -116,14 +116,14 @@ export function branchClone(path: string, branch: string, version: CleanupReposi
   if (sourceKey(remoteRepository(fetchUrl, version), branch) !== sourceKey(source, branch)) {
     throw new Error('Cannot verify a matching fetch and push destination.');
   }
-  return { clone: { path, remote, pushUrl }, source };
+  return { clone: { path, pushUrl }, source };
 }
 
 export function branchEligibility(
-  clone: CleanupClone,
+  clone: CleanupEndpoint,
   source: CleanupRepository,
   branch: LocalBranch,
-  options: { primary: boolean; closed: boolean; open: boolean; now: number; defaultBranch: string },
+  options: { primary: boolean; closed: boolean; open: boolean; now: number; defaultBranch: string; rememberClosed?: () => void },
   requests = branchRequests,
 ): { eligible: boolean; remote: 'removed' | 'absent' | 'retained' } {
   const { name, timestamp } = branch;
@@ -138,6 +138,7 @@ export function branchEligibility(
   if (states.includes('open')) return { eligible: false, remote: 'retained' };
   if (options.closed || states.includes('closed') || states.includes('merged')) {
     if (protectedBranch(name, remoteDefault(clone))) return { eligible: false, remote: 'retained' };
+    options.rememberClosed?.();
     removeRemoteBranch(clone, name, tip);
     return { eligible: true, remote: 'removed' };
   }
@@ -145,7 +146,10 @@ export function branchEligibility(
 }
 
 export function removeLocalBranch(path: string, branch: LocalBranch): boolean {
-  if (worktrees(path).some(worktree => worktree.branch === branch.name)) return false;
+  for (const worktree of worktrees(path)) {
+    if (worktree.branch === branch.name ||
+        (!worktree.branch && worktree.head && existsSync(worktree.path) && gitOperation(worktree.path))) return false;
+  }
   runGit(path, ['update-ref', '--no-deref', '-d', `refs/heads/${branch.name}`, branch.sha]);
   return true;
 }
@@ -178,7 +182,7 @@ export function removeExtraWorktrees(path: string, branch: LocalBranch): boolean
   return !blocked;
 }
 
-export function resetPrimaryCheckout(clone: CleanupClone, branch: LocalBranch, defaultBranch: string): boolean {
+export function resetPrimaryCheckout(clone: CleanupEndpoint, branch: LocalBranch, defaultBranch: string): boolean {
   const { path, pushUrl } = clone;
   const current = worktrees(path);
   const first = current[0];

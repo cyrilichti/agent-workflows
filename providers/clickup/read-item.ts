@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { json } from '../item-destination.ts';
-import type { ItemComment, WorkItem } from '../../commands/read-item.ts';
+import type { ItemComment, ItemReadTimeout, WorkItem } from '../../commands/read-item.ts';
 
 type Comment = { id: string; date: string; comment?: { text: string }[] };
-export function readJson(args: string[]): unknown {
+export function readJson(args: string[], timeout?: ItemReadTimeout): unknown {
   return json((program, cliArgs) => execFileSync(program, cliArgs, {
-    encoding: 'utf8',
+    encoding: 'utf8', timeout: timeout?.(), killSignal: timeout ? 'SIGKILL' : undefined,
     maxBuffer: 32 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   }), 'clickup-cli', args);
@@ -16,8 +16,8 @@ export function matchItemUrl(url: URL): RegExpExecArray | null {
     ? /^\/t\/([^/]+)\/?$/.exec(url.pathname) : null;
 }
 
-export function readItem(reference: string): Omit<WorkItem, 'request_backlinks'> {
-  const tasks = readJson(['task', 'get', reference, '--markdown', '--output', 'json']) as Array<{
+export function readItem(reference: string, _includeRelations = false, timeout?: ItemReadTimeout): Omit<WorkItem, 'request_backlinks'> {
+  const tasks = readJson(['task', 'get', reference, '--markdown', '--output', 'json'], timeout) as Array<{
     id: string;
     name: string;
     url: string;
@@ -53,7 +53,7 @@ export function readItem(reference: string): Omit<WorkItem, 'request_backlinks'>
     if (cursor) {
       args.push('--start', cursor.date, '--start-id', cursor.id);
     }
-    const page = readJson(args) as Comment[];
+    const page = readJson(args, timeout) as Comment[];
     if (!Array.isArray(page)) {
       throw new Error('Cannot read ClickUp comments.');
     }

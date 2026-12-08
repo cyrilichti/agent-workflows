@@ -6,8 +6,8 @@ export const provider = 'github' as const;
 type Repository = { id: number; full_name: string; default_branch: string };
 type Pull = {
   number: number; state: string; merged?: boolean; merged_at?: string | null;
-  head: { sha: string; ref: string; repo?: Repository | null };
-  base: { ref: string; repo: Repository };
+  head: { ref: string; repo?: Repository | null };
+  base: { repo: Repository };
 };
 
 export function matchDelivery(pathname: string): RegExpExecArray | null {
@@ -28,22 +28,54 @@ export function readDelivery(url: URL, repository: string, number: string): Clea
     throw new Error('Cannot verify the pull request source repository.');
   }
   return { provider, host: url.host, repository: source.full_name, repositoryId: source.id,
-    request: url.href, state: pullState(pull), branch: pull.head.ref, target: pull.base.ref,
-    defaultBranch: source.default_branch, sha: pull.head.sha };
+    request: url.href, state: pullState(pull), branch: pull.head.ref, defaultBranch: source.default_branch };
 }
 
-export function requestsForBranch(source: CleanupRepository, branch: string, target = source.repository): RequestState[] {
-  const [owner] = source.repository.split('/');
-  const head = encodeURIComponent(`${owner}:${branch}`);
-  const states: RequestState[] = [];
-  for (let page = 1; ; page++) {
-    const pulls = api<Pull[]>('gh', source.host, `repos/${target}/pulls?state=all&head=${head}&per_page=100&page=${page}`);
-    if (!Array.isArray(pulls)) throw new Error('Cannot verify pull requests for the source branch.');
-    for (const pull of pulls) {
-      const repository = pull.head.repo;
-      if (pull.head.ref === branch && repository?.full_name.toLowerCase() === source.repository.toLowerCase() &&
-          (source.repositoryId === undefined || source.repositoryId === repository.id)) states.push(pullState(pull));
+type PullPage = {
+  data?: { repository?: { nameWithOwner: string; ref?: { associatedPullRequests?: {
+    nodes?: { state: string }[];
+    pageInfo?: { hasNextPage: boolean; endCursor: string | null };
+  } } } };
+  errors?: unknown[];
+};
+
+export function requestsForBranch(source: CleanupRepository, branch: string): RequestState[] {
+  const [owner, name] = source.repository.split('/');
+  const query = `query CleanupPullRequests($owner: String!, $name: String!, $ref: String!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      nameWithOwner
+      ref(qualifiedName: $ref) {
+        associatedPullRequests(first: 100, after: $after) {
+          nodes { state }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
     }
-    if (pulls.length < 100) return states;
-  }
+  }`;
+  const fields = ['-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `ref=refs/heads/${branch}`];
+  const states: RequestState[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const response: PullPage = api('gh', source.host, 'graphql', cursor ? [...fields, '-f', `after=${cursor}`] : fields);
+    const repository = response.data?.repository;
+    const connection = repository?.ref?.associatedPullRequests;
+    if (response.errors?.length || repository?.nameWithOwner.toLowerCase() !== source.repository.toLowerCase() ||
+        !Array.isArray(connection?.nodes) || !connection.pageInfo) {
+      throw new Error('Cannot verify pull requests for the source branch.');
+    }
+    for (const { state } of connection.nodes) {
+      const normalized = state.toLowerCase();
+      if (normalized !== 'open' && normalized !== 'closed' && normalized !== 'merged') {
+        throw new Error('Cannot verify pull request state.');
+      }
+      states.push(normalized);
+    }
+    cursor = connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : null;
+    if (connection.pageInfo.hasNextPage && (!cursor || seen.has(cursor))) {
+      throw new Error('Pull request pagination did not advance.');
+    }
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return states;
 }

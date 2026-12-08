@@ -5,7 +5,7 @@ export const provider = 'gitlab' as const;
 
 type Merge = {
   iid: number; state: string; source_project_id: number | null;
-  target_project_id: number; source_branch: string; target_branch: string; sha: string;
+  target_project_id: number; source_branch: string;
 };
 type Project = { id: number; path_with_namespace: string; default_branch: string };
 
@@ -31,8 +31,7 @@ export function readDelivery(url: URL, repository: string, number: string): Clea
     throw new Error('Cannot verify the merge request source repository.');
   }
   return { provider, host: url.host, repository: project.path_with_namespace, repositoryId: project.id,
-    request: url.href, state: mergeState(merge), branch: merge.source_branch, target: merge.target_branch,
-    defaultBranch: project.default_branch, sha: merge.sha };
+    request: url.href, state: mergeState(merge), branch: merge.source_branch, defaultBranch: project.default_branch };
 }
 
 export function requestsForBranch(source: CleanupRepository, branch: string): RequestState[] {

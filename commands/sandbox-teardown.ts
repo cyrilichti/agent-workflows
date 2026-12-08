@@ -1,3 +1,4 @@
+import { cleanupTimeout } from './cleanup-budget.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -12,7 +13,7 @@ export function commandFailure(program: string, args: string[], status: number |
   return new Error(diagnostic ? `${summary}: ${diagnostic}` : `${summary}.`);
 }
 export const run: Run = (program, args, cwd) => {
-  const result = spawnSync(program, args, { cwd, encoding: 'utf8', timeout: 600_000, maxBuffer: 32 * 1024 * 1024 });
+  const result = spawnSync(program, args, { cwd, encoding: 'utf8', timeout: cleanupTimeout(600_000), killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024 });
   if (result.error || result.status !== 0) {
     throw commandFailure(program, args, result.status, result.error, result.stderr);
   }
@@ -86,10 +87,10 @@ export function removeResources(context: SandboxContext, execute: Run = run): vo
     }
   }
   for (const repository of [...context.repositories].reverse()) {
-    const list = execFileSync('git', ['-C', repository.source, 'worktree', 'list', '--porcelain', '-z'], { encoding: 'utf8' });
+    const list = execFileSync('git', ['-C', repository.source, 'worktree', 'list', '--porcelain', '-z'], { encoding: 'utf8', timeout: cleanupTimeout(), killSignal: 'SIGKILL' });
     if (list.split('\0').includes(`worktree ${repository.worktree}`)) {
       if (existsSync(repository.worktree)) makeRemovable(repository.worktree);
-      execFileSync('git', ['-C', repository.source, 'worktree', 'remove', '--force', repository.worktree], { stdio: 'pipe' });
+      execFileSync('git', ['-C', repository.source, 'worktree', 'remove', '--force', repository.worktree], { stdio: 'pipe', timeout: cleanupTimeout(), killSignal: 'SIGKILL' });
     } else if (existsSync(repository.worktree)) {
       // The root ownership record also covers a failed or interrupted Git add
       // that populated the recorded path without retaining its registration.

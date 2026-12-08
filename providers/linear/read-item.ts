@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import type { ItemComment, WorkItem } from '../../commands/read-item.ts';
+import type { ItemComment, ItemReadTimeout, WorkItem } from '../../commands/read-item.ts';
 
 export function matchItemUrl(url: URL): RegExpExecArray | null {
   return url.hostname === 'linear.app' ? /\/issue\/([^/]+)(?:\/|$)/.exec(url.pathname) : null;
 }
 
-export function readItem(reference: string, includeRelations = false): Omit<WorkItem, 'request_backlinks'> {
+export function readItem(reference: string, includeRelations = false, timeout?: ItemReadTimeout): Omit<WorkItem, 'request_backlinks'> {
   const context = JSON.parse(
     execFileSync('linear', ['api', '--variable', `id=${reference}`, '--no-input'], {
       input: `query ReadItemContext($id: String!) {
@@ -16,7 +16,7 @@ export function readItem(reference: string, includeRelations = false): Omit<Work
     project { id name url }
   }
 }`,
-      encoding: 'utf8',
+      encoding: 'utf8', timeout: timeout?.(), killSignal: timeout ? 'SIGKILL' : undefined,
       maxBuffer: 32 * 1024 * 1024,
       stdio: ['pipe', 'pipe', 'pipe'],
     }),
@@ -38,7 +38,7 @@ export function readItem(reference: string, includeRelations = false): Omit<Work
   }
   const view = JSON.parse(
     execFileSync('linear', ['issue', 'view', issue.identifier, '--json', '--no-input'], {
-      encoding: 'utf8',
+      encoding: 'utf8', timeout: timeout?.(), killSignal: timeout ? 'SIGKILL' : undefined,
       maxBuffer: 32 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     }),
@@ -67,7 +67,7 @@ export function readItem(reference: string, includeRelations = false): Omit<Work
   if (includeRelations) {
     relations = execFileSync('linear',
       ['issue', 'relation', 'list', issue.identifier, '--no-input'], {
-        encoding: 'utf8',
+        encoding: 'utf8', timeout: timeout?.(), killSignal: timeout ? 'SIGKILL' : undefined,
         maxBuffer: 32 * 1024 * 1024,
         stdio: ['ignore', 'pipe', 'pipe'],
       });

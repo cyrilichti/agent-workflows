@@ -1,15 +1,15 @@
 id: clean
 namespace: agent-workflows
 description: |
-  This flow cleans up **delivered branches** one cycle at a time. Start it in
-  Kestra and stop the execution to end the loop. A second execution is rejected.
+  This flow cleans up delivered branches, completed-ticket sandboxes, and eligible local worktrees.
+  Start it in Kestra and stop the execution to end the loop. A second execution is rejected.
 
   | Step | Execution |
   | --- | --- |
-  | 1. Select items | Call `cleanup.ts` for the next completion interval. An empty list finishes the cycle successfully. |
-  | 2. Clean | Follow each item's merged PR or MR to its clone. Remove the local branch when it points to the delivered commit or a proven ancestor, moving a clean checkout to the default branch and pulling with `--ff-only` when needed. Independently attempt remote deletion at the delivered commit, including when local cleanup is blocked. |
-  | 3. Report an error | `clean-error` logs the reason if selection or cleanup returns an error. |
-  | 4. Wait | `sleep` waits `intervalSeconds` after every cycle, then selection starts again. |
+  | 1. Select items | Read inspected tickets completed in the next interval. Pass a successful empty selection to `clean`. |
+  | 2. Clean | Delete remote source branches of closed or merged requests, tear down completed-ticket sandboxes, then reconcile local branches and worktrees. Process each automation clone's primary checkout last. Retain unfinished actions for a later cycle. |
+  | 3. Report an error | `clean-error` logs selection, transport, or cleanup failures. The cleanup command continues with independent resources where it can verify their state. |
+  | 4. Wait | `sleep` waits `intervalSeconds` after every cycle before starting the next selection. |
 variables:
   activatedAt: "__CLEANUP_ACTIVATED_AT__"
   commandsDirectory: commands
@@ -34,6 +34,7 @@ tasks:
         type: io.kestra.plugin.core.flow.AllowFailure
         tasks:
           - id: select-items
+            allowFailure: true
             type: io.kestra.plugin.core.http.Request
             uri: '{{ envs.bridge_url }}/scripts'
             method: POST
@@ -50,10 +51,15 @@ tasks:
                   vars.activatedAt
                 ]
               } | toJson }}
+            connectTimeout: PT5S
+            readIdleTimeout: PT290S
             timeout: PT5M
           - id: clean
             type: io.kestra.plugin.core.http.Request
-            runIf: '{{ (fromJson(fromJson(outputs["select-items"].body).stdout).items ?? []) | length > 0 }}'
+            allowFailure: true
+            runIf: >-
+              {{ (outputs["select-items"].body ?? "") | toJson
+                 | jq('try (fromjson | .stdout | fromjson | .error == null and (.items | type == "array")) catch false') | first }}
             uri: '{{ envs.bridge_url }}/scripts'
             method: POST
             contentType: application/json
@@ -64,15 +70,21 @@ tasks:
                 "path": vars.commandsDirectory ~ "/cleanup.ts",
                 "args": ["clean", fromJson(outputs["select-items"].body).stdout]
               } | toJson }}
+            connectTimeout: PT5S
+            readIdleTimeout: PT290S
             timeout: PT5M
           - id: clean-error
             type: io.kestra.plugin.core.execution.Fail
             runIf: >-
-              {{ fromJson(fromJson(outputs["select-items"].body).stdout).error is defined
-                 or (outputs.clean.body is defined and fromJson(fromJson(outputs.clean.body).stdout).error is defined) }}
+              {{ ((outputs["select-items"].body ?? "") | toJson
+                   | jq('try (fromjson | .stdout | fromjson | .error != null or (.items | type != "array")) catch true') | first)
+                 or ((outputs.clean.body ?? "") | toJson
+                   | jq('try (fromjson | .stdout | fromjson | .error != null or (.results | type != "array")) catch true') | first) }}
             errorMessage: >-
-              {{ fromJson(fromJson(outputs["select-items"].body).stdout).error
-                 ?? fromJson(fromJson(outputs.clean.body).stdout).error }}
+              {% set selection = (outputs["select-items"].body ?? "") | toJson
+                 | jq('try (fromjson | .stdout | fromjson | .error // (if (.items | type) == "array" then "" else "Invalid selection script output." end)) catch "Selection request failed or returned invalid output."') | first %}
+              {{ selection != "" ? selection : ((outputs.clean.body ?? "") | toJson
+                 | jq('try (fromjson | .stdout | fromjson | .error // "Invalid cleanup script output.") catch "Cleanup request failed or returned invalid output."') | first) }}
       - id: sleep
         type: io.kestra.plugin.core.flow.Sleep
         duration: "PT{{ inputs.intervalSeconds }}S"

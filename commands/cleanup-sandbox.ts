@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from '
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { ownerMarker, teardown, validateContext } from './sandbox-teardown.ts';
+import { cleanupExpired } from './cleanup-budget.ts';
 
 export const sandboxDirectory = join(homedir(), 'sandboxes');
 
@@ -19,25 +20,34 @@ export function cleanSandboxes(
 ): { resource: string; outcome?: string; reason?: string }[] {
   if (!existsSync(directory)) return [];
   const parent = realpathSync(directory);
-  return readdirSync(parent, { withFileTypes: true })
-    .filter(entry => entry.name.startsWith('aw-sandbox-'))
-    .map(entry => {
-      const root = join(parent, entry.name);
-      try {
-        if (!entry.isDirectory()) throw new Error('Invalid sandbox directory.');
-        const marker = join(root, ownerMarker);
-        if (!existsSync(marker) || !lstatSync(marker).isFile()) {
-          return { resource: root, outcome: 'sandbox ownership unavailable' };
-        }
-        const value = JSON.parse(readFileSync(marker, 'utf8'));
-        if (value?.root !== root) throw new Error('Sandbox ownership does not match the discovered directory.');
-        const context = validateContext(value);
-        if (completion(context.item_id) !== true) return { resource: root, outcome: 'sandbox retained' };
-        const result = remove({ sandbox_context: context });
-        if (result.status === 'failed') throw new Error(result.reason);
-        return { resource: root, outcome: 'sandbox removed' };
-      } catch (error) {
-        return { resource: root, reason: error instanceof Error ? error.message : String(error) };
+  const results: { resource: string; outcome?: string; reason?: string }[] = [];
+  for (const entry of readdirSync(parent, { withFileTypes: true })) {
+    if (!entry.name.startsWith('aw-sandbox-')) continue;
+    if (cleanupExpired()) {
+      results.push({ resource: parent, reason: 'Sandbox cleanup time budget exhausted.' });
+      break;
+    }
+    const root = join(parent, entry.name);
+    try {
+      if (!entry.isDirectory()) throw new Error('Invalid sandbox directory.');
+      const marker = join(root, ownerMarker);
+      if (!existsSync(marker) || !lstatSync(marker).isFile()) {
+        results.push({ resource: root, outcome: 'sandbox ownership unavailable' });
+        continue;
       }
-    });
+      const value = JSON.parse(readFileSync(marker, 'utf8'));
+      if (value?.root !== root) throw new Error('Sandbox ownership does not match the discovered directory.');
+      const context = validateContext(value);
+      if (completion(context.item_id) !== true) {
+        results.push({ resource: root, outcome: 'sandbox retained' });
+        continue;
+      }
+      const result = remove({ sandbox_context: context });
+      if (result.status === 'failed') throw new Error(result.reason);
+      results.push({ resource: root, outcome: 'sandbox removed' });
+    } catch (error) {
+      results.push({ resource: root, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return results;
 }

@@ -18,9 +18,7 @@ export type CleanupDelivery = CleanupRepository & {
   request: string;
   state: RequestState;
   branch: string;
-  target: string;
   defaultBranch: string;
-  sha: string;
 };
 
 const deliveryAdapters = [github, gitlab];
@@ -39,6 +37,7 @@ function requestReference(value: string) {
       return { adapter, url, repository, number, key: `${adapter.provider}:${url.host}/${name}#${number}` };
     }
   }
+  return undefined;
 }
 
 export function deliveryLinks(item: Pick<ReturnType<typeof readItem>, 'request_backlinks' | 'comments'>): string[] {
@@ -66,14 +65,8 @@ export function resolveDelivery(value: string): CleanupDelivery {
   return delivery;
 }
 
-export function branchRequests(repository: CleanupRepository, branch: string, request?: string): RequestState[] {
-  if (repository.provider === 'gitlab') return gitlab.requestsForBranch(repository, branch);
-  const states = github.requestsForBranch(repository, branch);
-  const target = request && requestReference(request)?.repository;
-  if (target && target.toLowerCase() !== repository.repository.toLowerCase()) {
-    states.push(...github.requestsForBranch(repository, branch, target));
-  }
-  return states;
+export function branchRequests(repository: CleanupRepository, branch: string): RequestState[] {
+  return (repository.provider === 'gitlab' ? gitlab : github).requestsForBranch(repository, branch);
 }
 
 export function sourceKey(source: CleanupRepository, branch: string): string {
