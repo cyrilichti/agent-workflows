@@ -22,7 +22,7 @@ test('reads a merged delivery and binds it to the source repository', t => {
   const url = new URL('https://gitlab.example/acme/group/repo/-/merge_requests/7');
   assert.deepEqual(matchDelivery(url.pathname)?.slice(1), ['acme/group/repo', '7']);
   assert.deepEqual(readDelivery(url, 'acme/group/repo', '7'), {
-    provider: 'gitlab', host: 'gitlab.example', repository: 'acme/group/repo', request: url.href,
+    provider: 'gitlab', host: 'gitlab.example', repository: 'acme/group/repo', repositoryId: 12, request: url.href, state: 'merged',
     branch: 'topic', target: 'main', defaultBranch: 'main', sha: 'head',
   });
 });

@@ -9,10 +9,14 @@ export type CleanupRepository = {
   provider: 'github' | 'gitlab';
   host: string;
   repository: string;
+  repositoryId?: number;
 };
+
+export type RequestState = 'open' | 'closed' | 'merged';
 
 export type CleanupDelivery = CleanupRepository & {
   request: string;
+  state: RequestState;
   branch: string;
   target: string;
   defaultBranch: string;
@@ -21,27 +25,66 @@ export type CleanupDelivery = CleanupRepository & {
 
 const deliveryAdapters = [github, gitlab];
 
+function requestReference(value: string) {
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (!url || url.protocol !== 'https:' || url.username || url.password) return;
+  for (const adapter of deliveryAdapters) {
+    const match = adapter.matchDelivery(url.pathname);
+    if (match) {
+      const repository = match[1]!;
+      const number = String(Number(match[2]));
+      url.search = '';
+      url.hash = '';
+      const name = adapter.provider === 'github' ? repository.toLowerCase() : repository;
+      return { adapter, url, repository, number, key: `${adapter.provider}:${url.host}/${name}#${number}` };
+    }
+  }
+}
+
+export function deliveryLinks(item: Pick<ReturnType<typeof readItem>, 'request_backlinks' | 'comments'>): string[] {
+  if (item.request_backlinks.length !== 1) throw new Error('Expected one delivery backlink.');
+  const primary = requestReference(item.request_backlinks[0]!);
+  if (!primary) throw new Error('Invalid delivery backlink.');
+  const refs = new Map([[primary.key, primary.url.href]]);
+  for (const { body } of item.comments) {
+    if (!/^(?:#{1,6}\s+)?(?:inspect result|done result|work result|delivery result|results?|résultats?|livraison)\b/im.test(body)) continue;
+    for (const match of body.matchAll(/https:\/\/[^\s<>()\[\]"`]+/g)) {
+      const ref = requestReference(match[0].replace(/[.,;:]+$/, ''));
+      if (ref && (ref.url.host === primary.url.host || ['github.com', 'gitlab.com'].includes(ref.url.host))) {
+        if (!refs.has(ref.key)) refs.set(ref.key, ref.url.href);
+      }
+    }
+  }
+  return [...refs.values()];
+}
+
+export function resolveDelivery(value: string): CleanupDelivery {
+  const ref = requestReference(value);
+  if (!ref) throw new Error('Unsupported delivery request.');
+  const delivery = ref.adapter.readDelivery(ref.url, ref.repository, ref.number);
+  if (!delivery.branch || !delivery.defaultBranch) throw new Error('Cannot identify the delivered source ref.');
+  return delivery;
+}
+
+export function branchRequests(repository: CleanupRepository, branch: string, request?: string): RequestState[] {
+  if (repository.provider === 'gitlab') return gitlab.requestsForBranch(repository, branch);
+  const states = github.requestsForBranch(repository, branch);
+  const target = request && requestReference(request)?.repository;
+  if (target && target.toLowerCase() !== repository.repository.toLowerCase()) {
+    states.push(...github.requestsForBranch(repository, branch, target));
+  }
+  return states;
+}
+
 export function readCleanupDelivery<T>(provider: ItemProvider, id: string,
   identifyClone: (repository: CleanupRepository) => T,
 ): { delivery: CleanupDelivery; clone: T } {
-  const item = readItem(provider, id);
-  if (item.request_backlinks.length !== 1) throw new Error('Expected one delivery backlink.');
-  const url = new URL(item.request_backlinks[0]!);
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-    throw new Error('Invalid delivery backlink.');
+  const delivery = resolveDelivery(deliveryLinks(readItem(provider, id))[0]!);
+  if (delivery.state !== 'merged' || !/^[0-9a-f]{40,64}$/.test(delivery.sha) ||
+      !delivery.target || [delivery.target, delivery.defaultBranch].includes(delivery.branch)) {
+    throw new Error('Cannot identify the delivered source ref.');
   }
-  for (const adapter of deliveryAdapters) {
-    const match = adapter.matchDelivery(url.pathname);
-    if (!match) continue;
-    const clone = identifyClone({ provider: adapter.provider, host: url.host, repository: match[1]! });
-    const delivery = adapter.readDelivery(url, match[1]!, match[2]!);
-    if (!/^[0-9a-f]{40,64}$/.test(delivery.sha) || !delivery.branch || !delivery.defaultBranch ||
-        !delivery.target || [delivery.target, delivery.defaultBranch].includes(delivery.branch)) {
-      throw new Error('Cannot identify the delivered source ref.');
-    }
-    return { delivery, clone };
-  }
-  throw new Error('Unsupported delivery backlink.');
+  return { delivery, clone: identifyClone(delivery) };
 }
 
 export type CleanupWindow = { start: number; end: number };

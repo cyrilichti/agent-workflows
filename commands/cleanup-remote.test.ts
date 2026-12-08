@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { cleanupWindow } from './cleanup-remote.ts';
+import { cleanupWindow, deliveryLinks } from './cleanup-remote.ts';
 
 const from = '2026-01-15T10:00:00Z';
 const until = '2026-01-15T11:00:00Z';
@@ -45,4 +45,18 @@ test('selects completed items across pages with exclusive upper bounds for both 
     console.log(JSON.stringify(['linear', 'clickup'].map(provider => completedItems(provider, window))));
   `], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
   assert.deepEqual(JSON.parse(output), [['first', 'second'], ['first', 'second']]);
+});
+
+test('deduplicates request URLs from result comments across repositories and hosts', () => {
+  const primary = 'https://github.com/acme/one/pull/42';
+  assert.deepEqual(deliveryLinks({
+    request_backlinks: [primary],
+    comments: [
+      { id: 'plain', body: 'See https://github.com/acme/unrelated/pull/43' },
+      { id: 'result', body: '## Résultat\n' +
+        '[Main](https://github.com/ACME/One/pull/42#discussion) ' +
+        '[Other](https://gitlab.com/group/two/-/merge_requests/8) ' +
+        'https://gitlab.com/group/two/-/merge_requests/8.' },
+    ],
+  }), [primary, 'https://gitlab.com/group/two/-/merge_requests/8']);
 });
