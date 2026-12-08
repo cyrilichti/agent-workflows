@@ -3,6 +3,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { branchRequests, sourceKey, type CleanupRepository } from './cleanup-remote.ts';
 import { configuredPaths, inspectConfigured } from './resolve-local-project-directory.ts';
+import { isSandboxWorktree } from './cleanup-sandbox.ts';
 
 export type CleanupClone = { path: string; remote: string; pushUrl: string };
 export type CleanupEndpoint = Pick<CleanupClone, 'path' | 'pushUrl'>;
@@ -49,7 +50,7 @@ export function removeRemoteBranch(endpoint: CleanupEndpoint, branch: string, cu
 }
 
 export type LocalBranch = { name: string; sha: string; timestamp: number };
-export type Worktree = { path: string; branch?: string; locked: boolean; prunable: boolean };
+export type Worktree = { path: string; branch?: string; head?: string; locked: boolean; prunable: boolean };
 
 export function worktrees(path: string): Worktree[] {
   return runGit(path, ['worktree', 'list', '--porcelain', '-z'])!.split('\0\0').flatMap(entry => {
@@ -59,6 +60,7 @@ export function worktrees(path: string): Worktree[] {
     return [{
       path: root,
       branch: fields.find(field => field.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length),
+      head: fields.find(field => field.startsWith('HEAD '))?.slice('HEAD '.length),
       locked: fields.some(field => /^locked(?: |$)/.test(field)),
       prunable: fields.some(field => /^prunable(?: |$)/.test(field)),
     }];
@@ -146,4 +148,32 @@ export function removeLocalBranch(path: string, branch: LocalBranch): boolean {
   if (worktrees(path).some(worktree => worktree.branch === branch.name)) return false;
   runGit(path, ['update-ref', '--no-deref', '-d', `refs/heads/${branch.name}`, branch.sha]);
   return true;
+}
+
+export function gitOperation(path: string): boolean {
+  const gitDir = runGit(path, ['rev-parse', '--absolute-git-dir'])!;
+  return ['rebase-apply', 'rebase-merge', 'BISECT_START', 'MERGE_HEAD', 'CHERRY_PICK_HEAD',
+    'REVERT_HEAD', 'sequencer'].some(name => existsSync(join(gitDir, name)));
+}
+
+function linkedDetached(worktree: Worktree, branch: LocalBranch): boolean {
+  if (worktree.branch || worktree.head !== branch.sha || !existsSync(worktree.path)) return false;
+  const checkout = runGit(worktree.path, ['reflog', 'show', '-1', '--format=%gs', 'HEAD']);
+  const target = /^checkout: moving from .+ to (.+)$/.exec(checkout ?? '')?.[1];
+  return target === branch.name || target === `refs/heads/${branch.name}`;
+}
+
+export function removeExtraWorktrees(path: string, branch: LocalBranch): boolean {
+  let blocked = false;
+  for (const worktree of worktrees(path).slice(1)) {
+    const managed = isSandboxWorktree(worktree.path);
+    if (worktree.branch !== branch.name && (managed || !linkedDetached(worktree, branch))) continue;
+    if (managed || worktree.locked || worktree.prunable ||
+        gitOperation(worktree.path) || runGit(worktree.path, ['status', '--porcelain', '--untracked-files=normal'])) {
+      blocked = true;
+      continue;
+    }
+    runGit(path, ['worktree', 'remove', '--', worktree.path]);
+  }
+  return !blocked;
 }

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { branchClone, branchEligibility, branches, configuredClones, protectedBranch, remoteDefault,
-  remoteTip, removeLocalBranch, removeRemoteBranch, worktrees } from './cleanup-clone.ts';
+  remoteTip, removeExtraWorktrees, removeLocalBranch, removeRemoteBranch, worktrees } from './cleanup-clone.ts';
 import { branchRequests, cleanupWindow, completedItems, deliveryEndpoint, deliveryLinks,
   resolveDelivery, sourceKey, type CleanupDelivery } from './cleanup-remote.ts';
 import { readItem, type ItemProvider } from './read-item.ts';
@@ -134,7 +134,7 @@ function cleanLocal(
           const decision = branchEligibility(clone, source, branch, {
             primary: false, closed: delivery.completed.has(key), open: delivery.open.has(key), now, defaultBranch,
           });
-          if (decision.eligible && removeLocalBranch(path, branch)) {
+          if (decision.eligible && removeExtraWorktrees(path, branch) && removeLocalBranch(path, branch)) {
             results.push({ resource, outcome: 'local removed' });
           }
         } catch (error) {

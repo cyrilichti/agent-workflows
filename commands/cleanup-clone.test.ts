@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { branchClone, branchEligibility, branches, configuredClones, remoteDefault, remoteTip,
-  removeRemoteBranch } from './cleanup-clone.ts';
+  removeExtraWorktrees, removeLocalBranch, removeRemoteBranch } from './cleanup-clone.ts';
 import type { CleanupRepository } from './cleanup-remote.ts';
 
 const source: CleanupRepository = { provider: 'github', host: 'github.com', repository: 'example/repo' };
@@ -82,4 +82,34 @@ test('applies the grace period only after verifying the remote and preserves pro
   }
   assert.throws(() => branchEligibility({ ...f.clone, pushUrl: join(f.root, 'inaccessible') }, source,
     f.branch, options), /repository/);
+});
+
+test('retains a dirty attached worktree and removes it before its branch once clean', t => {
+  const f = fixture(t);
+  const linked = join(f.root, 'attached');
+  f.local('switch', 'develop');
+  f.local('worktree', 'add', linked, 'ticket');
+  const untracked = join(linked, 'untracked.txt');
+  writeFileSync(untracked, 'keep');
+  assert.equal(removeExtraWorktrees(f.clone.path, f.branch), false);
+  assert.equal(removeLocalBranch(f.clone.path, f.branch), false);
+  assert.equal(existsSync(untracked), true);
+  rmSync(untracked);
+  assert.equal(removeExtraWorktrees(f.clone.path, f.branch), true);
+  assert.equal(existsSync(linked), false);
+  assert.equal(removeLocalBranch(f.clone.path, f.branch), true);
+  assert.equal(f.local('branch', '--list', 'ticket'), '');
+});
+
+test('accepts explicit detached checkout evidence and retains a SHA-only worktree', t => {
+  const f = fixture(t);
+  const linked = join(f.root, 'explicit');
+  const ambiguous = join(f.root, 'ambiguous');
+  f.local('branch', 'other', 'ticket');
+  f.local('worktree', 'add', '--detach', linked, 'develop');
+  f.git('-C', linked, 'switch', '--detach', 'ticket');
+  f.local('worktree', 'add', '--detach', ambiguous, f.branch.sha);
+  assert.equal(removeExtraWorktrees(f.clone.path, f.branch), true);
+  assert.equal(existsSync(linked), false);
+  assert.equal(existsSync(ambiguous), true);
 });
