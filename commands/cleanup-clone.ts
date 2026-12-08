@@ -177,3 +177,44 @@ export function removeExtraWorktrees(path: string, branch: LocalBranch): boolean
   }
   return !blocked;
 }
+
+export function resetPrimaryCheckout(clone: CleanupClone, branch: LocalBranch, defaultBranch: string): boolean {
+  const { path, pushUrl } = clone;
+  const current = worktrees(path);
+  const first = current[0];
+  if (!first || realpathSync(first.path) !== path || first.branch !== branch.name || first.head !== branch.sha ||
+      protectedBranch(branch.name, defaultBranch) || gitOperation(path)) return false;
+  if (current.slice(1).some(worktree => worktree.branch === defaultBranch)) {
+    throw new Error('The default branch is checked out in another worktree.');
+  }
+
+  const ref = `refs/heads/${defaultBranch}`;
+  runGit(path, ['fetch', '--no-tags', '--', pushUrl, ref]);
+  const localDefault = branches(path).find(candidate => candidate.name === defaultBranch);
+  if (localDefault &&
+      runGit(path, ['merge-base', '--is-ancestor', localDefault.sha, 'FETCH_HEAD'], 1) === undefined &&
+      runGit(path, ['merge-base', '--is-ancestor', 'FETCH_HEAD', localDefault.sha], 1) === undefined) {
+    throw new Error('The default branch cannot fast-forward.');
+  }
+  const active = worktrees(path)[0];
+  if (active?.branch !== branch.name || active.head !== branch.sha || gitOperation(path)) return false;
+
+  runGit(path, ['reset', '--hard', 'HEAD']);
+  runGit(path, ['clean', '-fd']);
+  if (localDefault) {
+    runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '--', defaultBranch]);
+  } else {
+    runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '-c', defaultBranch, 'FETCH_HEAD']);
+  }
+  try {
+    runGit(path, ['pull', '--ff-only', '--', pushUrl, ref]);
+  } catch (error) {
+    try {
+      runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '--', branch.name]);
+    } catch (restore) {
+      throw new Error(`${String(error)} Could not restore the primary checkout: ${String(restore)}`);
+    }
+    throw error;
+  }
+  return removeLocalBranch(path, branch);
+}

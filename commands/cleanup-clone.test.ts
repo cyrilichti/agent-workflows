@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { branchClone, branchEligibility, branches, configuredClones, remoteDefault, remoteTip,
-  removeExtraWorktrees, removeLocalBranch, removeRemoteBranch } from './cleanup-clone.ts';
+  removeExtraWorktrees, removeLocalBranch, removeRemoteBranch, resetPrimaryCheckout } from './cleanup-clone.ts';
 import type { CleanupRepository } from './cleanup-remote.ts';
 
 const source: CleanupRepository = { provider: 'github', host: 'github.com', repository: 'example/repo' };
@@ -112,4 +112,42 @@ test('accepts explicit detached checkout evidence and retains a SHA-only worktre
   assert.equal(removeExtraWorktrees(f.clone.path, f.branch), true);
   assert.equal(existsSync(linked), false);
   assert.equal(existsSync(ambiguous), true);
+});
+
+test('resets the dirty primary checkout after a young closed branch and updates the actual default', t => {
+  const f = fixture(t);
+  const remoteCheckout = join(f.root, 'updater');
+  f.git('clone', f.clone.pushUrl, remoteCheckout);
+  f.git('-C', remoteCheckout, '-c', 'user.name=Other', '-c', 'user.email=test@example.com',
+    'commit', '--allow-empty', '-m', 'Advance develop');
+  f.git('-C', remoteCheckout, 'push', 'origin', 'develop');
+  const latest = f.git('-C', remoteCheckout, 'rev-parse', 'HEAD');
+  writeFileSync(join(f.clone.path, 'change'), 'dirty tracked change');
+  writeFileSync(join(f.clone.path, 'untracked.txt'), 'dirty untracked change');
+  const options = { primary: true, closed: false, open: false, defaultBranch: 'develop',
+    now: f.branch.timestamp + 60_000 };
+  assert.equal(branchEligibility(f.clone, source, f.branch, options, () => ['closed']).eligible, true);
+  assert.equal(resetPrimaryCheckout(f.clone, f.branch, 'develop'), true);
+  assert.equal(f.local('branch', '--show-current'), 'develop');
+  assert.equal(f.local('rev-parse', 'HEAD'), latest);
+  assert.equal(f.local('status', '--porcelain'), '');
+  assert.equal(f.local('branch', '--list', 'ticket'), '');
+  assert.equal(remoteTip(f.clone, 'ticket'), undefined);
+});
+
+test('preserves primary changes and branch if the default is occupied', t => {
+  const f = fixture(t);
+  f.local('worktree', 'add', join(f.root, 'default'), 'develop');
+  writeFileSync(join(f.clone.path, 'change'), 'dirty tracked change');
+  assert.throws(() => resetPrimaryCheckout(f.clone, f.branch, 'develop'), /another worktree/);
+  assert.equal(f.local('branch', '--show-current'), 'ticket');
+  assert.match(f.local('status', '--porcelain'), /M change/);
+});
+
+test('keeps the previous branch ref when pull fails after switching', t => {
+  const f = fixture(t);
+  const hook = join(f.clone.path, '.git', 'hooks', 'post-checkout');
+  writeFileSync(hook, '#!/bin/sh\nmv ../remote ../offline\n', { mode: 0o755 });
+  assert.throws(() => resetPrimaryCheckout(f.clone, f.branch, 'develop'));
+  assert.equal(f.local('rev-parse', 'ticket'), f.branch.sha);
 });

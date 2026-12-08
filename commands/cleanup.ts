@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { branchClone, branchEligibility, branches, configuredClones, protectedBranch, remoteDefault,
-  remoteTip, removeExtraWorktrees, removeLocalBranch, removeRemoteBranch, worktrees } from './cleanup-clone.ts';
+  remoteTip, removeExtraWorktrees, removeLocalBranch, removeRemoteBranch, resetPrimaryCheckout, worktrees,
+  type LocalBranch } from './cleanup-clone.ts';
 import { branchRequests, cleanupWindow, completedItems, deliveryEndpoint, deliveryLinks,
   resolveDelivery, sourceKey, type CleanupDelivery } from './cleanup-remote.ts';
 import { readItem, type ItemProvider } from './read-item.ts';
@@ -104,53 +105,66 @@ function cleanLocal(
   root: string, delivery: ReturnType<typeof cleanRemote>, pending: Pending, results: Result[],
 ): void {
   const paths = configuredClones();
-  if (!paths.length) return;
-  const version = requireVersionProvider(join(root, 'agent-workflows.yaml'));
+  const version = paths.length ? requireVersionProvider(join(root, 'agent-workflows.yaml')) : undefined;
   const retained = new Set<string>();
-  const primary = new Set<string>();
+  const checkouts: { path: string; branch: LocalBranch }[] = [];
+  const defaults = new Map<string, string>();
   const now = Date.now();
   let incomplete = false;
+
+  function reconcile(path: string, branch: LocalBranch, primary: boolean): void {
+    if (branch.name === 'main' || branch.name === 'master') return;
+    const resource = `${path}:${branch.name}`;
+    let key: string | undefined;
+    try {
+      const { clone, source } = branchClone(path, branch.name, version!);
+      key = sourceKey(source, branch.name);
+      if (delivery.sources.has(key) && !delivery.completed.has(key)) {
+        retained.add(key);
+        return;
+      }
+      let defaultBranch = defaults.get(clone.pushUrl);
+      if (!defaultBranch) {
+        defaultBranch = remoteDefault(clone);
+        defaults.set(clone.pushUrl, defaultBranch);
+      }
+      const decision = branchEligibility(clone, source, branch, {
+        primary, closed: delivery.completed.has(key), open: delivery.open.has(key), now, defaultBranch,
+      });
+      if (decision.remote === 'removed') results.push({ resource, outcome: 'remote removed' });
+      if (decision.eligible && removeExtraWorktrees(path, branch)) {
+        const removed = primary ? resetPrimaryCheckout(clone, branch, defaultBranch) : removeLocalBranch(path, branch);
+        if (removed) {
+          results.push({ resource, outcome: 'local removed' });
+          return;
+        }
+      }
+      retained.add(key);
+    } catch (error) {
+      incomplete = true;
+      if (key) retained.add(key);
+      results.push({ resource, reason: reason(error) });
+    }
+  }
+
   for (const path of paths) {
     try {
       const active = worktrees(path)[0]?.branch;
-      const defaults = new Map<string, string>();
       for (const branch of branches(path)) {
-        const resource = `${path}:${branch.name}`;
-        if (branch.name === 'main' || branch.name === 'master') continue;
-        try {
-          const { clone, source } = branchClone(path, branch.name, version);
-          const key = sourceKey(source, branch.name);
-          retained.add(key);
-          if (branch.name === active) {
-            primary.add(key);
-            continue;
-          }
-          if (delivery.sources.has(key) && !delivery.completed.has(key)) continue;
-          let defaultBranch = defaults.get(clone.pushUrl);
-          if (!defaultBranch) {
-            defaultBranch = remoteDefault(clone);
-            defaults.set(clone.pushUrl, defaultBranch);
-          }
-          const decision = branchEligibility(clone, source, branch, {
-            primary: false, closed: delivery.completed.has(key), open: delivery.open.has(key), now, defaultBranch,
-          });
-          if (decision.eligible && removeExtraWorktrees(path, branch) && removeLocalBranch(path, branch)) {
-            results.push({ resource, outcome: 'local removed' });
-          }
-        } catch (error) {
-          incomplete = true;
-          results.push({ resource, reason: reason(error) });
-        }
+        if (branch.name === active) checkouts.push({ path, branch });
+        else reconcile(path, branch, false);
       }
     } catch (error) {
       incomplete = true;
       results.push({ resource: path, reason: reason(error) });
     }
   }
+  for (const { path, branch } of checkouts) reconcile(path, branch, true);
+
   if (!incomplete) {
     const finished = new Set<string>();
     for (const key of delivery.completed.keys()) {
-      if (!retained.has(key) && !primary.has(key)) {
+      if (!retained.has(key)) {
         for (const match of delivery.sources.get(key) ?? []) finished.add(match.request);
       }
     }
