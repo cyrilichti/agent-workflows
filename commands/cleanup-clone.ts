@@ -1,11 +1,11 @@
-import { sameRepository as github } from '../providers/github/resolve-version-repository.ts';
-import { sameRepository as gitlab } from '../providers/gitlab/resolve-version-repository.ts';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { CleanupDelivery, CleanupRepository } from './cleanup-remote.ts';
+import { branchRequests, sourceKey, type CleanupRepository } from './cleanup-remote.ts';
+import { configuredPaths, inspectConfigured } from './resolve-local-project-directory.ts';
+import { isSandboxWorktree } from './cleanup-sandbox.ts';
 
-export type CleanupClone = { path: string; remote: string; pushUrl: string };
+export type CleanupEndpoint = { path: string; pushUrl: string };
 
 export function runGit(path: string, args: string[], missingStatus?: number): string | undefined {
   const result = spawnSync('git', args, {
@@ -20,168 +20,204 @@ export function runGit(path: string, args: string[], missingStatus?: number): st
   return result.stdout.trimEnd();
 }
 
-const adapters = { github, gitlab };
-
-function matchesRemote(value: string, delivery: CleanupRepository): boolean {
-  const scp = /^(?:[^@/:]+@)?([^:/]+):([^/].*)$/.exec(value);
-  const url = scp ? new URL(`ssh://${scp[1]}/${scp[2]}`) : URL.canParse(value) ? new URL(value) : null;
-  if (!url || !['https:', 'ssh:'].includes(url.protocol) || url.search || url.hash) return false;
-  const host = url.protocol === 'ssh:' ? url.hostname : url.host;
-  const repository = url.pathname.replace(/^\//, '').replace(/\/$/, '').replace(/\.git$/, '');
-  return host.toLowerCase() === delivery.host.toLowerCase() &&
-    adapters[delivery.provider](repository, delivery.repository);
+export function protectedBranch(branch: string, defaultBranch: string): boolean {
+  return branch === defaultBranch || branch === 'main' || branch === 'master';
 }
 
-export function discoverLocalRepositories(paths?: string[]): string[] {
-  const args = [join(import.meta.dirname, 'resolve-local-project-directory.ts'), '--list-clones'];
-  if (paths) args.push(JSON.stringify(paths));
-  return JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8', timeout: 25_000 })) as string[];
+export function remoteDefault({ path, pushUrl }: CleanupEndpoint): string {
+  const head = runGit(path, ['ls-remote', '--symref', '--', pushUrl, 'HEAD']);
+  const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(head ?? '')?.[1];
+  if (!branch) throw new Error('Cannot verify the remote default branch.');
+  return branch;
 }
 
-export function findCleanupClone(
-  delivery: CleanupRepository, paths = discoverLocalRepositories(),
-): CleanupClone {
-  const clones = new Map<string, CleanupClone>();
-  for (const path of paths) {
-    const remotes = runGit(path, ['remote'])!.split('\n').filter(Boolean);
-    for (const remote of remotes) {
-      const fetchUrl = runGit(path, ['remote', 'get-url', remote])!;
-      const pushUrls = runGit(path, ['remote', 'get-url', '--push', '--all', remote])!.split('\n');
-      if (![fetchUrl, ...pushUrls].some(url => matchesRemote(url, delivery))) continue;
-      if (!matchesRemote(fetchUrl, delivery) || pushUrls.length !== 1 || !matchesRemote(pushUrls[0]!, delivery)) {
-        throw new Error(`Cannot verify a single matching fetch and push destination in ${path}.`);
-      }
-      const commonDirectory = realpathSync(resolve(path, runGit(path, ['rev-parse', '--git-common-dir'])!));
-      const found = clones.get(commonDirectory);
-      if (found && found.remote !== remote) {
-        throw new Error(`Multiple remotes match the delivery in ${path}.`);
-      }
-      if (!found || resolve(path, '.git') === commonDirectory) {
-        clones.set(commonDirectory, { path, remote, pushUrl: pushUrls[0]! });
-      }
-    }
-  }
-  if (clones.size !== 1) {
-    throw new Error(clones.size ? 'Multiple local clones match the delivery repository.' :
-      'No local clone matches the delivery repository.');
-  }
-  return [...clones.values()][0]!;
-}
-
-type RefOutcome = 'absent' | 'removed' | 'blocked' | 'not attempted';
-export type CleanupOutcome = { local: RefOutcome; remote: RefOutcome; reason?: string };
-
-const detachedOperations = ['rebase-apply', 'rebase-merge', 'BISECT_START'];
-
-function hasGitOperation(path: string, markers: string[]): boolean {
-  const gitDirectory = runGit(path, ['rev-parse', '--absolute-git-dir'])!;
-  return markers.some(marker => existsSync(join(gitDirectory, marker)));
-}
-
-function checkedOut(path: string, ref: string): string[] {
-  const fields = runGit(path, ['worktree', 'list', '--porcelain', '-z'])!.split('\0');
-  const worktrees: string[] = [];
-  let current = '';
-  for (const field of fields) {
-    if (field.startsWith('worktree ')) current = field.slice(9);
-    if (field === `branch ${ref}`) worktrees.push(current);
-    if (field === 'detached' && existsSync(current) && hasGitOperation(current, detachedOperations)) {
-      throw new Error(`A detached worktree has an in-progress rebase or bisect: ${current}`);
-    }
-  }
-  return worktrees;
-}
-
-function localHead(path: string, ref: string): string | undefined {
-  const refs = runGit(path, ['for-each-ref', '--format=%(refname)%09%(objectname)', ref])!;
-  return refs.split('\n').find(line => line.startsWith(`${ref}\t`))?.split('\t')[1];
-}
-
-function checkoutDefault(clone: CleanupClone, branch: string, previous: string): void {
-  const path = clone.path;
-  if (runGit(path, ['status', '--porcelain', '--untracked-files=normal'])) {
-    throw new Error('The checkout contains uncommitted changes.');
-  }
-  if (hasGitOperation(path, [...detachedOperations, 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'])) {
-    throw new Error('The checkout has an in-progress Git operation.');
-  }
+export function remoteTip({ path, pushUrl }: CleanupEndpoint, branch: string): string | undefined {
   const ref = `refs/heads/${branch}`;
-  if (localHead(path, ref) === undefined) {
-    runGit(path, ['fetch', '--no-tags', '--', clone.remote, ref]);
-    runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '-c', branch, 'FETCH_HEAD']);
+  runGit(path, ['check-ref-format', ref]);
+  const result = runGit(path, ['ls-remote', '--exit-code', '--refs', '--', pushUrl, ref], 2);
+  if (result === undefined) return;
+  const [sha, returnedRef] = result.split('\t');
+  if (!/^[0-9a-f]{40,64}$/.test(sha ?? '') || ref !== returnedRef) {
+    throw new Error('Cannot verify the remote branch tip.');
+  }
+  return sha;
+}
+
+export function removeRemoteBranch(endpoint: CleanupEndpoint, branch: string, currentTip: string): void {
+  const ref = `refs/heads/${branch}`;
+  runGit(endpoint.path, ['push', `--force-with-lease=${ref}:${currentTip}`, '--', endpoint.pushUrl, `:${ref}`]);
+}
+
+export type LocalBranch = { name: string; sha: string; timestamp: number };
+export type Worktree = { path: string; branch: string | undefined; head: string | undefined; locked: boolean; prunable: boolean };
+
+export function worktrees(path: string): Worktree[] {
+  return runGit(path, ['worktree', 'list', '--porcelain', '-z'])!.split('\0\0').flatMap(entry => {
+    const fields = entry.split('\0');
+    const root = fields[0]?.match(/^worktree (.*)$/s)?.[1];
+    if (!root) return [];
+    return [{
+      path: root,
+      branch: fields.find(field => field.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length),
+      head: fields.find(field => field.startsWith('HEAD '))?.slice('HEAD '.length),
+      locked: fields.some(field => /^locked(?: |$)/.test(field)),
+      prunable: fields.some(field => /^prunable(?: |$)/.test(field)),
+    }];
+  });
+}
+
+export function configuredClones(paths = configuredPaths()): string[] {
+  const { repositories, incomplete } = inspectConfigured(paths);
+  if (incomplete) throw new Error('Configured clone discovery is incomplete.');
+  const clones = new Map<string, string>();
+  for (const path of repositories) {
+    const common = realpathSync(resolve(path, runGit(path, ['rev-parse', '--git-common-dir'])!));
+    const first = worktrees(path)[0];
+    if (first && existsSync(first.path) && realpathSync(first.path) === path) clones.set(common, path);
+  }
+  return [...clones.values()];
+}
+
+export function branches(path: string): LocalBranch[] {
+  const refs = runGit(path, ['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)%09%(committerdate:unix)', 'refs/heads/'])!;
+  return refs.split('\n').filter(Boolean).map(line => {
+    const [name, sha, date] = line.split('\t');
+    if (!name || !/^[0-9a-f]{40,64}$/.test(sha ?? '') || !date || !Number.isFinite(Number(date))) {
+      throw new Error('Cannot verify a local branch and its commit date.');
+    }
+    return { name, sha: sha!, timestamp: Number(date) * 1000 };
+  });
+}
+
+function remoteRepository(value: string, version: CleanupRepository['provider']): CleanupRepository {
+  const scp = /^(?:[^@/:]+@)?([^:/]+):([^/].*)$/.exec(value);
+  const url = new URL(scp ? `ssh://${scp[1]}/${scp[2]}` : value);
+  const repository = url.pathname.replace(/^\//, '').replace(/\/$/, '').replace(/\.git$/, '');
+  if (!['https:', 'ssh:'].includes(url.protocol) || url.password || url.search || url.hash ||
+      !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repository)) {
+    throw new Error('Cannot verify the clone repository.');
+  }
+  const provider = url.hostname === 'github.com' ? 'github' : url.hostname === 'gitlab.com' ? 'gitlab' : version;
+  return { provider, host: url.protocol === 'ssh:' ? url.hostname : url.host, repository };
+}
+
+export function branchClone(path: string, branch: string, version: CleanupRepository['provider']):
+  { clone: CleanupEndpoint; source: CleanupRepository } {
+  const config = (key: string) => runGit(path, ['config', '--get', key], 1);
+  const remotes = runGit(path, ['remote'])!.split('\n').filter(Boolean);
+  const remote = config(`branch.${branch}.pushRemote`) || config('remote.pushDefault') ||
+    config(`branch.${branch}.remote`) || (remotes.length === 1 ? remotes[0] : undefined);
+  if (!remote || !remotes.includes(remote)) throw new Error('Cannot identify the branch push remote.');
+  const pushUrl = runGit(path, ['remote', 'get-url', '--push', '--all', remote])!;
+  if (pushUrl.includes('\n')) throw new Error('Cannot verify a single push destination.');
+  const source = remoteRepository(pushUrl, version);
+  const fetchUrl = runGit(path, ['remote', 'get-url', remote])!;
+  if (sourceKey(remoteRepository(fetchUrl, version), branch) !== sourceKey(source, branch)) {
+    throw new Error('Cannot verify a matching fetch and push destination.');
+  }
+  return { clone: { path, pushUrl }, source };
+}
+
+export function branchEligibility(
+  clone: CleanupEndpoint,
+  source: CleanupRepository,
+  branch: LocalBranch,
+  options: { primary: boolean; closed: boolean; open: boolean; now: number; defaultBranch: string; rememberClosed?: () => void },
+  requests = branchRequests,
+): { eligible: boolean; remote: 'removed' | 'absent' | 'retained' } {
+  const { name, timestamp } = branch;
+  if (protectedBranch(name, options.defaultBranch) || options.open) {
+    return { eligible: false, remote: 'retained' };
+  }
+
+  const tip = remoteTip(clone, name);
+  const oldEnough = options.now - timestamp >= 300_000;
+  if (tip === undefined) return { eligible: options.closed || oldEnough, remote: 'absent' };
+  const states = requests(source, name);
+  if (states.includes('open')) return { eligible: false, remote: 'retained' };
+  if (options.closed || states.includes('closed') || states.includes('merged')) {
+    if (protectedBranch(name, remoteDefault(clone))) return { eligible: false, remote: 'retained' };
+    options.rememberClosed?.();
+    removeRemoteBranch(clone, name, tip);
+    return { eligible: true, remote: 'removed' };
+  }
+  return { eligible: options.primary && oldEnough, remote: 'retained' };
+}
+
+export function removeLocalBranch(path: string, branch: LocalBranch): boolean {
+  for (const worktree of worktrees(path)) {
+    if (worktree.branch === branch.name ||
+        (!worktree.branch && worktree.head && existsSync(worktree.path) && gitOperation(worktree.path))) return false;
+  }
+  runGit(path, ['update-ref', '--no-deref', '-d', `refs/heads/${branch.name}`, branch.sha]);
+  return true;
+}
+
+export function gitOperation(path: string): boolean {
+  const gitDir = runGit(path, ['rev-parse', '--absolute-git-dir'])!;
+  return ['rebase-apply', 'rebase-merge', 'BISECT_START', 'MERGE_HEAD', 'CHERRY_PICK_HEAD',
+    'REVERT_HEAD', 'sequencer'].some(name => existsSync(join(gitDir, name)));
+}
+
+function linkedDetached(worktree: Worktree, branch: LocalBranch): boolean {
+  if (worktree.branch || worktree.head !== branch.sha || !existsSync(worktree.path)) return false;
+  const checkout = runGit(worktree.path, ['reflog', 'show', '-1', '--format=%gs', 'HEAD']);
+  const target = /^checkout: moving from .+ to (.+)$/.exec(checkout ?? '')?.[1];
+  return target === branch.name || target === `refs/heads/${branch.name}`;
+}
+
+export function removeExtraWorktrees(path: string, branch: LocalBranch): boolean {
+  let blocked = false;
+  for (const worktree of worktrees(path).slice(1)) {
+    const managed = isSandboxWorktree(worktree.path);
+    if (worktree.branch !== branch.name && (managed || !linkedDetached(worktree, branch))) continue;
+    if (managed || worktree.locked || worktree.prunable ||
+        gitOperation(worktree.path) || runGit(worktree.path, ['status', '--porcelain', '--untracked-files=normal'])) {
+      blocked = true;
+      continue;
+    }
+    runGit(path, ['worktree', 'remove', '--', worktree.path]);
+  }
+  return !blocked;
+}
+
+export function resetPrimaryCheckout(clone: CleanupEndpoint, branch: LocalBranch, defaultBranch: string): boolean {
+  const { path, pushUrl } = clone;
+  const current = worktrees(path);
+  const first = current[0];
+  if (!first || realpathSync(first.path) !== path || first.branch !== branch.name || first.head !== branch.sha ||
+      protectedBranch(branch.name, defaultBranch) || gitOperation(path)) return false;
+  if (current.slice(1).some(worktree => worktree.branch === defaultBranch)) {
+    throw new Error('The default branch is checked out in another worktree.');
+  }
+
+  const ref = `refs/heads/${defaultBranch}`;
+  runGit(path, ['fetch', '--no-tags', '--', pushUrl, ref]);
+  const localDefault = branches(path).find(candidate => candidate.name === defaultBranch);
+  if (localDefault &&
+      runGit(path, ['merge-base', '--is-ancestor', localDefault.sha, 'FETCH_HEAD'], 1) === undefined &&
+      runGit(path, ['merge-base', '--is-ancestor', 'FETCH_HEAD', localDefault.sha], 1) === undefined) {
+    throw new Error('The default branch cannot fast-forward.');
+  }
+  const active = worktrees(path)[0];
+  if (active?.branch !== branch.name || active.head !== branch.sha || gitOperation(path)) return false;
+
+  runGit(path, ['reset', '--hard', 'HEAD']);
+  runGit(path, ['clean', '-fd']);
+  if (localDefault) {
+    runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '--', defaultBranch]);
   } else {
-    runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '--', branch]);
+    runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '-c', defaultBranch, 'FETCH_HEAD']);
   }
   try {
-    runGit(path, ['pull', '--ff-only', '--', clone.remote, ref]);
+    runGit(path, ['pull', '--ff-only', '--', pushUrl, ref]);
   } catch (error) {
     try {
-      runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '--', previous]);
+      runGit(path, ['switch', '--no-guess', '--no-overwrite-ignore', '--', branch.name]);
     } catch (restore) {
-      throw new Error(`${String(error)} Could not restore the delivery checkout: ${String(restore)}`);
+      throw new Error(`${String(error)} Could not restore the primary checkout: ${String(restore)}`);
     }
     throw error;
   }
-}
-
-function verifyPushDestination(clone: CleanupClone): void {
-  const endpoint = runGit(clone.path, ['remote', 'get-url', '--push', '--all', clone.remote]);
-  if (endpoint !== clone.pushUrl) throw new Error('The matching push destination changed.');
-}
-
-export function cleanupBranches(clone: CleanupClone, delivery: CleanupDelivery): CleanupOutcome {
-  const outcome: CleanupOutcome = { local: 'not attempted', remote: 'not attempted' };
-  const { path } = clone;
-  const ref = `refs/heads/${delivery.branch}`;
-  try {
-    runGit(path, ['check-ref-format', ref]);
-    runGit(path, ['check-ref-format', '--branch', delivery.defaultBranch]);
-    verifyPushDestination(clone);
-  } catch (error) {
-    return { ...outcome, reason: error instanceof Error ? error.message : String(error) };
-  }
-
-  const reasons: string[] = [];
-  try {
-    outcome.local = 'blocked';
-    const local = localHead(path, ref);
-    if (local === undefined) {
-      outcome.local = 'absent';
-    } else {
-      if (local !== delivery.sha) {
-        const delivered = runGit(path, ['rev-parse', '--verify', '--quiet', `${delivery.sha}^{commit}`], 1);
-        if (delivered === undefined) {
-          runGit(path, ['fetch', '--no-tags', '--no-write-fetch-head', '--', clone.pushUrl, delivery.sha]);
-        }
-        if (runGit(path, ['merge-base', '--is-ancestor', local, delivery.sha], 1) === undefined) {
-          throw new Error('The local ref contains work not confirmed in the delivered commit.');
-        }
-      }
-      const worktrees = checkedOut(path, ref);
-      if (worktrees.length && (worktrees.length !== 1 || realpathSync(worktrees[0]!) !== realpathSync(path))) {
-        throw new Error('The branch is checked out in another worktree.');
-      }
-      if (worktrees.length) checkoutDefault(clone, delivery.defaultBranch, delivery.branch);
-      if (checkedOut(path, ref).length) throw new Error('The branch is still checked out.');
-      runGit(path, ['update-ref', '--no-deref', '-d', ref, local]);
-      outcome.local = 'removed';
-    }
-  } catch (error) {
-    reasons.push(`Local cleanup: ${error instanceof Error ? error.message : String(error)}`);
-  }
-
-  try {
-    outcome.remote = 'blocked';
-    verifyPushDestination(clone);
-    const remote = runGit(path, ['ls-remote', '--exit-code', '--refs', '--', clone.pushUrl, ref], 2);
-    if (remote === undefined) {
-      outcome.remote = 'absent';
-    } else {
-      runGit(path, ['push', `--force-with-lease=${ref}:${delivery.sha}`, '--', clone.remote, `:${ref}`]);
-      outcome.remote = 'removed';
-    }
-  } catch (error) {
-    reasons.push(`Remote cleanup: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  return reasons.length ? { ...outcome, reason: reasons.join('\n') } : outcome;
+  return removeLocalBranch(path, branch);
 }
