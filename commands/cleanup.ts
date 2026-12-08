@@ -2,14 +2,15 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { protectedBranch, remoteDefault, remoteTip, removeRemoteBranch } from './cleanup-clone.ts';
+import { branchClone, branchEligibility, branches, configuredClones, protectedBranch, remoteDefault,
+  remoteTip, removeLocalBranch, removeRemoteBranch, worktrees } from './cleanup-clone.ts';
 import { branchRequests, cleanupWindow, completedItems, deliveryEndpoint, deliveryLinks,
   resolveDelivery, sourceKey, type CleanupDelivery } from './cleanup-remote.ts';
 import { readItem, type ItemProvider } from './read-item.ts';
 import { cleanSandboxes } from './cleanup-sandbox.ts';
 import { itemCompletion as linearCompletion } from '../providers/linear/cleanup-items.ts';
 import { itemCompletion as clickupCompletion } from '../providers/clickup/cleanup-items.ts';
-import { resolveItemProvider } from './resolve-item-provider.ts';
+import { requireVersionProvider, resolveItemProvider } from './resolve-item-provider.ts';
 
 type Pending = { items: string[]; requests: string[] };
 type Result = { resource: string; outcome?: string; reason?: string };
@@ -99,6 +100,64 @@ function cleanRemote(provider: ItemProvider, pending: Pending, path: string, res
   return { sources, completed, open };
 }
 
+function cleanLocal(
+  root: string, delivery: ReturnType<typeof cleanRemote>, pending: Pending, results: Result[],
+): void {
+  const paths = configuredClones();
+  if (!paths.length) return;
+  const version = requireVersionProvider(join(root, 'agent-workflows.yaml'));
+  const retained = new Set<string>();
+  const primary = new Set<string>();
+  const now = Date.now();
+  let incomplete = false;
+  for (const path of paths) {
+    try {
+      const active = worktrees(path)[0]?.branch;
+      const defaults = new Map<string, string>();
+      for (const branch of branches(path)) {
+        const resource = `${path}:${branch.name}`;
+        if (branch.name === 'main' || branch.name === 'master') continue;
+        try {
+          const { clone, source } = branchClone(path, branch.name, version);
+          const key = sourceKey(source, branch.name);
+          retained.add(key);
+          if (branch.name === active) {
+            primary.add(key);
+            continue;
+          }
+          if (delivery.sources.has(key) && !delivery.completed.has(key)) continue;
+          let defaultBranch = defaults.get(clone.pushUrl);
+          if (!defaultBranch) {
+            defaultBranch = remoteDefault(clone);
+            defaults.set(clone.pushUrl, defaultBranch);
+          }
+          const decision = branchEligibility(clone, source, branch, {
+            primary: false, closed: delivery.completed.has(key), open: delivery.open.has(key), now, defaultBranch,
+          });
+          if (decision.eligible && removeLocalBranch(path, branch)) {
+            results.push({ resource, outcome: 'local removed' });
+          }
+        } catch (error) {
+          incomplete = true;
+          results.push({ resource, reason: reason(error) });
+        }
+      }
+    } catch (error) {
+      incomplete = true;
+      results.push({ resource: path, reason: reason(error) });
+    }
+  }
+  if (!incomplete) {
+    const finished = new Set<string>();
+    for (const key of delivery.completed.keys()) {
+      if (!retained.has(key) && !primary.has(key)) {
+        for (const match of delivery.sources.get(key) ?? []) finished.add(match.request);
+      }
+    }
+    pending.requests = pending.requests.filter(request => !finished.has(request));
+  }
+}
+
 function main(action: string | undefined, args: string[]) {
   const parent = dirname(import.meta.dirname);
   const root = basename(parent) === '.agents' ? dirname(parent) : parent;
@@ -123,9 +182,11 @@ function main(action: string | undefined, args: string[]) {
   persist(file, pending);
 
   const results: Result[] = [];
-  cleanRemote(provider, pending, root, results);
+  const delivery = cleanRemote(provider, pending, root, results);
   persist(file, pending);
   results.push(...cleanSandboxes(provider === 'linear' ? linearCompletion : clickupCompletion));
+  cleanLocal(root, delivery, pending, results);
+  persist(file, pending);
   const error = results.flatMap(result => result.reason ? [`${result.resource}: ${result.reason}`] : []).join('\n');
   return { results, error: error || undefined };
 }
