@@ -2,8 +2,7 @@ import * as github from '../providers/github/cleanup-request.ts';
 import * as gitlab from '../providers/gitlab/cleanup-request.ts';
 import { completedItems as linear } from '../providers/linear/cleanup-items.ts';
 import { completedItems as clickup } from '../providers/clickup/cleanup-items.ts';
-import { readItem } from './read-item.ts';
-import type { ItemProvider } from './read-item.ts';
+import type { ItemProvider, WorkItem } from './read-item.ts';
 
 export type CleanupRepository = {
   provider: 'github' | 'gitlab';
@@ -40,7 +39,7 @@ function requestReference(value: string) {
   return undefined;
 }
 
-export function deliveryLinks(item: Pick<ReturnType<typeof readItem>, 'request_backlinks' | 'comments'>): string[] {
+export function deliveryLinks(item: Pick<WorkItem, 'request_backlinks' | 'comments'>): string[] {
   if (item.request_backlinks.length !== 1) throw new Error('Expected one delivery backlink.');
   const primary = requestReference(item.request_backlinks[0]!);
   if (!primary) throw new Error('Invalid delivery backlink.');

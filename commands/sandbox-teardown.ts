@@ -1,9 +1,7 @@
-import { cleanupTimeout } from './cleanup-budget.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { tryLock } from './conversation-files.ts';
 
 export type Run = (program: string, args: string[], cwd?: string) => { stdout: string; stderr: string };
 export function commandFailure(program: string, args: string[], status: number | null, error: Error | undefined, stderr: string): Error {
@@ -13,7 +11,7 @@ export function commandFailure(program: string, args: string[], status: number |
   return new Error(diagnostic ? `${summary}: ${diagnostic}` : `${summary}.`);
 }
 export const run: Run = (program, args, cwd) => {
-  const result = spawnSync(program, args, { cwd, encoding: 'utf8', timeout: cleanupTimeout(600_000), killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024 });
+  const result = spawnSync(program, args, { cwd, encoding: 'utf8', timeout: 600_000, maxBuffer: 32 * 1024 * 1024 });
   if (result.error || result.status !== 0) {
     throw commandFailure(program, args, result.status, result.error, result.stderr);
   }
@@ -36,10 +34,6 @@ export type SandboxResult =
   | { status: 'failed'; stage: string; reason: string; sandbox_context?: SandboxContext };
 
 export const ownerMarker = '.sandbox-owner.json';
-
-export function lockSandbox(root: string): (() => void) | undefined {
-  return tryLock(dirname(root), `sandbox-${basename(root)}`, '.lock');
-}
 
 function makeRemovable(path: string): void {
   const stat = lstatSync(path);
@@ -87,10 +81,10 @@ export function removeResources(context: SandboxContext, execute: Run = run): vo
     }
   }
   for (const repository of [...context.repositories].reverse()) {
-    const list = execFileSync('git', ['-C', repository.source, 'worktree', 'list', '--porcelain', '-z'], { encoding: 'utf8', timeout: cleanupTimeout(), killSignal: 'SIGKILL' });
+    const list = execFileSync('git', ['-C', repository.source, 'worktree', 'list', '--porcelain', '-z'], { encoding: 'utf8' });
     if (list.split('\0').includes(`worktree ${repository.worktree}`)) {
       if (existsSync(repository.worktree)) makeRemovable(repository.worktree);
-      execFileSync('git', ['-C', repository.source, 'worktree', 'remove', '--force', repository.worktree], { stdio: 'pipe', timeout: cleanupTimeout(), killSignal: 'SIGKILL' });
+      execFileSync('git', ['-C', repository.source, 'worktree', 'remove', '--force', repository.worktree], { stdio: 'pipe' });
     } else if (existsSync(repository.worktree)) {
       // The root ownership record also covers a failed or interrupted Git add
       // that populated the recorded path without retaining its registration.
@@ -104,21 +98,14 @@ export function removeResources(context: SandboxContext, execute: Run = run): vo
 export function teardown(value: any, execute: Run = run): SandboxResult {
   let stage = 'input';
   let context: SandboxContext | undefined;
-  let release: (() => void) | undefined;
   try {
     context = validateContext(value?.sandbox_context);
     stage = 'teardown';
-    if (existsSync(context.root)) {
-      release = lockSandbox(context.root);
-      if (!release) throw new Error('Another sandbox operation is in progress.');
-    }
     removeResources(context, execute);
     return { status: 'completed', sandbox_context: context };
   } catch (error) {
     return { status: 'failed', stage, reason: error instanceof Error ? error.message : String(error),
       ...(context ? { sandbox_context: context } : {}) };
-  } finally {
-    release?.();
   }
 }
 

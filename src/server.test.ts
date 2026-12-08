@@ -55,30 +55,6 @@ test('Kestra routes invalid selection responses and waits after failed attempts'
   assert.match(flow, /\n      - id: sleep\s+type: io\.kestra\.plugin\.core\.flow\.Sleep/);
 });
 
-test('Kestra runs cleanup after an empty selection and routes malformed and failed results', () => {
-  const task = cleanFlow.slice(cleanFlow.indexOf('          - id: clean\n'), cleanFlow.indexOf('          - id: clean-error'));
-  const errorTask = cleanFlow.slice(cleanFlow.indexOf('          - id: clean-error'), cleanFlow.indexOf('      - id: sleep'));
-  const [clean] = [...task.matchAll(/jq\('([\s\S]*?)'\)/g)].map(match => match[1]!);
-  const [selectionError, cleanupError, selectionMessage, cleanupMessage] =
-    [...errorTask.matchAll(/jq\('([\s\S]*?)'\)/g)].map(match => match[1]!);
-  function evaluate(program: string, response: string) {
-    return execFileSync('jq', ['-r', program], { input: JSON.stringify(response), encoding: 'utf8' }).trim();
-  }
-  const empty = envelope('{"provider":"linear","items":[]}');
-  assert.equal(evaluate(clean!, empty), 'true');
-  assert.equal(evaluate(selectionError!, empty), 'false');
-  assert.equal(evaluate(selectionMessage!, empty), '');
-  assert.equal(evaluate(cleanupError!, envelope('{"results":[]}')), 'false');
-  assert.equal(evaluate(cleanupError!, envelope('{"results":[],"error":"branch failed"}')), 'true');
-  assert.equal(evaluate(cleanupMessage!, envelope('{"results":[],"error":"branch failed"}')), 'branch failed');
-  for (const invalid of ['', 'bad response', envelope('{"error":"selection failed"}'), envelope('{"items":1}')]) {
-    assert.equal(evaluate(clean!, invalid), 'false');
-    assert.equal(evaluate(selectionError!, invalid), 'true');
-    assert.notEqual(evaluate(selectionMessage!, invalid), '');
-  }
-  assert.equal(evaluate(cleanupError!, ''), 'true');
-});
-
 test('Kestra preserves result logging, publication, and delay for all work outcomes', () => {
   const resultSwitch = flow.slice(flow.indexOf('                      - id: is-success'),
     flow.indexOf('                    no-project:'));

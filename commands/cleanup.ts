@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -7,7 +8,8 @@ import { branchClone, branchEligibility, branches, configuredClones, protectedBr
   type LocalBranch } from './cleanup-clone.ts';
 import { branchRequests, cleanupWindow, completedItems, deliveryEndpoint, deliveryLinks,
   resolveDelivery, sourceKey, type CleanupDelivery } from './cleanup-remote.ts';
-import { readItem, type ItemProvider } from './read-item.ts';
+import type { ItemProvider } from './read-item.ts';
+import type { resolveItemContext } from './resolve-existing-item.ts';
 import { cleanSandboxes } from './cleanup-sandbox.ts';
 import { cleanupExpired, cleanupTimeout, setCleanupDeadline } from './cleanup-budget.ts';
 import { tryLock, writeAtomic } from './conversation-files.ts';
@@ -37,6 +39,19 @@ function readPending(file: string): Pending {
   }
 }
 
+function readDeliveryLinks(provider: ItemProvider, id: string): string[] {
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, 'resolve-existing-item.ts'), id], {
+    encoding: 'utf8', timeout: cleanupTimeout(20_000), killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  const resolved = JSON.parse(result.stdout) as ReturnType<typeof resolveItemContext> | { status: 'failed'; reason: string };
+  if (resolved.status === 'failed') throw new Error(resolved.reason);
+  if (resolved.status !== 'resolved' || resolved.provider !== provider) {
+    throw new Error('Cannot resolve the selected delivery ticket.');
+  }
+  return deliveryLinks(resolved.item);
+}
+
 function cleanRemote(provider: ItemProvider, pending: Pending, path: string, start: number, results: Result[]) {
   const links = new Set(pending.requests);
   const deferredItems: string[] = [];
@@ -48,7 +63,7 @@ function cleanRemote(provider: ItemProvider, pending: Pending, path: string, sta
       continue;
     }
     try {
-      for (const link of deliveryLinks(readItem(provider, id, false, cleanupTimeout))) links.add(link);
+      for (const link of readDeliveryLinks(provider, id)) links.add(link);
     } catch (error) {
       results.push({ resource: id, reason: reason(error) });
       failedItems.push(id);

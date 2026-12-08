@@ -1,10 +1,21 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { ownerMarker, teardown, validateContext } from './sandbox-teardown.ts';
-import { cleanupExpired } from './cleanup-budget.ts';
+import { commandFailure, ownerMarker, teardown, validateContext, type Run } from './sandbox-teardown.ts';
+import { cleanupExpired, cleanupTimeout } from './cleanup-budget.ts';
 
 export const sandboxDirectory = join(homedir(), 'sandboxes');
+
+const runTeardownCommand: Run = (program, args, cwd) => {
+  const result = spawnSync(program, args, {
+    cwd, encoding: 'utf8', timeout: cleanupTimeout(20_000), killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.error || result.status !== 0) {
+    throw commandFailure(program, args, result.status, result.error, result.stderr);
+  }
+  return { stdout: result.stdout, stderr: result.stderr };
+};
 
 export function isSandboxWorktree(path: string, directory = sandboxDirectory): boolean {
   const parent = existsSync(directory) ? realpathSync(directory) : directory;
@@ -16,7 +27,6 @@ export function isSandboxWorktree(path: string, directory = sandboxDirectory): b
 export function cleanSandboxes(
   completion: (itemId: string) => boolean | undefined,
   directory = sandboxDirectory,
-  remove = teardown,
 ): { resource: string; outcome?: string; reason?: string }[] {
   if (!existsSync(directory)) return [];
   const parent = realpathSync(directory);
@@ -42,7 +52,7 @@ export function cleanSandboxes(
         results.push({ resource: root, outcome: 'sandbox retained' });
         continue;
       }
-      const result = remove({ sandbox_context: context });
+      const result = teardown({ sandbox_context: context }, runTeardownCommand);
       if (result.status === 'failed') throw new Error(result.reason);
       results.push({ resource: root, outcome: 'sandbox removed' });
     } catch (error) {

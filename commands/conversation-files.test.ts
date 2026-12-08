@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -42,16 +42,4 @@ test('takes over a dead owner and relocks the same queue exclusively', { timeout
   const second = tryLock(directory, 'processing');
   assert.ok(second);
   second();
-});
-
-test('keeps the lock extension when taking over a dead owner', t => {
-  const directory = mkdtempSync(join(tmpdir(), 'conversation-lock-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const token = '11111111-1111-1111-1111-111111111111';
-  writeAtomic(join(directory, '.sandbox.lock'), `2147483647 ${token}`);
-  const release = tryLock(directory, 'sandbox', '.lock');
-  assert.ok(release);
-  assert.deepEqual(readdirSync(directory).sort(), [`.sandbox-${token}.lock`, '.sandbox.lock']);
-  release();
-  assert.deepEqual(readdirSync(directory), ['.sandbox.lock']);
 });

@@ -93,11 +93,11 @@ function readOwner(path: string) {
   }
 }
 
-export function tryLock(directory: string, name: string, extension = ''): (() => void) | undefined {
+export function tryLock(directory: string, name: string): (() => void) | undefined {
   const token = randomUUID();
   const temporary = join(directory, '.claim-' + token);
-  const base = join(directory, '.' + name + (extension ? '' : '-owner'));
-  let path = base + extension;
+  const base = join(directory, '.' + name + '-owner');
+  let path = base;
   writeFileSync(temporary, `${process.pid} ${token}`, { flag: 'wx', mode: 0o600 });
   try {
     while (true) {
@@ -120,7 +120,7 @@ export function tryLock(directory: string, name: string, extension = ''): (() =>
       if (readOwner(path) !== owner) continue;
       // All contenders follow the same successor. Leaving the dead claim in place
       // prevents a delayed contender from deleting a live process's new claim.
-      path = base + '-' + previousToken + extension;
+      path = base + '-' + previousToken;
     }
   } finally {
     rmSync(temporary, { force: true });

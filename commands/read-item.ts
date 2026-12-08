@@ -4,7 +4,6 @@ import * as clickup from '../providers/clickup/read-item.ts';
 const adapters = { linear, clickup };
 
 export type ItemProvider = 'linear' | 'clickup';
-export type ItemReadTimeout = () => number | undefined;
 export type ItemComment = { id: string; body: string };
 export type WorkItem = {
   id: string;
@@ -52,10 +51,10 @@ export function normalizeItemReference(provider: ItemProvider, reference: string
 
 // The standalone work read needs core context, labels, complete comments and backlinks.
 export function readItem(provider: ItemProvider, reference: string,
-  includeRelations = false, timeout?: ItemReadTimeout): WorkItem {
+  includeRelations = false): WorkItem {
   const id = normalizeItemReference(provider, reference);
   const adapter = adapters[provider];
-  const item = adapter.readItem(id, includeRelations, timeout);
+  const item = adapter.readItem(id, includeRelations);
   return { ...item, request_backlinks: extractRequestBacklinks(item.comments),
     ...adapter.extraItemFields(item, includeRelations) };
 }

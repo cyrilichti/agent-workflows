@@ -1,14 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { lockSandbox, ownerMarker, removeResources, run, type Run, type SandboxContext, type SandboxResult } from './sandbox-teardown.ts';
-import { writeAtomic } from './conversation-files.ts';
+import { ownerMarker, run, teardown, type Run, type SandboxContext, type SandboxResult } from './sandbox-teardown.ts';
 
 export function recordOwnership(context: SandboxContext): void {
-  writeAtomic(join(context.root, ownerMarker), JSON.stringify(context));
+  writeFileSync(join(context.root, ownerMarker), JSON.stringify(context), { mode: 0o600 });
 }
 
 export interface CreationInput { item_id: string; project_directory: string; dependency_directories: string[]; is_docker_enabled: boolean }
@@ -145,7 +144,6 @@ function copyLocalChanges(source: string, worktree: string): void {
 export function createSandbox(value: unknown, execute: Run = run, sandboxDirectory = join(homedir(), 'sandboxes')): SandboxResult {
   let stage = 'input';
   let context: SandboxContext | undefined;
-  let release: (() => void) | undefined;
   try {
     const input = parseCreationInput(value);
     stage = 'preflight';
@@ -155,8 +153,6 @@ export function createSandbox(value: unknown, execute: Run = run, sandboxDirecto
     mkdirSync(sandboxDirectory, { recursive: true, mode: 0o700 });
     if (lstatSync(sandboxDirectory).isSymbolicLink() || !lstatSync(sandboxDirectory).isDirectory()) throw new Error('Invalid sandbox directory.');
     context = { version: 1, id, item_id: input.item_id, root: realpathSync(mkdtempSync(join(sandboxDirectory, 'aw-sandbox-'))), repositories: [], docker: null, ports: [] };
-    release = lockSandbox(context.root);
-    if (!release) throw new Error('Another sandbox operation is in progress.');
     recordOwnership(context);
     for (const source of repositories) {
       const worktree = join(context.root, basename(source));
@@ -215,16 +211,11 @@ export function createSandbox(value: unknown, execute: Run = run, sandboxDirecto
     return { status: 'prepared', sandbox_context: context };
   } catch (error) {
     let reason = error instanceof Error ? error.message : String(error);
-    if (context && release) {
-      try {
-        removeResources(context, execute);
-      } catch (cleanup) {
-        reason += ` Rollback incomplete: ${cleanup instanceof Error ? cleanup.message : String(cleanup)}`;
-      }
+    if (context) {
+      const cleanup = teardown({ sandbox_context: context }, execute);
+      if (cleanup.status === 'failed') reason += ` Rollback incomplete: ${cleanup.reason}`;
     }
     return { status: 'failed', stage, reason, ...(context ? { sandbox_context: context } : {}) };
-  } finally {
-    release?.();
   }
 }
 
