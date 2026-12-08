@@ -13,7 +13,8 @@ function run(t: TestContext, ...args: string[]) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'commands/cleanup.ts', 'commands/cleanup-clone.ts', 'commands/cleanup-remote.ts',
-    'commands/read-item.ts', 'commands/resolve-item-provider.ts',
+    'commands/cleanup-sandbox.ts', 'commands/sandbox-teardown.ts', 'commands/conversation-files.ts',
+    'src/config/keys.ts', 'commands/read-item.ts', 'commands/resolve-item-provider.ts',
     'providers/item-destination.ts',
     'providers/clickup/read-item.ts', 'providers/linear/read-item.ts',
     'providers/clickup/cleanup-items.ts', 'providers/linear/cleanup-items.ts',

@@ -16,6 +16,14 @@ function linearQuery<T>(query: string, variables: Record<string, string | null>)
     { input: query, encoding: 'utf8', timeout: 30_000 })) as T;
 }
 
+export function itemCompletion(id: string): boolean | undefined {
+  const result = linearQuery<{ data?: { issue?: { state?: { type?: string } } | null }; errors?: unknown[] }>(
+    'query CleanupItemStatus($id: String!) { issue(id: $id) { state { type } } }', { id });
+  if (result.errors?.length || !result.data) throw new Error('Cannot verify current Linear issue status.');
+  const type = result.data.issue?.state?.type;
+  return type ? type === 'completed' : undefined;
+}
+
 export function completedItems(window: CleanupWindow, within: (time: number) => boolean): string[] {
   const query = `query CleanupItems($start: DateTimeOrDuration!, $end: DateTimeOrDuration!, $after: String) {
     issues(first: 100, after: $after, filter: {

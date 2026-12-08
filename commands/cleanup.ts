@@ -6,6 +6,9 @@ import { protectedBranch, remoteDefault, remoteTip, removeRemoteBranch } from '.
 import { branchRequests, cleanupWindow, completedItems, deliveryEndpoint, deliveryLinks,
   resolveDelivery, sourceKey, type CleanupDelivery } from './cleanup-remote.ts';
 import { readItem, type ItemProvider } from './read-item.ts';
+import { cleanSandboxes } from './cleanup-sandbox.ts';
+import { itemCompletion as linearCompletion } from '../providers/linear/cleanup-items.ts';
+import { itemCompletion as clickupCompletion } from '../providers/clickup/cleanup-items.ts';
 import { resolveItemProvider } from './resolve-item-provider.ts';
 
 type Pending = { items: string[]; requests: string[] };
@@ -122,6 +125,7 @@ function main(action: string | undefined, args: string[]) {
   const results: Result[] = [];
   cleanRemote(provider, pending, root, results);
   persist(file, pending);
+  results.push(...cleanSandboxes(provider === 'linear' ? linearCompletion : clickupCompletion));
   const error = results.flatMap(result => result.reason ? [`${result.resource}: ${result.reason}`] : []).join('\n');
   return { results, error: error || undefined };
 }

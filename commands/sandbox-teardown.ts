@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { tryLock } from './conversation-files.ts';
 
 export type Run = (program: string, args: string[], cwd?: string) => { stdout: string; stderr: string };
 export function commandFailure(program: string, args: string[], status: number | null, error: Error | undefined, stderr: string): Error {
@@ -34,6 +35,10 @@ export type SandboxResult =
   | { status: 'failed'; stage: string; reason: string; sandbox_context?: SandboxContext };
 
 export const ownerMarker = '.sandbox-owner.json';
+
+export function lockSandbox(root: string): (() => void) | undefined {
+  return tryLock(dirname(root), `sandbox-${basename(root)}`);
+}
 
 function makeRemovable(path: string): void {
   const stat = lstatSync(path);
@@ -98,14 +103,21 @@ export function removeResources(context: SandboxContext, execute: Run = run): vo
 export function teardown(value: any, execute: Run = run): SandboxResult {
   let stage = 'input';
   let context: SandboxContext | undefined;
+  let release: (() => void) | undefined;
   try {
     context = validateContext(value?.sandbox_context);
     stage = 'teardown';
+    if (existsSync(context.root)) {
+      release = lockSandbox(context.root);
+      if (!release) throw new Error('Another sandbox operation is in progress.');
+    }
     removeResources(context, execute);
     return { status: 'completed', sandbox_context: context };
   } catch (error) {
     return { status: 'failed', stage, reason: error instanceof Error ? error.message : String(error),
       ...(context ? { sandbox_context: context } : {}) };
+  } finally {
+    release?.();
   }
 }
 
