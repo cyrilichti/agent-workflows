@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import type { CleanupDelivery, CleanupRepository } from './cleanup-remote.ts';
 
 export type CleanupClone = { path: string; remote: string; pushUrl: string };
+export type CleanupEndpoint = Pick<CleanupClone, 'path' | 'pushUrl'>;
 
 export function runGit(path: string, args: string[], missingStatus?: number): string | undefined {
   const result = spawnSync('git', args, {
@@ -127,6 +128,34 @@ function checkoutDefault(clone: CleanupClone, branch: string, previous: string):
 function verifyPushDestination(clone: CleanupClone): void {
   const endpoint = runGit(clone.path, ['remote', 'get-url', '--push', '--all', clone.remote]);
   if (endpoint !== clone.pushUrl) throw new Error('The matching push destination changed.');
+}
+
+export function protectedBranch(branch: string, defaultBranch: string): boolean {
+  return branch === defaultBranch || branch === 'main' || branch === 'master';
+}
+
+export function remoteDefault({ path, pushUrl }: CleanupEndpoint): string {
+  const head = runGit(path, ['ls-remote', '--symref', '--', pushUrl, 'HEAD']);
+  const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(head ?? '')?.[1];
+  if (!branch) throw new Error('Cannot verify the remote default branch.');
+  return branch;
+}
+
+export function remoteTip({ path, pushUrl }: CleanupEndpoint, branch: string): string | undefined {
+  const ref = `refs/heads/${branch}`;
+  runGit(path, ['check-ref-format', ref]);
+  const result = runGit(path, ['ls-remote', '--exit-code', '--refs', '--', pushUrl, ref], 2);
+  if (result === undefined) return;
+  const [sha, returnedRef] = result.split('\t');
+  if (!/^[0-9a-f]{40,64}$/.test(sha ?? '') || ref !== returnedRef) {
+    throw new Error('Cannot verify the remote branch tip.');
+  }
+  return sha;
+}
+
+export function removeRemoteBranch(endpoint: CleanupEndpoint, branch: string, currentTip: string): void {
+  const ref = `refs/heads/${branch}`;
+  runGit(endpoint.path, ['push', `--force-with-lease=${ref}:${currentTip}`, '--', endpoint.pushUrl, `:${ref}`]);
 }
 
 export function cleanupBranches(clone: CleanupClone, delivery: CleanupDelivery): CleanupOutcome {

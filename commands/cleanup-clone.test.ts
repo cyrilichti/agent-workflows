@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { cleanupBranches, discoverLocalRepositories, findCleanupClone } from './cleanup-clone.ts';
+import { cleanupBranches, discoverLocalRepositories, findCleanupClone, remoteDefault, remoteTip, removeRemoteBranch } from './cleanup-clone.ts';
 import type { CleanupDelivery } from './cleanup-remote.ts';
 
 const delivery: CleanupDelivery = { provider: 'gitlab', host: 'gitlab.example.com',
@@ -279,4 +279,16 @@ test('restores the delivery checkout when the default branch cannot fast-forward
   f.local('branch', '-f', 'main', 'main~1');
   assert.equal(f.local('ls-remote', 'origin', 'refs/heads/ticket'), '');
   assert.deepEqual(f.run(), { local: 'removed', remote: 'absent' });
+});
+
+test('uses the verified current remote tip and rejects a ref that changes before deletion', t => {
+  const f = fixture(t);
+  const old = remoteTip(f.clone, 'ticket')!;
+  const main = f.local('rev-parse', 'main');
+  assert.equal(remoteDefault(f.clone), 'main');
+  f.git('--git-dir', f.clone.pushUrl, 'update-ref', 'refs/heads/ticket', main);
+  assert.throws(() => removeRemoteBranch(f.clone, 'ticket', old), /stale info|rejected/);
+  assert.equal(remoteTip(f.clone, 'ticket'), main);
+  removeRemoteBranch(f.clone, 'ticket', main);
+  assert.equal(remoteTip(f.clone, 'ticket'), undefined);
 });

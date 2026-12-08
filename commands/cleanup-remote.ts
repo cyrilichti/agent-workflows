@@ -76,15 +76,17 @@ export function branchRequests(repository: CleanupRepository, branch: string, re
   return states;
 }
 
-export function readCleanupDelivery<T>(provider: ItemProvider, id: string,
-  identifyClone: (repository: CleanupRepository) => T,
-): { delivery: CleanupDelivery; clone: T } {
-  const delivery = resolveDelivery(deliveryLinks(readItem(provider, id))[0]!);
-  if (delivery.state !== 'merged' || !/^[0-9a-f]{40,64}$/.test(delivery.sha) ||
-      !delivery.target || [delivery.target, delivery.defaultBranch].includes(delivery.branch)) {
-    throw new Error('Cannot identify the delivered source ref.');
+export function sourceKey(source: CleanupRepository, branch: string): string {
+  const repository = source.provider === 'github' ? source.repository.toLowerCase() : source.repository;
+  return `${source.provider}:${source.host}/${repository}:refs/heads/${branch}`;
+}
+
+export function deliveryEndpoint(delivery: CleanupDelivery): string {
+  if (!/^[\w.-]+(?:\/[\w.-]+)+$/.test(delivery.repository) ||
+      delivery.repository.split('/').some(part => part === '.' || part === '..')) {
+    throw new Error('Cannot verify the source repository Git URL.');
   }
-  return { delivery, clone: identifyClone(delivery) };
+  return new URL(`https://${delivery.host}/${delivery.repository}.git`).href;
 }
 
 export type CleanupWindow = { start: number; end: number };
