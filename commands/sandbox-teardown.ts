@@ -38,7 +38,7 @@ export type SandboxResult =
 export const ownerMarker = '.sandbox-owner.json';
 
 export function lockSandbox(root: string): (() => void) | undefined {
-  return tryLock(dirname(root), `sandbox-${basename(root)}`);
+  return tryLock(dirname(root), `sandbox-${basename(root)}`, '.lock');
 }
 
 function makeRemovable(path: string): void {

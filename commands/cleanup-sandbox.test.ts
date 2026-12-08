@@ -26,8 +26,10 @@ test('tears down a completed sandbox and retains busy, active, unknown and inval
   const unmarked = sandbox('unmarked', false);
   const invalid = sandbox('invalid');
   writeFileSync(join(invalid, ownerMarker), '{}');
+  const lock = join(parent, '.sandbox-aw-sandbox-busy.lock');
   const release = lockSandbox(busy)!;
   try {
+    assert.equal(existsSync(lock), true);
     const results = cleanSandboxes(id => id === 'unknown' ? undefined : ['completed', 'busy'].includes(id), parent);
     assert.ok(results.some(result => result.resource === busy && result.reason?.includes('in progress')));
     assert.ok(results.some(result => result.resource === invalid && result.reason));
@@ -40,4 +42,5 @@ test('tears down a completed sandbox and retains busy, active, unknown and inval
   } finally {
     release();
   }
+  assert.equal(existsSync(lock), false);
 });
