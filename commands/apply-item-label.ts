@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { resolveItemProvider } from './resolve-item-provider.ts';
 
-export type Input = { item_id: string; label: string };
+export type Input = { item_id: string; label: string; operation?: 'add' | 'remove' };
 export type Run = (program: string, args: string[], input?: string) => string;
 
 const runCli: Run = (program, args, input) => execFileSync(program, args, {
@@ -18,6 +18,9 @@ export function applyItemLabel(provider: 'linear' | 'clickup', input: Input,
   run: Run = runCli) {
   if (!input.item_id?.trim() || !input.label?.trim()) {
     throw new Error('Item ID and label are required.');
+  }
+  if (input.operation !== undefined && input.operation !== 'add' && input.operation !== 'remove') {
+    throw new Error('Label operation must be add or remove.');
   }
   return adapters[provider](input, run);
 }

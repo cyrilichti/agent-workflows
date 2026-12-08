@@ -9,6 +9,8 @@ function normalize(status: NativeStatus): ItemStatus {
   let category: ItemStatus['category'] = 'other';
   if (type === 'completed') {
     category = 'completed';
+  } else if (type === 'canceled') {
+    category = 'closed';
   } else if (/\breview\b/i.test(status.name)) {
     category = 'review';
   } else if (type === 'started') {
