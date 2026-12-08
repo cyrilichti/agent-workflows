@@ -51,8 +51,6 @@ tasks:
                   vars.activatedAt
                 ]
               } | toJson }}
-            connectTimeout: PT5S
-            readIdleTimeout: PT290S
             timeout: PT5M
           - id: clean
             type: io.kestra.plugin.core.http.Request
@@ -70,8 +68,6 @@ tasks:
                 "path": vars.commandsDirectory ~ "/cleanup.ts",
                 "args": ["clean", fromJson(outputs["select-items"].body).stdout]
               } | toJson }}
-            connectTimeout: PT5S
-            readIdleTimeout: PT290S
             timeout: PT5M
           - id: clean-error
             type: io.kestra.plugin.core.execution.Fail

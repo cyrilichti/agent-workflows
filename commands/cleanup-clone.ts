@@ -1,4 +1,3 @@
-import { cleanupTimeout } from './cleanup-budget.ts';
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -10,7 +9,7 @@ export type CleanupEndpoint = { path: string; pushUrl: string };
 
 export function runGit(path: string, args: string[], missingStatus?: number): string | undefined {
   const result = spawnSync('git', args, {
-    cwd: path, encoding: 'utf8', timeout: cleanupTimeout(25_000), killSignal: 'SIGKILL',
+    cwd: path, encoding: 'utf8', timeout: 25_000,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
   if (result.error) throw result.error;

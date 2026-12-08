@@ -13,9 +13,8 @@ function fixture(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const file of [
     'commands/cleanup.ts', 'commands/cleanup-clone.ts', 'commands/cleanup-remote.ts',
-    'commands/cleanup-budget.ts', 'commands/cleanup-sandbox.ts', 'commands/sandbox-teardown.ts', 'commands/conversation-files.ts',
+    'commands/cleanup-sandbox.ts', 'commands/sandbox-teardown.ts', 'commands/conversation-files.ts',
     'src/config/keys.ts', 'commands/resolve-local-project-directory.ts', 'commands/read-item.ts', 'commands/resolve-item-provider.ts',
-    'commands/resolve-existing-item.ts', 'providers/linear/search-items.ts', 'providers/clickup/search-items.ts',
     'providers/item-destination.ts',
     'providers/clickup/read-item.ts', 'providers/linear/read-item.ts',
     'providers/clickup/cleanup-items.ts', 'providers/linear/cleanup-items.ts',

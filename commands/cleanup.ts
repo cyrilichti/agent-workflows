@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -8,10 +7,8 @@ import { branchClone, branchEligibility, branches, configuredClones, protectedBr
   type LocalBranch } from './cleanup-clone.ts';
 import { branchRequests, cleanupWindow, completedItems, deliveryEndpoint, deliveryLinks,
   resolveDelivery, sourceKey, type CleanupDelivery } from './cleanup-remote.ts';
-import type { ItemProvider } from './read-item.ts';
-import type { resolveItemContext } from './resolve-existing-item.ts';
+import { readItem, type ItemProvider } from './read-item.ts';
 import { cleanSandboxes } from './cleanup-sandbox.ts';
-import { cleanupExpired, cleanupTimeout, setCleanupDeadline } from './cleanup-budget.ts';
 import { tryLock, writeAtomic } from './conversation-files.ts';
 import { itemCompletion as linearCompletion } from '../providers/linear/cleanup-items.ts';
 import { itemCompletion as clickupCompletion } from '../providers/clickup/cleanup-items.ts';
@@ -39,49 +36,22 @@ function readPending(file: string): Pending {
   }
 }
 
-function readDeliveryLinks(provider: ItemProvider, id: string): string[] {
-  const result = spawnSync(process.execPath, [join(import.meta.dirname, 'resolve-existing-item.ts'), id], {
-    encoding: 'utf8', timeout: cleanupTimeout(20_000), killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024,
-  });
-  if (result.error) throw result.error;
-  const resolved = JSON.parse(result.stdout) as ReturnType<typeof resolveItemContext> | { status: 'failed'; reason: string };
-  if (resolved.status === 'failed') throw new Error(resolved.reason);
-  if (resolved.status !== 'resolved' || resolved.provider !== provider) {
-    throw new Error('Cannot resolve the selected delivery ticket.');
-  }
-  return deliveryLinks(resolved.item);
-}
-
-function cleanRemote(provider: ItemProvider, pending: Pending, path: string, start: number, results: Result[]) {
+function cleanRemote(provider: ItemProvider, pending: Pending, path: string, results: Result[], persist: () => void) {
   const links = new Set(pending.requests);
-  const deferredItems: string[] = [];
-  const failedItems: string[] = [];
-  setCleanupDeadline(start + 35_000);
-  for (const id of pending.items) {
-    if (cleanupExpired()) {
-      deferredItems.push(id);
-      continue;
-    }
+  pending.items = pending.items.filter(id => {
     try {
-      for (const link of readDeliveryLinks(provider, id)) links.add(link);
+      for (const link of deliveryLinks(readItem(provider, id))) links.add(link);
+      return false;
     } catch (error) {
       results.push({ resource: id, reason: reason(error) });
-      failedItems.push(id);
+      return true;
     }
-  }
-  pending.items = [...deferredItems, ...failedItems];
-  if (deferredItems.length) results.push({ resource: 'items', reason: 'Item lookup time budget exhausted.' });
+  });
+  pending.requests = [...links];
+  persist();
 
   const sources = new Map<string, CleanupDelivery[]>();
-  const deferredRequests: string[] = [];
-  const attemptedRequests: string[] = [];
-  setCleanupDeadline(start + 70_000);
   for (const request of links) {
-    if (cleanupExpired()) {
-      deferredRequests.push(request);
-      continue;
-    }
-    attemptedRequests.push(request);
     try {
       const delivery = resolveDelivery(request);
       const key = sourceKey(delivery, delivery.branch);
@@ -95,9 +65,7 @@ function cleanRemote(provider: ItemProvider, pending: Pending, path: string, sta
 
   const completed = new Map<string, CleanupDelivery>();
   const open = new Set<string>();
-  const allDeferred = new Set(deferredRequests);
   const protectedRequests = new Set<string>();
-  setCleanupDeadline(start + 105_000);
   let version: CleanupDelivery['provider'] | undefined;
   let paths: string[] = [];
   if (sources.size) {
@@ -107,10 +75,6 @@ function cleanRemote(provider: ItemProvider, pending: Pending, path: string, sta
     } catch { /* The verified source URL remains available without a local clone. */ }
   }
   for (const [key, matches] of sources) {
-    if (cleanupExpired()) {
-      matches.forEach(match => allDeferred.add(match.request));
-      continue;
-    }
     const delivery = matches[0]!;
     const { branch, request } = delivery;
     if (matches.some(match => match.state === 'open')) {
@@ -151,15 +115,13 @@ function cleanRemote(provider: ItemProvider, pending: Pending, path: string, sta
       results.push({ resource: request, reason: reason(error) });
     }
   }
-  pending.requests = [...allDeferred, ...attemptedRequests.filter(request =>
-    !allDeferred.has(request) && !protectedRequests.has(request))];
-  if (allDeferred.size) results.push({ resource: 'remote branches', reason: 'Remote cleanup time budget exhausted.' });
+  pending.requests = pending.requests.filter(request => !protectedRequests.has(request));
   return { sources, completed, open };
 }
 
 function cleanLocal(
   root: string, delivery: ReturnType<typeof cleanRemote>, pending: Pending, results: Result[],
-  start: number, persist: () => void,
+  persist: () => void,
 ): void {
   const paths = configuredClones();
   const version = paths.length ? requireVersionProvider(join(root, 'agent-workflows.yaml')) : undefined;
@@ -213,32 +175,18 @@ function cleanLocal(
   }
 
   for (const path of paths) {
-    if (cleanupExpired()) {
-      incomplete = true;
-      break;
-    }
     try {
       const active = worktrees(path)[0]?.branch;
       for (const branch of branches(path)) {
         if (branch.name === active) checkouts.push({ path, branch });
-        else if (!cleanupExpired()) reconcile(path, branch, false);
-        else incomplete = true;
+        else reconcile(path, branch, false);
       }
     } catch (error) {
       incomplete = true;
       results.push({ resource: path, reason: reason(error) });
     }
   }
-  if (cleanupExpired()) results.push({ resource: 'local branches', reason: 'Local branch cleanup time budget exhausted.' });
-  setCleanupDeadline(start + 270_000);
-  for (const { path, branch } of checkouts) {
-    if (cleanupExpired()) {
-      results.push({ resource: 'primary checkouts', reason: 'Primary checkout cleanup time budget exhausted.' });
-      incomplete = true;
-      break;
-    }
-    reconcile(path, branch, true);
-  }
+  for (const { path, branch } of checkouts) reconcile(path, branch, true);
 
   if (!incomplete) {
     pending.retired = [...retired].filter(key => retained.has(key));
@@ -253,14 +201,12 @@ function cleanLocal(
 }
 
 function main(action: string | undefined, args: string[]) {
-  const start = performance.now();
   const parent = dirname(import.meta.dirname);
   const root = basename(parent) === '.agents' ? dirname(parent) : parent;
   const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
   if (provider !== 'linear' && provider !== 'clickup') throw new Error('Expected an active Linear or ClickUp provider.');
 
   if (action === 'select') {
-    setCleanupDeadline(start + 265_000);
     const [from = '', until = '', activation = ''] = args;
     return { provider, items: completedItems(provider, cleanupWindow(from, until, activation)) };
   }
@@ -283,17 +229,15 @@ function main(action: string | undefined, args: string[]) {
     persist();
 
     const results: Result[] = [];
-    const delivery = cleanRemote(provider, pending, root, start, results);
+    const delivery = cleanRemote(provider, pending, root, results, persist);
     persist();
-    setCleanupDeadline(start + 165_000);
     try {
       results.push(...cleanSandboxes(provider === 'linear' ? linearCompletion : clickupCompletion));
     } catch (error) {
       results.push({ resource: 'sandboxes', reason: reason(error) });
     }
-    setCleanupDeadline(start + 230_000);
     try {
-      cleanLocal(root, delivery, pending, results, start, persist);
+      cleanLocal(root, delivery, pending, results, persist);
     } catch (error) {
       results.push({ resource: 'local clones', reason: reason(error) });
     }

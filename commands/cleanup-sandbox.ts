@@ -1,21 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { commandFailure, ownerMarker, teardown, validateContext, type Run } from './sandbox-teardown.ts';
-import { cleanupExpired, cleanupTimeout } from './cleanup-budget.ts';
+import { ownerMarker, teardown, validateContext } from './sandbox-teardown.ts';
 
 export const sandboxDirectory = join(homedir(), 'sandboxes');
-
-const runTeardownCommand: Run = (program, args, cwd) => {
-  const result = spawnSync(program, args, {
-    cwd, encoding: 'utf8', timeout: cleanupTimeout(20_000), killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024,
-  });
-  if (result.error || result.status !== 0) {
-    throw commandFailure(program, args, result.status, result.error, result.stderr);
-  }
-  return { stdout: result.stdout, stderr: result.stderr };
-};
 
 export function isSandboxWorktree(path: string, directory = sandboxDirectory): boolean {
   const parent = existsSync(directory) ? realpathSync(directory) : directory;
@@ -33,10 +21,6 @@ export function cleanSandboxes(
   const results: { resource: string; outcome?: string; reason?: string }[] = [];
   for (const entry of readdirSync(parent, { withFileTypes: true })) {
     if (!entry.name.startsWith('aw-sandbox-')) continue;
-    if (cleanupExpired()) {
-      results.push({ resource: parent, reason: 'Sandbox cleanup time budget exhausted.' });
-      break;
-    }
     const root = join(parent, entry.name);
     try {
       if (!entry.isDirectory()) throw new Error('Invalid sandbox directory.');
@@ -52,7 +36,7 @@ export function cleanSandboxes(
         results.push({ resource: root, outcome: 'sandbox retained' });
         continue;
       }
-      const result = teardown({ sandbox_context: context }, runTeardownCommand);
+      const result = teardown({ sandbox_context: context });
       if (result.status === 'failed') throw new Error(result.reason);
       results.push({ resource: root, outcome: 'sandbox removed' });
     } catch (error) {

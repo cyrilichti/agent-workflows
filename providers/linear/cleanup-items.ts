@@ -1,4 +1,3 @@
-import { cleanupTimeout } from '../../commands/cleanup-budget.ts';
 import { execFileSync } from 'node:child_process';
 import type { CleanupWindow } from '../../commands/cleanup-remote.ts';
 
@@ -14,7 +13,7 @@ type LinearPage = {
 function linearQuery<T>(query: string, variables: Record<string, string | null>): T {
   return JSON.parse(execFileSync('linear',
     ['--no-input', 'api', '--variables-json', JSON.stringify(variables)],
-    { input: query, encoding: 'utf8', timeout: cleanupTimeout(30_000), killSignal: 'SIGKILL' })) as T;
+    { input: query, encoding: 'utf8', timeout: 30_000 })) as T;
 }
 
 export function itemCompletion(id: string): boolean | undefined {
