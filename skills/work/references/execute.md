@@ -22,7 +22,10 @@ Follow the `work_mode` case.
 
 #### `new`
 
-Run from this file's directory with the project-relative plan path:
+Use the plan's H1 as `<plan name>`. For `<plan objective>`, take the statement
+of what must be achieved from `## Objective` or `## Objective and Problem`,
+whichever the plan uses. Run from this file's directory with the project-relative
+plan path:
 
 ```sh
 node ../../../commands/work-new.ts "<item ID>" "<plan name>" "<plan objective>" "<plan path>"

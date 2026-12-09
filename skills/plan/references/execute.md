@@ -86,6 +86,13 @@ the fewest small, verifiable todos, and this format:
 - [ ] <how the work will be checked>
 ```
 
+Include `## Overview` only when a one-line summary of the approach helps the
+reader. When one short paragraph can explain both what must be achieved and
+why, replace `## Objective` and `## Problem` with one
+`## Objective and Problem` section. State the intended change explicitly in
+that paragraph. Use separate sections when the objective and problem need more
+context.
+
 The numbered `## Steps` list alone defines todo content, order, and state.
 Use `○` pending, `◐` in progress, `✓` completed, or `⊘` cancelled between
 number and content. Begin every todo pending; allow at most one in progress.
