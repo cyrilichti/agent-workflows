@@ -72,7 +72,7 @@ Use the table to choose the agent before opening its profile.
 | Operations | `devops-engineer` | Build CI/CD, release, container, and deployment automation. |
 | Operations | `sre` | Improve SLOs, observability, resilience, and incident response. |
 
-Read `references/agents/<agent-name>.md` completely and apply it to `task_context`.
+Read `references/<agent-name>.md` completely and apply it to `task_context`.
 
 After activation, output exactly one blockquote with the readable profile name
 and a short task-specific reason, then end this workflow:
