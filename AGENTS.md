@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## Rules
+
+Read these files before routing the request.
+
+- `rules/user-facing-output.md`
+
 ## Request Routing
 
 1. For every user request, identify every matching route using this table:
