@@ -1,13 +1,8 @@
 # AGENTS.md
 
-## User-Facing Output
+## Rules
 
-Read `rules/user-facing-output.md` from the repository root before routing a
-request. Keep the routing decision internal from the first user-facing message.
-If a progress update is needed, describe the concrete check or finding that
-helps answer the request. Announce the selected specialist profile when the
-fallback workflow calls for it. Treat the rule as active when a workflow lists
-it under `Required Context`.
+- `rules/user-facing-output.md`
 
 ## Request Routing
 
