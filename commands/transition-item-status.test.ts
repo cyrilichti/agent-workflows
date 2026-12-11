@@ -32,7 +32,9 @@ if (program === 'clickup-cli') {
     }
     output({ statuses });
   } else if (args[0] === 'task' && args[1] === 'update') {
-    output({ status: { id: 'active', status: 'En cours', type: 'custom' } });
+    output({ status: args.includes('Terminé')
+      ? { id: 'done', status: 'Terminé', type: 'closed' }
+      : { id: 'active', status: 'En cours', type: 'custom' } });
   } else {
     process.exit(2);
   }
@@ -52,6 +54,8 @@ if (program === 'clickup-cli') {
       { id: 'active', name: 'In Progress', type: 'started' },
       { id: 'review', name: 'In Review', type: 'started' },
       { id: 'development', name: 'Development', type: 'started' },
+      { id: 'complete', name: 'Done', type: 'completed' },
+      { id: 'closed', name: 'Canceled', type: 'canceled' },
     ]);
   } else if (args[0] === 'issue' && args[1] === 'update') {
     writeFileSync(join(process.env.TEST_ROOT, 'linear-updated'), '');
@@ -161,5 +165,20 @@ test('Linear transition resolves a UUID to the CLI issue identifier', () => {
       ['issue', 'update', 'ICY-133', '--state', 'In Progress', '--no-input']);
   } finally {
     f.cleanup();
+  }
+});
+
+test('closes a rejected proposal using the provider native closed state', () => {
+  for (const provider of ['clickup', 'linear'] as const) {
+    const f = fixture(provider);
+    try {
+      const result = f.run({ item_id: 'ITEM-1', target_status: 'closed' });
+      assert.equal(result.status, 0, result.stdout);
+      assert.equal(JSON.parse(result.stdout).resulting_status.category, 'closed');
+      assert.ok(f.calls().find(call => call.args[1] === 'update')?.args
+        .includes(provider === 'clickup' ? 'Terminé' : 'Canceled'));
+    } finally {
+      f.cleanup();
+    }
   }
 });

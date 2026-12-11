@@ -1,0 +1,22 @@
+---
+title: /explore
+description: Find useful next work and apply feedback on proposal tickets.
+---
+
+`/explore` finds useful next work, creates `proposal` tickets, and learns which proposals to leave out of later explorations.
+
+<div class="write-flow" role="group" aria-label="Explore work, save proposals, and apply feedback">
+  <div class="write-flow__step"><strong>Explore work</strong></div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step"><strong>Save proposals</strong></div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step"><strong>Apply feedback</strong></div>
+</div>
+
+| Step | Behavior |
+| --- | --- |
+| Explore work | Ask the agent to find useful next work or run `/explore`. Add a theme as in `/explore seo`. The skill checks the project's refusals, backlog, current code, and comparable products. |
+| Save proposals | Run, for example, `/explore seo min_tickets=3 max_tickets=5`. Either bound can be used on its own. The minimum is a target and the maximum caps new tickets. Explore creates supported tickets tagged `proposal` without pausing for confirmation. It can also add new evidence to existing tickets. |
+| Apply feedback | Use `/explore accept <ticket>` to remove the tag and keep the ticket open. Use `/explore reject <ticket>` with an optional reason to close it and exclude equivalent proposals from future runs. The refusal index is local to the Git checkout and shared between its worktrees. |
+
+On ClickUp, create the `proposal` tag in the destination Space before your first run. For recurring exploration, configure the [Explore schedule](/agent-workflows/orchestration/explore/).

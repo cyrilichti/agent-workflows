@@ -128,6 +128,7 @@ producing the current equivalent of:
 !.agents/skills/sandbox/
 !.agents/skills/plan/
 !.agents/skills/write/
+!.agents/skills/explore/
 !.agents/skills/hotfix/
 !.agents/skills/refine/
 !.agents/skills/work/

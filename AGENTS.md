@@ -14,6 +14,7 @@ Read these files before routing the request.
    | --- | --- |
    | Explicit request to prepare or tear down an isolated environment, or invocation of `/sandbox` or `$sandbox` | `skills/sandbox/SKILL.md` |
    | Create or reformulate one item in natural language, or invoke `/write` or `$write` | `skills/write/SKILL.md` |
+   | Explore a project for useful next work, give feedback on a proposal, or invoke `/explore` or `$explore` | `skills/explore/SKILL.md` |
    | Frame an urgent bug report and start delivery (`/hotfix` or `$hotfix`) | `skills/hotfix/SKILL.md` |
    | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `skills/pick/SKILL.md` |
    | Create an implementation plan (`/plan` or `$plan`) | `skills/plan/SKILL.md` |

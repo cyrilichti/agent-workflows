@@ -11,6 +11,14 @@ function linearApi(run: Run, query: string, variables: Record<string, unknown>) 
 }
 
 export function applyItemLabel(input: Input, run: Run) {
+  if (input.operation === 'remove') {
+    const data = linearApi(run, 'query LabelItem($id: String!) { issue(id: $id) { identifier } }',
+      { id: input.item_id });
+    const issue = data.issue as { identifier?: string } | undefined;
+    if (!issue?.identifier) throw new Error('Linear item identifier is unavailable.');
+    run('linear', ['issue', 'update', issue.identifier, '--remove-label', input.label, '--no-input']);
+    return { status: 'removed' as const, applied: true };
+  }
   const query = `query FindLabel($name: String!, $itemId: String!, $after: String) {
     issue(id: $itemId) { identifier team { id } }
     issueLabels(filter: {name: {eq: $name}, isGroup: {eq: false}},

@@ -1,5 +1,38 @@
 import { execFileSync } from 'node:child_process';
-import type { ItemMatch } from '../../commands/search-items.ts';
+import type { ItemMatch, ItemTitle } from '../../commands/search-items.ts';
+
+export function listItemTitles(destination: { team: string; project?: string }): ItemTitle[] {
+  type Issue = { identifier: string; title: string; url: string; state: { type: string } };
+  type Page = { nodes: Issue[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+  const filter = destination.project ? 'project' : 'team';
+  const items: ItemTitle[] = [];
+  const cursors = new Set<string>();
+  let after: string | null = null;
+  for (;;) {
+    const variables = { id: destination.project ?? destination.team, after };
+    const result = JSON.parse(execFileSync('linear', ['api', '--variables-json',
+      JSON.stringify(variables), '--no-input'], {
+      input: `query ItemTitles($id: ID!, $after: String) {
+        issues(filter: {${filter}: {id: {eq: $id}}}, includeArchived: false, first: 100, after: $after) {
+          nodes { identifier title url state { type } }
+          pageInfo { hasNextPage endCursor }
+        }
+      }`, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })) as { data?: { issues?: Page }; errors?: unknown[] };
+    const page = result.data?.issues;
+    if (result.errors?.length || !Array.isArray(page?.nodes) || !page.pageInfo) {
+      throw new Error('Linear item title list is incomplete.');
+    }
+    items.push(...page.nodes.map(issue => ({ item_id: issue.identifier, title: issue.title,
+      url: issue.url, closed: ['completed', 'canceled'].includes(issue.state.type) })));
+    if (!page.pageInfo.hasNextPage) return items;
+    const cursor = page.pageInfo.endCursor;
+    if (!cursor || cursors.has(cursor)) throw new Error('Linear item title pagination stopped.');
+    cursors.add(cursor);
+    after = cursor;
+  }
+}
 
 export function searchItems(query: string): ItemMatch[] {
   const result = JSON.parse(

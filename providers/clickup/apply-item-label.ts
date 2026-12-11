@@ -2,13 +2,15 @@ import type { Input, Run } from '../../commands/apply-item-label.ts';
 
 export function applyItemLabel(input: Input, run: Run) {
   try {
-    const output = run('clickup-cli', ['task', 'add-tag', input.item_id,
+    const removing = input.operation === 'remove';
+    const output = run('clickup-cli', ['task', removing ? 'remove-tag' : 'add-tag', input.item_id,
       input.label, '--output', 'json']);
     const response = JSON.parse(output) as { success?: boolean; message?: string };
-    if (response.success !== true && !/success|added/i.test(response.message ?? '')) {
-      throw new Error('ClickUp did not confirm the tag addition.');
+    const confirmation = removing ? /success|removed/i : /success|added/i;
+    if (response.success !== true && !confirmation.test(response.message ?? '')) {
+      throw new Error('ClickUp did not confirm the tag change.');
     }
-    return { status: 'applied' as const, applied: true };
+    return { status: removing ? 'removed' as const : 'applied' as const, applied: true };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return { status: 'failed' as const, applied: false,

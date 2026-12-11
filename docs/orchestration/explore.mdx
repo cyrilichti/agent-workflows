@@ -1,0 +1,22 @@
+---
+title: Explore
+description: Run Product Builder on a configured Kestra schedule.
+---
+
+Explore runs Product Builder on a schedule for one configured project and tracker destination.
+
+<div class="write-flow" role="group" aria-label="Start an exploration, check its destination, and run the skill through the bridge">
+  <div class="write-flow__step"><strong>Start on schedule</strong></div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step"><strong>Check the destination</strong></div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step"><strong>Run /explore</strong></div>
+</div>
+
+| Step | Execution |
+| --- | --- |
+| Start on schedule | Import `orchestration/explore.yaml` into Kestra, set the `cron` cadence, and enable its disabled schedule when ready. Run it manually in Kestra to check the configuration. |
+| Check the destination | Set `variables.projectDirectory` to the host checkout containing `AGENTS.md` and the installed skill, and set `variables.destination` to the Linear project or ClickUp List reference. A missing value stops the run before the bridge call. |
+| Run `/explore` | Configure optional `theme`, `min_tickets`, and `max_tickets` under `variables.options`. The bridge runs the same skill as a manual exploration. The task output contains the result. A failed run can be retried after correcting the cause, using the existing tickets to avoid duplicates. |
+
+Use the same Git clone for scheduled runs and [proposal feedback](/agent-workflows/skills/explore/) so they share the refusal index. The bridge's agent needs access to the project's tracker and to current external sources.

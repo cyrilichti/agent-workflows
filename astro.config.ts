@@ -50,6 +50,7 @@ export default defineConfig({
           label: 'Skills',
           items: [
             { label: 'Overview', slug: 'skills' },
+            { label: '/explore', slug: 'skills/explore' },
             { label: '/write', slug: 'skills/write' },
             { label: '/refine', slug: 'skills/refine' },
             { label: '/plan', slug: 'skills/plan' },
@@ -68,6 +69,7 @@ export default defineConfig({
           label: 'Orchestration',
           items: [
             { label: 'Overview', slug: 'orchestration' },
+            { label: 'Explore', slug: 'orchestration/explore' },
             { label: 'Work', slug: 'orchestration/work' },
             { label: 'Clean', slug: 'orchestration/cleanup' },
             { label: 'Conversation', slug: 'orchestration/conversation' },
