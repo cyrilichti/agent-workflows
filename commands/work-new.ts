@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
+import { sandboxItem, ticketSuffix } from './work-sandbox.ts';
 import { requireVersionProvider } from './resolve-item-provider.ts';
 import { requestPushRemoteForProject } from './resolve-request.ts';
 
@@ -146,15 +147,22 @@ function defaultBranch(remote: string): string {
   return branch;
 }
 
-try {
-  const input = parseInput();
-  requireVersionProvider(join(root, 'agent-workflows.yaml'));
-  const transition = command('transition-item-status.ts', { item_id: input.item_id });
+function startItem(itemId: string): string {
+  stage = 'start_item';
+  const transition = command('transition-item-status.ts', { item_id: itemId });
   completed.resulting_status = transition.resulting_status;
   if (typeof transition.item_reference !== 'string' || !transition.item_reference.trim()) {
     throw new Error('Transition did not return an item CLI reference.');
   }
-  const itemReference = transition.item_reference;
+  return transition.item_reference;
+}
+
+try {
+  const input = parseInput();
+  requireVersionProvider(join(root, 'agent-workflows.yaml'));
+  const sandbox = sandboxItem(root);
+  if (sandbox && sandbox !== input.item_id) throw new Error('Sandbox belongs to another item.');
+  let itemReference = sandbox ? undefined : startItem(input.item_id);
 
   stage = 'prepare_base';
   const remote = requestPushRemoteForProject(root);
@@ -168,9 +176,12 @@ try {
   completed.target_branch = base;
 
   stage = 'create_branch';
-  const branch = availableBranchName(branchName(input), pushRemoteUrl);
+  const stem = branchName(input);
+  const branch = availableBranchName(sandbox ? `${stem}-${ticketSuffix(sandbox)}` : stem, pushRemoteUrl);
   git('switch', '-c', branch, 'FETCH_HEAD');
   completed.branch = branch;
+  itemReference ??= startItem(input.item_id);
+  stage = 'create_branch';
   git('commit', '--allow-empty', '-m', `Initialize ${input.plan_name}`);
 
   stage = 'push_branch';

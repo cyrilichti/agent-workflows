@@ -82,7 +82,7 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
   mkdirSync(join(root, 'providers/gitlab'), { recursive: true });
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'plans'));
-  for (const name of ['update-request', 'resolve-request',
+  for (const name of ['update-request', 'work-sandbox', 'resolve-request',
     'resolve-item-provider', 'resolve-version-repository']) {
     copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
   }

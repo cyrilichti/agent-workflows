@@ -34,7 +34,7 @@ function fixture(plan: string) {
   mkdirSync(join(root, 'commands'));
   mkdirSync(join(root, 'plans'));
   mkdirSync(join(root, 'bin'));
-  for (const name of ['work-todo-plan', 'work-next-todo', 'work-complete-todo']) {
+  for (const name of ['work-sandbox', 'work-todo-plan', 'work-next-todo', 'work-complete-todo']) {
     copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
   }
   writeFileSync(join(root, 'plans', 'work.plan.md'), plan);
@@ -182,7 +182,7 @@ test('completion commits unstaged edits, deletions and new tests together with r
     mkdirSync(join(root, 'plans'));
     mkdirSync(join(root, 'tests'));
     mkdirSync(join(root, 'ignored-output'));
-    for (const name of ['work-todo-plan', 'work-complete-todo']) {
+    for (const name of ['work-sandbox', 'work-todo-plan', 'work-complete-todo']) {
       copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
     }
     writeFileSync(join(root, planPath), plan.replace('1. ○ First change', '1. ◐ First change'));

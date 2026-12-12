@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { saveSandboxPlan } from './work-sandbox.ts';
 
 export type SourceFinding = {
   workflow: 'ready' | 'inspect';
@@ -169,4 +170,5 @@ export function readPlan(root: string, reference: string): string {
 
 export function writePlan(root: string, reference: string, content: string): void {
   writeFileSync(join(root, reference), content);
+  saveSandboxPlan(root, reference, content);
 }

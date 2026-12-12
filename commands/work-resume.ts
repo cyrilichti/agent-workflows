@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
+import { sandboxBranch } from './work-sandbox.ts';
 import { requestPushRemoteForProject, resolveRequestForProject } from './resolve-request.ts';
 
 const parent = dirname(import.meta.dirname);
@@ -24,16 +25,22 @@ function git(...args: string[]): string {
 }
 
 export function resumeBranch(branch: string, headSha: string,
-  remote: () => string, runGit: (...args: string[]) => string = git): void {
+  remote: () => string, runGit: (...args: string[]) => string = git, localBranch = branch): void {
   let local = false;
   try {
-    runGit('show-ref', '--verify', '--quiet', `refs/heads/${branch}`);
+    runGit('show-ref', '--verify', '--quiet', `refs/heads/${localBranch}`);
     local = true;
   } catch {
     // Recover the request branch from its own remote when it is not local.
   }
   if (local) {
-    runGit('switch', '--no-guess', branch);
+    runGit('switch', '--no-guess', localBranch);
+    if (localBranch !== branch) {
+      const name = remote();
+      const tracking = `refs/remotes/${name}/${branch}`;
+      runGit('fetch', '--no-tags', runGit('remote', 'get-url', '--push', name), `+refs/heads/${branch}:${tracking}`);
+      runGit('merge', '--ff-only', tracking);
+    }
     return;
   }
   const name = remote();
@@ -57,10 +64,10 @@ export function resumeBranch(branch: string, headSha: string,
         recovery instanceof Error ? recovery.message : String(recovery)}`);
     }
   }
-  runGit('switch', '-c', branch, ...(fetched ? ['--track', tracking] : [headSha]));
+  runGit('switch', '-c', localBranch, ...(fetched ? ['--track', tracking] : [headSha]));
   if (!fetched) {
-    runGit('config', `branch.${branch}.remote`, name);
-    runGit('config', `branch.${branch}.merge`, `refs/heads/${branch}`);
+    runGit('config', `branch.${localBranch}.remote`, name);
+    runGit('config', `branch.${localBranch}.merge`, `refs/heads/${branch}`);
   }
 }
 
@@ -74,7 +81,7 @@ if (import.meta.main) {
 
     stage = 'switch_branch';
     resumeBranch(request.source_branch, request.head_sha,
-      () => requestPushRemoteForProject(root));
+      () => requestPushRemoteForProject(root), git, sandboxBranch(root, request.source_branch));
 
     stage = 'check_worktree';
     if (git('status', '--porcelain')) {

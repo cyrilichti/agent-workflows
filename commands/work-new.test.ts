@@ -84,7 +84,7 @@ function fixture() {
   const bin = join(root, 'bin');
   mkdirSync(commands);
   mkdirSync(bin);
-  for (const name of ['work-new', 'resolve-item-provider',
+  for (const name of ['work-new', 'work-sandbox', 'resolve-item-provider',
     'resolve-version-repository', 'resolve-request']) {
     copyFileSync(resolve(`commands/${name}.ts`), join(commands, `${name}.ts`));
   }

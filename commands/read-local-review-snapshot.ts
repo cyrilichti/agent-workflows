@@ -1,4 +1,5 @@
 import { resolveDiffBase as github } from '../providers/github/read-local-review-snapshot.ts';
+import { matchesDeliveryBranch } from './work-sandbox.ts';
 import { resolveDiffBase as gitlab } from '../providers/gitlab/read-local-review-snapshot.ts';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -93,7 +94,7 @@ export function readLocalReviewSnapshot(root: string, request: Request,
   if (expectedHead !== undefined && request.head_sha !== expectedHead) {
     throw new Error(`Request head changed: expected ${expectedHead}, observed ${request.head_sha}.`);
   }
-  if (runGit('branch', '--show-current').trim() !== request.source_branch ||
+  if (!matchesDeliveryBranch(root, runGit('branch', '--show-current').trim(), request.source_branch) ||
       (expectedHead === undefined && runGit('rev-parse', 'HEAD').trim() !== request.head_sha)) {
     throw new Error('Local branch or HEAD differs from the request snapshot.');
   }

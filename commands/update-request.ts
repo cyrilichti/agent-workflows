@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { matchesDeliveryBranch } from './work-sandbox.ts';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import * as github from '../providers/github/update-request.ts';
@@ -72,9 +73,9 @@ function updateRequest(context: Context) {
     stage = 'check_branch';
     if (git('status', '--porcelain')) throw new Error('Worktree or index is not clean.');
     const branch = git('branch', '--show-current');
-    if (branch !== context.branch) throw new Error(`Current branch is ${branch}, expected ${context.branch}.`);
+    if (!matchesDeliveryBranch(root, branch, context.branch)) throw new Error(`Current branch is ${branch}, expected ${context.branch}.`);
     const head = git('rev-parse', 'HEAD');
-    const readRequest = () => resolveRequestForProject(root, context.request.request_id, [], branch);
+    const readRequest = () => resolveRequestForProject(root, context.request.request_id, [], context.branch);
 
     stage = 'check_request';
     request = readRequest();

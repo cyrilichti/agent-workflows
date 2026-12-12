@@ -21,6 +21,7 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | --- | --- |
 | `item` | Item ID, native URL, title, or search phrase for preparation. |
 | `sandbox_context` | Context returned by preparation, required for teardown. |
+| `copy_local_changes` | Optional boolean for preparation. Defaults to true; set false to omit tracked edits and untracked non-ignored files while retaining ignored local configuration. |
 | `disk_size` | Optional positive integer in GB for the Docker data disk when preparing a sandbox. Defaults to 10. |
 
 When teardown is explicitly requested without `sandbox_context`, ask for the

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { basename, dirname } from 'node:path';
+import { sandboxItem } from './work-sandbox.ts';
 import { completeTodo, readPlan, selectNextTodo, writePlan } from './work-todo-plan.ts';
 
 const parent = dirname(import.meta.dirname);
@@ -52,7 +53,14 @@ try {
 
   if (completed.commit) {
     stage = 'push_todo';
-    git('push');
+    if (sandboxItem(root) && git('branch', '--show-current').startsWith('sandbox-delivery/')) {
+      const branch = git('branch', '--show-current');
+      const remote = git('config', '--get', `branch.${branch}.remote`);
+      const upstream = git('config', '--get', `branch.${branch}.merge`);
+      git('push', '--', remote, `HEAD:${upstream}`);
+    } else {
+      git('push');
+    }
   }
 
   stage = 'next_todo';

@@ -4,6 +4,7 @@ import { resolveItemProvider } from './resolve-item-provider.ts';
 import { readItem } from './read-item.ts';
 import { resolveExistingItem } from './resolve-existing-item.ts';
 import type { ItemComment, ItemProvider, WorkItem } from './read-item.ts';
+import { restoreSandboxPlan, saveSandboxPlan } from './work-sandbox.ts';
 import { readItemPlan } from './read-item-plan.ts';
 import { resolveRequestForProject } from './resolve-request.ts';
 
@@ -56,6 +57,7 @@ export async function prepareDeliveryContext(
       throw new Error('Missing plan reference in request backlink comment.');
     }
     reference = resolvePlanPath(root, references[0]!);
+    restoreSandboxPlan(root, reference);
     content = readFileSync(join(root, reference), 'utf8');
   } else {
     content = readItemPlan(provider, item.comments);
@@ -82,6 +84,7 @@ export async function prepareDeliveryContext(
   if (work_mode === 'new') {
     mkdirSync(dirname(join(root, reference)), { recursive: true });
     writeFileSync(join(root, reference), content, { flag: 'wx' });
+    saveSandboxPlan(root, reference, content);
   }
   const delivery_context = {
     plan: reference,
