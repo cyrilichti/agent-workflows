@@ -11,6 +11,8 @@ description: |
   | Finish | Notify each ticket, then wait before selecting again. |
 variables:
   commandsDirectory: commands
+  inferenceTimeoutMs: 3600000
+  unobservedWait: PT62M
 inputs:
   - id: intervalSeconds
     type: INT
@@ -112,6 +114,11 @@ tasks:
                             ') | first }}
                           cases:
                             project:
+                              - id: sandbox-dispatched
+                                type: io.kestra.plugin.core.output.OutputValues
+                                description: Record that sandbox preparation may reach the bridge.
+                                values:
+                                  started: true
                               - id: sandbox
                                 type: io.kestra.plugin.core.http.Request
                                 description: Prepare a sandbox in the source repository and return the exact JSON result.
@@ -126,7 +133,7 @@ tasks:
                                     "trace": {"name": "agent-workflows.work-sandboxes.sandbox", "observationName": "sandbox", "tags": ["work-sandboxes"], "sessionId": execution.id},
                                     "prompt": "Execute /sandbox with item=" ~ (item.value.id | toJson) ~ " and copy_local_changes=false. Return the exact result as bare JSON.",
                                     "directory": fromJson(fromJson(outputs.project.body).stdout).path,
-                                    "timeoutMs": 3600000
+                                    "timeoutMs": vars.inferenceTimeoutMs
                                   } | toJson }}
                                 timeout: PT62M
                                 options:
@@ -154,6 +161,11 @@ tasks:
                                 value: '{{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).status }}'
                                 cases:
                                   resolved:
+                                    - id: work-dispatched
+                                      type: io.kestra.plugin.core.output.OutputValues
+                                      description: Record that work may reach the bridge.
+                                      values:
+                                        started: true
                                     - id: work
                                       type: io.kestra.plugin.core.http.Request
                                       description: Deliver the ticket from its worktree with its original sandbox context.
@@ -167,9 +179,10 @@ tasks:
                                           "requestId": execution.id ~ "-work-" ~ uuid(),
                                           "trace": {"name": "agent-workflows.work-sandboxes.work", "observationName": "work", "tags": ["work-sandboxes"], "sessionId": execution.id},
                                           "prompt": "Execute /work for item " ~ (item.value.id | toJson) ~ " with the following exact sandbox_context: " ~
-                                            (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context | toJson),
+                                            (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context | toJson) ~
+                                            ". Follow the normal terminal /sandbox teardown before returning. Return bare JSON with delivery (the exact final delivery report as a string) and teardown (the exact /sandbox teardown JSON result).",
                                           "directory": fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).directory,
-                                          "timeoutMs": 3600000
+                                          "timeoutMs": vars.inferenceTimeoutMs
                                         } | toJson }}
                                       timeout: PT62M
                                       options:
@@ -177,6 +190,48 @@ tasks:
                                         timeout:
                                           connectTimeout: PT5S
                                           readIdleTimeout: PT61M
+                                    - id: delivery-result
+                                      type: io.kestra.plugin.core.http.Request
+                                      description: Classify inspection and teardown independently and keep retry context in Kestra.
+                                      uri: '{{ envs.bridge_url }}/scripts'
+                                      method: POST
+                                      contentType: application/json
+                                      headers:
+                                        Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                                      body: >-
+                                        {{ {
+                                          "path": vars.commandsDirectory ~ "/classify-sandbox-delivery.ts",
+                                          "args": [outputs.work.body ?? "",
+                                            fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context | toJson]
+                                        } | toJson }}
+                                      timeout: PT5M
+                                    - id: check-teardown
+                                      type: io.kestra.plugin.core.flow.If
+                                      description: Report incomplete cleanup independently from inspection.
+                                      condition: '{{ fromJson(fromJson(outputs["delivery-result"].body).stdout).teardown.status != "completed" }}'
+                                      then:
+                                        - id: teardown-warning
+                                          type: io.kestra.plugin.core.log.Log
+                                          level: WARN
+                                          message: 'Sandbox teardown for {{ item.value.id }} is {{ fromJson(fromJson(outputs["delivery-result"].body).stdout).teardown.status }}. See delivery-result for diagnostics and retry context.'
+                                    - id: is-success
+                                      type: io.kestra.plugin.core.flow.Switch
+                                      description: Apply the existing inspection and agent-inspected criteria to the delivery report.
+                                      value: '{{ fromJson(fromJson(outputs["delivery-result"].body).stdout).inspection }}'
+                                      cases:
+                                        success:
+                                          - id: work-success
+                                            type: io.kestra.plugin.core.log.Log
+                                            message: 'Inspection completed for {{ item.value.id }} and agent-inspected was applied.'
+                                        partial:
+                                          - id: work-partial
+                                            type: io.kestra.plugin.core.log.Log
+                                            level: WARN
+                                            message: 'Delivery did not complete successfully for {{ item.value.id }}.'
+                                      defaults:
+                                        - id: work-error
+                                          type: io.kestra.plugin.core.execution.Fail
+                                          errorMessage: 'Invalid delivery result for {{ item.value.id }}.'
                                 defaults:
                                   - id: sandbox-error
                                     type: io.kestra.plugin.core.execution.Fail
@@ -205,10 +260,27 @@ tasks:
                         {{ {
                           "path": vars.commandsDirectory ~ "/publish-item-comment.ts",
                           "args": [item.value.id,
-                            (outputs.work.body ?? outputs["sandbox-worktree"].body ?? outputs.sandbox.body ?? outputs.project.body ?? "Project resolution did not return a response. See the Kestra execution logs.")
-                              | toJson | jq('. as $raw | (try (fromjson | .text // .stdout // $raw) catch $raw) | if type == "string" then . else $raw end') | first]
+                            (outputs["delivery-result"].body ?? outputs.work.body ?? outputs["sandbox-worktree"].body ?? outputs.sandbox.body ?? outputs.project.body ?? "Project resolution did not return a response. See the Kestra execution logs.")
+                              | toJson | jq('. as $raw | (try (fromjson | .text // ((.stdout | fromjson).notification) // .stdout // $raw) catch $raw) | if type == "string" then . else $raw end') | first]
                         } | toJson }}
                       timeout: PT5M
+                    - id: check-bridge-deadline
+                      type: io.kestra.plugin.core.flow.If
+                      description: Delay the next selection when a dispatched inference may still be running.
+                      condition: >-
+                        {{ ((outputs["sandbox-dispatched"].values.started ?? false) and
+                          (([outputs.sandbox.body ?? "", outputs.sandbox.code ?? 0] | toJson |
+                            jq('if (.[1] == 400 or .[1] == 401 or .[1] == 403 or .[1] == 429) then false
+                              else ((try (.[0] | fromjson | .status) catch "") | . != "completed" and . != "failed") end') | first)))
+                          or ((outputs["work-dispatched"].values.started ?? false) and
+                          (([outputs.work.body ?? "", outputs.work.code ?? 0] | toJson |
+                            jq('if (.[1] == 400 or .[1] == 401 or .[1] == 403 or .[1] == 429) then false
+                              else ((try (.[0] | fromjson | .status) catch "") | . != "completed" and . != "failed") end') | first))) }}
+                      then:
+                        - id: wait-for-bridge
+                          type: io.kestra.plugin.core.flow.Sleep
+                          description: Wait at least one full inference deadline after an unobserved response.
+                          duration: '{{ vars.unobservedWait }}'
               no-item:
                 - id: no-item
                   type: io.kestra.plugin.core.output.OutputValues
