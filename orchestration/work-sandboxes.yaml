@@ -260,12 +260,33 @@ tasks:
                       headers:
                         Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
                       body: >-
-                        {{ {
-                          "path": vars.commandsDirectory ~ "/publish-item-comment.ts",
-                          "args": [fromJson(item.value).id,
-                            (outputs["delivery-result"].body ?? outputs.work.body ?? outputs["sandbox-worktree"].body ?? outputs.sandbox.body ?? outputs.project.body ?? "Project resolution did not return a response. See the Kestra execution logs.")
-                              | toJson | jq('. as $raw | (try (fromjson | .text // ((.stdout | fromjson).notification) // .stdout // $raw) catch $raw) | if type == "string" then . else $raw end') | first]
-                        } | toJson }}
+                        {% set notification = ({
+                          "delivery": outputs["delivery-result"].body ?? "",
+                          "workDispatched": outputs["work-dispatched"].values.started ?? false,
+                          "sandboxValidation": outputs["sandbox-worktree"].body ?? "",
+                          "sandboxDispatched": outputs["sandbox-dispatched"].values.started ?? false,
+                          "project": outputs.project.body ?? ""
+                        } | toJson | jq('
+                          def scriptResult: try (fromjson | .stdout | fromjson) catch null;
+                          (.delivery | scriptResult) as $delivery
+                          | (.sandboxValidation | scriptResult) as $sandbox
+                          | (.project | scriptResult) as $project
+                          | if ($delivery.notification | type) == "string" then $delivery.notification
+                            elif .workDispatched then
+                              "Delivery result and sandbox teardown are unobserved. See the Kestra execution for details."
+                            elif $sandbox.status == "failed" then
+                              "Sandbox preparation failed at " + $sandbox.stage + ": " + $sandbox.reason
+                            elif $sandbox.status == "resolved" then
+                              "Sandbox prepared but delivery did not start. See the Kestra execution for details."
+                            elif .sandboxDispatched then
+                              "Sandbox preparation result is unobserved. See the Kestra execution for details."
+                            elif ($project.status | type) == "string" then
+                              "Project resolution returned " + $project.status + "."
+                            else "Project resolution did not return a usable directory. See the Kestra execution for details."
+                            end
+                        ') | first) %}
+                        {{ {"path": vars.commandsDirectory ~ "/publish-item-comment.ts",
+                            "args": [fromJson(item.value).id, notification]} | toJson }}
                       timeout: PT5M
                     - id: check-bridge-deadline
                       type: io.kestra.plugin.core.flow.If
