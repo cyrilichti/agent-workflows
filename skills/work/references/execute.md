@@ -73,12 +73,33 @@ with:
 task_context: complete numbered todo list from the current plan
 ```
 
+#### Select Guidelines Before the Todo Loop
+
+When the command returns a `todo`, use the current plan's complete remaining
+numbered todo list, including any corrective todos, and its affected components
+as the guideline scope.
+
+If `../../guidelines/SKILL.md` is available, load it unless it is already active.
+For new work, apply `find` once to that scope before executing the first todo.
+Keep the
+selected guidelines and the components covered by the lookup in the available
+execution context for this delivery, including components with no matching
+guidelines.
+
+On resume, reuse that selection and its covered scope when available. If either
+is unavailable, reconstruct them with `find` for the remaining plan. When the
+remaining plan introduces an uncovered component, apply `find` only to that
+scope and extend the retained selection and coverage.
+
 #### Execute Each Todo
 
 For each returned `todo`:
 
-1. If `../../guidelines/SKILL.md` is available, load it unless it is already
-   active and apply `find` to the current todo and its affected component.
+1. Apply the relevant guidelines from the retained selection without repeating
+   `find` or reopening the index for a covered component. Before implementing
+   an added or revised todo, compare its affected components with the retained
+   coverage; apply `find` only to any uncovered scope and extend the selection
+   and coverage before continuing.
 2. Implement and validate only that todo.
 3. Inspect `git status --short` and remove only untracked temporary files you
    generated for this todo or its validation.

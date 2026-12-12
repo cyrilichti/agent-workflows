@@ -63,7 +63,7 @@ If you used [`/sandbox`](/agent-workflows/skills/sandbox/), pass its
 
 ## How `/work` executes a plan
 
-<div className="write-flow work-flow" role="group" aria-label="New work initializes delivery. New or resumed work executes plan todos, then continues to ready. Blocking findings from inspect return as corrective todos. A ready failure stops delivery with its stage and reason.">
+<div className="write-flow work-flow" role="group" aria-label="New work initializes delivery. New or resumed work selects or reuses guidelines for the remaining plan, executes todos, then continues to ready. Blocking findings from inspect return as corrective todos. A ready failure stops delivery with its stage and reason.">
   <div className="write-flow__step write-flow__step--focus">
     <small>01 · New work only</small>
     <strong>Initialize delivery</strong>
@@ -72,19 +72,27 @@ If you used [`/sandbox`](/agent-workflows/skills/sandbox/), pass its
 
   <span className="write-flow__connector write-flow__connector--labeled" aria-hidden="true"><small>Initialized or resumed work</small>↓</span>
 
+  <div className="write-flow__step write-flow__step--focus">
+    <small>02 · Before the todo loop</small>
+    <strong>Select or reuse guidelines</strong>
+    <span>Find conventions for the remaining plan once. On resume, reuse the selection when available or rebuild it.</span>
+  </div>
+
+  <span className="write-flow__connector" aria-hidden="true">↓</span>
+
   <div className="write-flow__loop write-flow__loop--autonomous">
     <span className="write-flow__loop-title">Todo execution loop</span>
     <div className="write-flow__step write-flow__step--focus">
-      <small>02 · Autonomous</small>
+      <small>03 · Autonomous</small>
       <strong>Implement one todo</strong>
-      <span>Select the right specialist and route only the skills its activity triggers.</span>
+      <span>Apply the relevant selected guidelines. Extend the selection only when an added or revised todo touches an uncovered component.</span>
     </div>
     <div className="write-flow__loop-lines" aria-hidden="true">
       <span className="write-flow__loop-line write-flow__loop-line--question"></span>
       <span className="write-flow__loop-line write-flow__loop-line--answer"></span>
     </div>
     <div className="write-flow__step write-flow__step--focus">
-      <small>03 · Autonomous</small>
+      <small>04 · Autonomous</small>
       <strong>Validate and commit</strong>
       <span>Commit and push the result, persist completion, and continue with the plan.</span>
     </div>
@@ -104,6 +112,43 @@ If you used [`/sandbox`](/agent-workflows/skills/sandbox/), pass its
     <span>Blocking findings from <code>/inspect</code> return to <code>/work</code> as new todos. A failure in <code>/ready</code> stops delivery with its stage and reason.</span>
   </div>
 </div>
+
+## What `/work` does
+
+<table className="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Initialize or resume</th>
+      <td>For new work, move the item to <code>in progress</code> and create a work branch with a linked draft request. For resumed work, check out the existing request branch safely and move the item to <code>in progress</code>.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Select guidelines</th>
+      <td>Before the first todo, run <code>guidelines find</code> once for the remaining plan and its affected components. Retain the selection and covered scope, including components with no matching conventions. On resume, reuse them when available or rebuild them for the remaining plan.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Route</th>
+      <td>Select or reuse the most suitable specialist for the active todo and load only the skills its activity triggers.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Execute</th>
+      <td>Persist the todo as in progress and apply its relevant selected guidelines without another index lookup. If an added or revised todo introduces an uncovered component, look up only that scope and extend the selection. Implement and validate only the todo’s scope, then remove untracked temporary files generated for the todo or its validation.</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <th scope="row">Commit</th>
+      <td>The completion command stages all remaining changes, commits the result, persists todo completion immediately, pushes the commit, and continues. A todo without changes causes no commit or push.</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <th scope="row">Ready</th>
+      <td>When no todo is pending or in progress and at least one is complete, continue automatically to <code>/ready</code>; blocking findings from <code>/inspect</code> return through the same loop as corrective todos.</td>
+    </tr>
+  </tbody>
+</table>
 
 ## Skills used under the hood
 
@@ -128,35 +173,3 @@ when none are needed.
     ))}
   </div>
 </details>
-
-## What `/work` does
-
-<table className="workflow-steps">
-  <tbody>
-    <tr>
-      <td>1</td>
-      <th scope="row">Initialize or resume</th>
-      <td>For new work, move the item to <code>in progress</code> and create a work branch with a linked draft request. For resumed work, check out the existing request branch safely and move the item to <code>in progress</code>.</td>
-    </tr>
-    <tr>
-      <td>2</td>
-      <th scope="row">Route</th>
-      <td>Select or reuse the most suitable specialist for the active todo and load only the skills its activity triggers.</td>
-    </tr>
-    <tr>
-      <td>3</td>
-      <th scope="row">Execute</th>
-      <td>Persist the todo as in progress, implement and validate only its scope, then remove untracked temporary files generated for the todo or its validation.</td>
-    </tr>
-    <tr>
-      <td>4</td>
-      <th scope="row">Commit</th>
-      <td>The completion command stages all remaining changes, commits the result, persists todo completion immediately, pushes the commit, and continues. A todo without changes causes no commit or push.</td>
-    </tr>
-    <tr>
-      <td>5</td>
-      <th scope="row">Ready</th>
-      <td>When no todo is pending or in progress and at least one is complete, continue automatically to <code>/ready</code>; blocking findings from <code>/inspect</code> return through the same loop as corrective todos.</td>
-    </tr>
-  </tbody>
-</table>
