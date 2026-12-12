@@ -26,20 +26,30 @@ function git(...args: string[]): string {
 
 export function resumeBranch(branch: string, headSha: string,
   remote: () => string, runGit: (...args: string[]) => string = git, localBranch = branch): void {
-  let local = false;
-  try {
-    runGit('show-ref', '--verify', '--quiet', `refs/heads/${localBranch}`);
-    local = true;
-  } catch {
-    // Recover the request branch from its own remote when it is not local.
+  function hasLocalBranch(ref: string): boolean {
+    try {
+      runGit('show-ref', '--verify', '--quiet', ref);
+      return true;
+    } catch {
+      return false;
+    }
   }
-  if (local) {
+
+  function preserveSourceCommits(): void {
+    const source = `refs/heads/${branch}`;
+    if (localBranch !== branch && hasLocalBranch(source)) {
+      runGit('merge', '--ff-only', source);
+    }
+  }
+
+  if (hasLocalBranch(`refs/heads/${localBranch}`)) {
     runGit('switch', '--no-guess', localBranch);
     if (localBranch !== branch) {
       const name = remote();
       const tracking = `refs/remotes/${name}/${branch}`;
       runGit('fetch', '--no-tags', runGit('remote', 'get-url', '--push', name), `+refs/heads/${branch}:${tracking}`);
       runGit('merge', '--ff-only', tracking);
+      preserveSourceCommits();
     }
     return;
   }
@@ -69,6 +79,7 @@ export function resumeBranch(branch: string, headSha: string,
     runGit('config', `branch.${localBranch}.remote`, name);
     runGit('config', `branch.${localBranch}.merge`, `refs/heads/${branch}`);
   }
+  preserveSourceCommits();
 }
 
 if (import.meta.main) {

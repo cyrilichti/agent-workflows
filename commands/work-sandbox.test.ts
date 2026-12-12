@@ -31,6 +31,11 @@ test('clean sandbox delivery resumes its state and source branch without changin
   git('commit', '-m', 'Initial state');
   git('remote', 'add', 'origin', remote);
   git('push', '-u', 'origin', 'legacy');
+  const published = git('rev-parse', 'HEAD');
+  writeFileSync(join(project, 'unpublished'), 'completed local delivery work');
+  git('add', 'unpublished');
+  git('commit', '-m', 'Complete work before a failed push');
+  const local = git('rev-parse', 'HEAD');
   writeFileSync(join(project, 'tracked'), 'primary-only edit');
   writeFileSync(join(project, 'untracked'), 'primary-only file');
   writeFileSync(join(project, '.env'), 'LOCAL=1');
@@ -53,9 +58,12 @@ test('clean sandbox delivery resumes its state and source branch without changin
   restoreSandboxPlan(secondTree, reference);
   assert.equal(readFileSync(join(secondTree, reference), 'utf8'), '1. ✓ Completed');
   const branch = sandboxBranch(secondTree, 'legacy')!;
-  resumeBranch('legacy', git('rev-parse', 'HEAD'), () => 'origin',
+  resumeBranch('legacy', published, () => 'origin',
     (...args) => gitAt(secondTree, ...args), branch);
   assert.equal(gitAt(secondTree, 'branch', '--show-current'), branch);
+  assert.equal(gitAt(secondTree, 'rev-parse', 'HEAD'), local);
+  assert.equal(readFileSync(join(secondTree, 'unpublished'), 'utf8'), 'completed local delivery work');
+  assert.equal(git('--git-dir', remote, 'rev-parse', 'refs/heads/legacy'), published);
   assert.ok(matchesDeliveryBranch(secondTree, branch, 'legacy'));
   assert.equal(git('branch', '--show-current'), 'legacy');
   assert.equal(readFileSync(join(project, 'tracked'), 'utf8'), 'primary-only edit');
