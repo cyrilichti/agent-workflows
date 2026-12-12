@@ -84,6 +84,23 @@ test('unknown ClickUp statuses are skipped without another provider call', () =>
   } finally { f.cleanup(); }
 });
 
+test('batch selection returns up to two distinct tickets in oldest-first order', () => {
+  for (const [candidates, ids] of [
+    [[], []],
+    [[task('only', 'Open', '1')], ['only']],
+    [[task('newest', 'Open', '3'), task('first', 'Open', '2'),
+      task('first', 'Open', '1'), task('second', 'Open', '2'),
+      task('active', 'In Progress', '0')], ['first', 'second']],
+  ] as const) {
+    const f = fixture(candidates);
+    try {
+      const result = f.run('--batch');
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout).items.map((item: { id: string }) => item.id), ids);
+    } finally { f.cleanup(); }
+  }
+});
+
 test('ClickUp selection chooses the oldest eligible item across tasks and subtasks', () => {
   for (const [taskDate, subtaskDate, expected] of [['3', '2', 'subtask'], ['2', '3', 'top-level']] as const) {
     const f = fixture([
