@@ -113,6 +113,30 @@ If you used [`/sandbox`](/agent-workflows/skills/sandbox/), pass its
   </div>
 </div>
 
+## Skills used under the hood
+
+`/work` selects the most suitable specialist for the active todo. That
+specialist loads only the skills whose triggers apply and may work directly
+when none are needed.
+
+<details className="work-skills">
+  <summary>Browse the routed skills</summary>
+  <div className="work-skills__groups">
+    {agentSkillCohorts.map((cohort) => (
+      <section>
+        <small>{cohort.label}</small>
+        <div>
+          {agentSkills
+            .filter((skill) => skill.cohort === cohort.slug)
+            .map((skill) => (
+              <a href={skillUrl(skill)}>{skill.name} ↗</a>
+            ))}
+        </div>
+      </section>
+    ))}
+  </div>
+</details>
+
 ## What `/work` does
 
 <table className="workflow-steps">
@@ -149,27 +173,3 @@ If you used [`/sandbox`](/agent-workflows/skills/sandbox/), pass its
     </tr>
   </tbody>
 </table>
-
-## Skills used under the hood
-
-`/work` selects the most suitable specialist for the active todo. That
-specialist loads only the skills whose triggers apply and may work directly
-when none are needed.
-
-<details className="work-skills">
-  <summary>Browse the routed skills</summary>
-  <div className="work-skills__groups">
-    {agentSkillCohorts.map((cohort) => (
-      <section>
-        <small>{cohort.label}</small>
-        <div>
-          {agentSkills
-            .filter((skill) => skill.cohort === cohort.slug)
-            .map((skill) => (
-              <a href={skillUrl(skill)}>{skill.name} ↗</a>
-            ))}
-        </div>
-      </section>
-    ))}
-  </div>
-</details>

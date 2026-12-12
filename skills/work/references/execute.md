@@ -75,31 +75,21 @@ task_context: complete numbered todo list from the current plan
 
 #### Select Guidelines Before the Todo Loop
 
-When the command returns a `todo`, use the current plan's complete remaining
-numbered todo list, including any corrective todos, and its affected components
-as the guideline scope.
+When the command first returns a `todo`, load `../../guidelines/SKILL.md` unless
+it is already active. For new work, run `find` once for the remaining todos and
+their affected components, including corrective todos. Retain the selected
+guidelines and all checked components, including those with no matches.
 
-If `../../guidelines/SKILL.md` is available, load it unless it is already active.
-For new work, apply `find` once to that scope before executing the first todo.
-Keep the
-selected guidelines and the components covered by the lookup in the available
-execution context for this delivery, including components with no matching
-guidelines.
-
-On resume, reuse that selection and its covered scope when available. If either
-is unavailable, reconstruct them with `find` for the remaining plan. When the
-remaining plan introduces an uncovered component, apply `find` only to that
-scope and extend the retained selection and coverage.
+On resume, reuse the selection and checked components if both are available.
+Otherwise, rebuild them with `find` for the remaining plan.
 
 #### Execute Each Todo
 
 For each returned `todo`:
 
-1. Apply the relevant guidelines from the retained selection without repeating
-   `find` or reopening the index for a covered component. Before implementing
-   an added or revised todo, compare its affected components with the retained
-   coverage; apply `find` only to any uncovered scope and extend the selection
-   and coverage before continuing.
+1. If the todo touches unchecked components, run `find` only for those
+   components and update the selection and checked components. Apply the
+   selected guidelines relevant to the todo.
 2. Implement and validate only that todo.
 3. Inspect `git status --short` and remove only untracked temporary files you
    generated for this todo or its validation.
