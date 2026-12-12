@@ -5,12 +5,13 @@ import { dirname, join, relative } from 'node:path';
 
 export function sandboxItem(root: string): string | undefined {
   const marker = join(dirname(root), '.sandbox-owner.json');
-  if (!existsSync(marker)) return;
+  if (!existsSync(marker)) return undefined;
   const context = JSON.parse(readFileSync(marker, 'utf8'));
   if (context.root === dirname(root) && typeof context.item_id === 'string' &&
     context.repositories?.some((entry: { worktree: string }) => entry.worktree === root)) {
     return context.item_id;
   }
+  return undefined;
 }
 
 export function ticketSuffix(itemId: string): string {

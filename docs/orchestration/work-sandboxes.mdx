@@ -1,0 +1,38 @@
+---
+title: Work Sandboxes
+description: Deliver up to two planned items per Kestra cycle in isolated worktrees.
+---
+
+The `agent-workflows.work-sandboxes` flow delivers eligible tickets in separate
+Git worktrees and can run two deliveries for the same project in parallel.
+
+<div class="write-flow" role="group" aria-label="Work Sandboxes execution">
+  <div class="write-flow__step write-flow__step--focus">
+    <strong>Select up to two tickets</strong>
+    <span>Validate a batch of distinct eligible tickets before starting deliveries.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <strong>Resolve and prepare each sandbox</strong>
+    <span>Find the repository, call <code>/sandbox</code>, and verify the returned worktree.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <strong>Deliver and dismantle</strong>
+    <span>Run <code>/work</code> with the original context. The delivery dismantles its sandbox at its terminal outcome.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <strong>Notify and wait</strong>
+    <span>Publish each ticket's result independently. Wait for all attempts before the next polling delay.</span>
+  </div>
+</div>
+
+| Step | Execution |
+| --- | --- |
+| Start | Run `work` or `work-sandboxes` for a tracker. Before switching, stop the previous polling execution and let all its bridge requests finish. Set `INFERENCE_CONCURRENCY` to at least `2` on the bridge for overlapping inference. |
+| Select | `next` selects up to two distinct eligible tickets. `has-item` skips an empty batch and rejects invalid output before dispatch. |
+| Prepare | Each branch resolves its repository and calls `/sandbox` with its ticket ID. Preparation uses a clean Git base and retains ignored local configuration. Docker services start when required by the approved plan and configured by the project. Preparation failure skips delivery for that ticket. |
+| Deliver | `/work` starts in the verified worktree with the exact returned context. `/ready` and `/inspect` keep it through corrective loops. Resumed deliveries restore the saved plan and todo state from local Git metadata and can use a separate local branch to work on the same linked request. |
+| Dismantle | The terminal delivery path calls `/sandbox` with the original context before returning. Kestra reports the teardown outcome separately and retains context for retry when teardown fails. Hard interruptions are handed to `clean`. |
+| Finish | Notify each selected ticket. If a dispatched inference has an unobserved outcome, allow its execution deadline to pass before selecting again. After all attempts finish, wait `intervalSeconds` (default `300`). |

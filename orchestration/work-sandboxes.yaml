@@ -2,6 +2,9 @@ id: work-sandboxes
 namespace: agent-workflows
 description: |
   Process up to two eligible tickets per polling cycle in isolated deliveries.
+  Use one delivery scheduler per tracker. Drain in-flight bridge requests before
+  switching from work to this flow. Configure INFERENCE_CONCURRENCY to at least 2
+  on the bridge for both deliveries to overlap.
 
   | Step | Execution |
   | --- | --- |
@@ -73,7 +76,7 @@ tasks:
                 - id: deliveries
                   type: io.kestra.plugin.core.flow.Loop
                   description: Execute each selected ticket with its own task outputs.
-                  values: '{{ fromJson(fromJson(outputs.next.body).stdout).items | toJson }}'
+                  values: '{{ fromJson(fromJson(outputs.next.body).stdout).items | jq("map(tojson)") | first | toJson }}'
                   concurrencyLimit: 2
                   tasks:
                     - id: attempt
@@ -91,7 +94,7 @@ tasks:
                           body: >-
                             {{ {
                               "path": vars.commandsDirectory ~ "/resolve-local-project-directory.ts",
-                              "args": [item.value.list, item.value.id]
+                              "args": [fromJson(item.value).list, fromJson(item.value).id]
                             } | toJson }}
                           timeout: PT5M
                           options:
@@ -131,7 +134,7 @@ tasks:
                                   {{ {
                                     "requestId": execution.id ~ "-sandbox-" ~ uuid(),
                                     "trace": {"name": "agent-workflows.work-sandboxes.sandbox", "observationName": "sandbox", "tags": ["work-sandboxes"], "sessionId": execution.id},
-                                    "prompt": "Execute /sandbox with item=" ~ (item.value.id | toJson) ~ " and copy_local_changes=false. Return the exact result as bare JSON.",
+                                    "prompt": "Execute /sandbox with item=" ~ (fromJson(item.value).id | toJson) ~ " and copy_local_changes=false. Return the exact result as bare JSON.",
                                     "directory": fromJson(fromJson(outputs.project.body).stdout).path,
                                     "timeoutMs": vars.inferenceTimeoutMs
                                   } | toJson }}
@@ -152,7 +155,7 @@ tasks:
                                 body: >-
                                   {{ {
                                     "path": vars.commandsDirectory ~ "/resolve-sandbox-worktree.ts",
-                                    "args": [outputs.sandbox.body ?? "", item.value.id, fromJson(fromJson(outputs.project.body).stdout).path]
+                                    "args": [outputs.sandbox.body ?? "", fromJson(item.value).id, fromJson(fromJson(outputs.project.body).stdout).path]
                                   } | toJson }}
                                 timeout: PT5M
                               - id: has-sandbox
@@ -178,8 +181,8 @@ tasks:
                                         {{ {
                                           "requestId": execution.id ~ "-work-" ~ uuid(),
                                           "trace": {"name": "agent-workflows.work-sandboxes.work", "observationName": "work", "tags": ["work-sandboxes"], "sessionId": execution.id},
-                                          "prompt": "Execute /work for item " ~ (item.value.id | toJson) ~ " with the following exact sandbox_context: " ~
-                                            (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context | toJson) ~
+                                          "prompt": "Execute /work for item " ~ (fromJson(item.value).id | toJson) ~ " with the following exact sandbox_context: " ~
+                                            (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context_json) ~
                                             ". Follow the normal terminal /sandbox teardown before returning. Return bare JSON with delivery (the exact final delivery report as a string) and teardown (the exact /sandbox teardown JSON result).",
                                           "directory": fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).directory,
                                           "timeoutMs": vars.inferenceTimeoutMs
@@ -202,7 +205,7 @@ tasks:
                                         {{ {
                                           "path": vars.commandsDirectory ~ "/classify-sandbox-delivery.ts",
                                           "args": [outputs.work.body ?? "",
-                                            fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context | toJson]
+                                            fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context_json]
                                         } | toJson }}
                                       timeout: PT5M
                                     - id: check-teardown
@@ -213,7 +216,7 @@ tasks:
                                         - id: teardown-warning
                                           type: io.kestra.plugin.core.log.Log
                                           level: WARN
-                                          message: 'Sandbox teardown for {{ item.value.id }} is {{ fromJson(fromJson(outputs["delivery-result"].body).stdout).teardown.status }}. See delivery-result for diagnostics and retry context.'
+                                          message: 'Sandbox teardown for {{ fromJson(item.value).id }} is {{ fromJson(fromJson(outputs["delivery-result"].body).stdout).teardown.status }}. See delivery-result for diagnostics and retry context.'
                                     - id: is-success
                                       type: io.kestra.plugin.core.flow.Switch
                                       description: Apply the existing inspection and agent-inspected criteria to the delivery report.
@@ -222,16 +225,16 @@ tasks:
                                         success:
                                           - id: work-success
                                             type: io.kestra.plugin.core.log.Log
-                                            message: 'Inspection completed for {{ item.value.id }} and agent-inspected was applied.'
+                                            message: 'Inspection completed for {{ fromJson(item.value).id }} and agent-inspected was applied.'
                                         partial:
                                           - id: work-partial
                                             type: io.kestra.plugin.core.log.Log
                                             level: WARN
-                                            message: 'Delivery did not complete successfully for {{ item.value.id }}.'
+                                            message: 'Delivery did not complete successfully for {{ fromJson(item.value).id }}.'
                                       defaults:
                                         - id: work-error
                                           type: io.kestra.plugin.core.execution.Fail
-                                          errorMessage: 'Invalid delivery result for {{ item.value.id }}.'
+                                          errorMessage: 'Invalid delivery result for {{ fromJson(item.value).id }}.'
                                 defaults:
                                   - id: sandbox-error
                                     type: io.kestra.plugin.core.execution.Fail
@@ -259,7 +262,7 @@ tasks:
                       body: >-
                         {{ {
                           "path": vars.commandsDirectory ~ "/publish-item-comment.ts",
-                          "args": [item.value.id,
+                          "args": [fromJson(item.value).id,
                             (outputs["delivery-result"].body ?? outputs.work.body ?? outputs["sandbox-worktree"].body ?? outputs.sandbox.body ?? outputs.project.body ?? "Project resolution did not return a response. See the Kestra execution logs.")
                               | toJson | jq('. as $raw | (try (fromjson | .text // ((.stdout | fromjson).notification) // .stdout // $raw) catch $raw) | if type == "string" then . else $raw end') | first]
                         } | toJson }}

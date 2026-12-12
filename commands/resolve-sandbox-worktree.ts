@@ -26,7 +26,8 @@ export function resolveSandboxWorktree(response: string, itemId: string, project
     if (realpathSync(worktree) !== worktree || !statSync(worktree).isDirectory()) {
       throw new Error('Invalid sandbox project worktree.');
     }
-    return { status: 'resolved', directory: worktree, sandbox_context };
+    // Keep null fields intact across Kestra's template serializer.
+    return { status: 'resolved', directory: worktree, sandbox_context_json: JSON.stringify(sandbox_context) };
   } catch (error) {
     return { status: 'failed', stage: 'validate', reason: error instanceof Error ? error.message : String(error) };
   }

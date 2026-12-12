@@ -24,7 +24,7 @@ test('resolves only the selected sandbox project and preserves its context', (t)
   recordOwnership(sandbox_context);
   const response = completed({ status: 'prepared', sandbox_context });
   assert.deepEqual(resolveSandboxWorktree(response, 'ticket', source), {
-    status: 'resolved', directory: worktree, sandbox_context,
+    status: 'resolved', directory: worktree, sandbox_context_json: JSON.stringify(sandbox_context),
   });
   assert.equal(resolveSandboxWorktree(response, 'different', source).status, 'failed');
   assert.equal(resolveSandboxWorktree(response, 'ticket', directory).status, 'failed');
