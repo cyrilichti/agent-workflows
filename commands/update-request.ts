@@ -123,7 +123,7 @@ function updateRequest(context: Context) {
     }
     const { published_head_sha: _publishedHead, ...deliveryContext } = context;
     return { status: 'promoted' as const,
-      delivery_context: { ...deliveryContext, plan: local, request, branch } };
+      delivery_context: { ...deliveryContext, plan: local, request, branch: request.source_branch } };
   } catch (error) {
     return { status: 'failed' as const, stage,
       reason: error instanceof Error ? error.message : String(error),
