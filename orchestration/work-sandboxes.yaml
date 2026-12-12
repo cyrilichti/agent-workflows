@@ -1,0 +1,159 @@
+id: work-sandboxes
+namespace: agent-workflows
+description: |
+  Process up to two eligible tickets per polling cycle in isolated deliveries.
+
+  | Step | Execution |
+  | --- | --- |
+  | Select | Fetch up to two distinct eligible tickets in oldest-first order. |
+  | Resolve | Look up each ticket's local repository independently. |
+  | Deliver | Prepare and run the selected delivery in its own worktree. |
+  | Finish | Notify each ticket, then wait before selecting again. |
+variables:
+  commandsDirectory: commands
+inputs:
+  - id: intervalSeconds
+    type: INT
+    min: 1
+    defaults: 300
+    description: Delay after all attempts in a cycle finish.
+concurrency:
+  limit: 1
+  behavior: FAIL
+tasks:
+  - id: loop
+    type: io.kestra.plugin.core.flow.LoopUntil
+    description: Poll for work until the execution is stopped.
+    condition: '{{ false }}'
+    checkFrequency:
+      interval: PT0.001S
+    tasks:
+      - id: start
+        type: io.kestra.plugin.core.flow.AllowFailure
+        description: Run one polling cycle and let the next delay run after a failure.
+        tasks:
+          - id: next
+            type: io.kestra.plugin.core.http.Request
+            description: Select up to two distinct eligible tickets using the configured provider.
+            uri: '{{ envs.bridge_url }}/scripts'
+            method: POST
+            contentType: application/json
+            headers:
+              Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+            body: >-
+              {{ {"path": vars.commandsDirectory ~ "/select-next-item.ts", "args": ["--batch"]} | toJson }}
+            timeout: PT5M
+            options:
+              timeout:
+                connectTimeout: PT5S
+                readIdleTimeout: PT4M55S
+          - id: has-item
+            type: io.kestra.plugin.core.flow.Switch
+            description: Dispatch only a validated batch with at most two unique IDs.
+            value: >-
+              {{ outputs.next.body | toJson | jq('
+                try (fromjson | .stdout | fromjson) catch null
+                | if type != "object" or keys != ["items"] or (.items | type) != "array"
+                  then "error"
+                  elif (.items | length) == 0 then "no-item"
+                  elif (.items | length) <= 2 and
+                    (try (.items | all(
+                      (.name | type) == "string" and (.name | test("\\S"))
+                      and (.id | type) == "string" and (.id | test("\\S"))
+                      and (.url | type) == "string" and (.url | test("\\S"))
+                      and (.list | type) == "string" and (.list | test("\\S"))
+                    )) catch false) and
+                    (([.items[].id] | unique | length) == (.items | length))
+                  then "items" else "error" end
+              ') | first }}
+            cases:
+              items:
+                - id: deliveries
+                  type: io.kestra.plugin.core.flow.Loop
+                  description: Execute each selected ticket with its own task outputs.
+                  values: '{{ fromJson(fromJson(outputs.next.body).stdout).items | toJson }}'
+                  concurrencyLimit: 2
+                  tasks:
+                    - id: attempt
+                      type: io.kestra.plugin.core.flow.AllowFailure
+                      description: Preserve the other ticket's progress and run notification after a failure.
+                      tasks:
+                        - id: project
+                          type: io.kestra.plugin.core.http.Request
+                          description: Resolve the local repository for this ticket and destination.
+                          uri: '{{ envs.bridge_url }}/scripts'
+                          method: POST
+                          contentType: application/json
+                          headers:
+                            Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                          body: >-
+                            {{ {
+                              "path": vars.commandsDirectory ~ "/resolve-local-project-directory.ts",
+                              "args": [item.value.list, item.value.id]
+                            } | toJson }}
+                          timeout: PT5M
+                          options:
+                            timeout:
+                              connectTimeout: PT5S
+                              readIdleTimeout: PT4M55S
+                        - id: has-project
+                          type: io.kestra.plugin.core.flow.Switch
+                          description: Continue only when the resolver returns a usable directory.
+                          value: >-
+                            {{ outputs.project.body | toJson | jq('
+                              try (fromjson | .stdout | fromjson) catch null
+                              | if type != "object" then "error"
+                                elif keys == ["path"] and
+                                  (try ((.path | type) == "string" and (.path | test("^/"))) catch false)
+                                then "project"
+                                elif keys == ["status"] and
+                                  (.status == "not found" or .status == "search incomplete")
+                                then "no-project" else "error" end
+                            ') | first }}
+                          cases:
+                            project:
+                              - id: project-resolved
+                                type: io.kestra.plugin.core.log.Log
+                                description: Record the resolved repository.
+                                message: 'Resolved repository for {{ item.value.id }}.'
+                            no-project:
+                              - id: project-required
+                                type: io.kestra.plugin.core.execution.Fail
+                                description: Report an unresolved project and proceed to notification.
+                                errorMessage: 'Project resolution returned {{ fromJson(fromJson(outputs.project.body).stdout).status }}.'
+                            error:
+                              - id: project-error
+                                type: io.kestra.plugin.core.execution.Fail
+                                description: Reject a malformed resolver result.
+                                errorMessage: Invalid repository resolution response.
+                    - id: notify
+                      type: io.kestra.plugin.core.http.Request
+                      description: Publish this attempt's result to the corresponding ticket.
+                      allowFailure: true
+                      uri: '{{ envs.bridge_url }}/scripts'
+                      method: POST
+                      contentType: application/json
+                      headers:
+                        Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                      body: >-
+                        {{ {
+                          "path": vars.commandsDirectory ~ "/publish-item-comment.ts",
+                          "args": [item.value.id,
+                            (outputs.project.body ?? "Project resolution did not return a response. See the Kestra execution logs.")
+                              | toJson | jq('. as $raw | (try (fromjson | .text // .stdout // $raw) catch $raw) | if type == "string" then . else $raw end') | first]
+                        } | toJson }}
+                      timeout: PT5M
+              no-item:
+                - id: no-item
+                  type: io.kestra.plugin.core.output.OutputValues
+                  description: End an empty selection silently.
+                  values: {}
+              error:
+                - id: next-error
+                  type: io.kestra.plugin.core.execution.Fail
+                  description: Reject a malformed selector response before starting deliveries.
+                  errorMessage: Invalid batch selection response.
+      - id: sleep
+        type: io.kestra.plugin.core.flow.Sleep
+        description: Wait after all attempts in the cycle finish.
+        duration: "PT{{ inputs.intervalSeconds }}S"
