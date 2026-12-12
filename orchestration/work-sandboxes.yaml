@@ -112,10 +112,76 @@ tasks:
                             ') | first }}
                           cases:
                             project:
-                              - id: project-resolved
-                                type: io.kestra.plugin.core.log.Log
-                                description: Record the resolved repository.
-                                message: 'Resolved repository for {{ item.value.id }}.'
+                              - id: sandbox
+                                type: io.kestra.plugin.core.http.Request
+                                description: Prepare a sandbox in the source repository and return the exact JSON result.
+                                uri: '{{ envs.bridge_url }}/'
+                                method: POST
+                                contentType: application/json
+                                headers:
+                                  Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                                body: >-
+                                  {{ {
+                                    "requestId": execution.id ~ "-sandbox-" ~ uuid(),
+                                    "trace": {"name": "agent-workflows.work-sandboxes.sandbox", "observationName": "sandbox", "tags": ["work-sandboxes"], "sessionId": execution.id},
+                                    "prompt": "Execute /sandbox with item=" ~ (item.value.id | toJson) ~ ". Return the exact result as bare JSON.",
+                                    "directory": fromJson(fromJson(outputs.project.body).stdout).path,
+                                    "timeoutMs": 3600000
+                                  } | toJson }}
+                                timeout: PT62M
+                                options:
+                                  allowFailed: true
+                                  timeout:
+                                    connectTimeout: PT5S
+                                    readIdleTimeout: PT61M
+                              - id: sandbox-worktree
+                                type: io.kestra.plugin.core.http.Request
+                                description: Verify the returned context belongs to the selected ticket and repository.
+                                uri: '{{ envs.bridge_url }}/scripts'
+                                method: POST
+                                contentType: application/json
+                                headers:
+                                  Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                                body: >-
+                                  {{ {
+                                    "path": vars.commandsDirectory ~ "/resolve-sandbox-worktree.ts",
+                                    "args": [outputs.sandbox.body ?? "", item.value.id, fromJson(fromJson(outputs.project.body).stdout).path]
+                                  } | toJson }}
+                                timeout: PT5M
+                              - id: has-sandbox
+                                type: io.kestra.plugin.core.flow.Switch
+                                description: Allow delivery only after successful preparation and validation.
+                                value: '{{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).status }}'
+                                cases:
+                                  resolved:
+                                    - id: work
+                                      type: io.kestra.plugin.core.http.Request
+                                      description: Deliver the ticket from its worktree with its original sandbox context.
+                                      uri: '{{ envs.bridge_url }}/'
+                                      method: POST
+                                      contentType: application/json
+                                      headers:
+                                        Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                                      body: >-
+                                        {{ {
+                                          "requestId": execution.id ~ "-work-" ~ uuid(),
+                                          "trace": {"name": "agent-workflows.work-sandboxes.work", "observationName": "work", "tags": ["work-sandboxes"], "sessionId": execution.id},
+                                          "prompt": "Execute /work for item " ~ (item.value.id | toJson) ~ " with the following exact sandbox_context: " ~
+                                            (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context | toJson),
+                                          "directory": fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).directory,
+                                          "timeoutMs": 3600000
+                                        } | toJson }}
+                                      timeout: PT62M
+                                      options:
+                                        allowFailed: true
+                                        timeout:
+                                          connectTimeout: PT5S
+                                          readIdleTimeout: PT61M
+                                defaults:
+                                  - id: sandbox-error
+                                    type: io.kestra.plugin.core.execution.Fail
+                                    description: Report the preparation or validation failure and skip delivery.
+                                    errorMessage: 'Sandbox failed at {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).stage }}: {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).reason }}'
                             no-project:
                               - id: project-required
                                 type: io.kestra.plugin.core.execution.Fail
@@ -139,7 +205,7 @@ tasks:
                         {{ {
                           "path": vars.commandsDirectory ~ "/publish-item-comment.ts",
                           "args": [item.value.id,
-                            (outputs.project.body ?? "Project resolution did not return a response. See the Kestra execution logs.")
+                            (outputs.work.body ?? outputs["sandbox-worktree"].body ?? outputs.sandbox.body ?? outputs.project.body ?? "Project resolution did not return a response. See the Kestra execution logs.")
                               | toJson | jq('. as $raw | (try (fromjson | .text // .stdout // $raw) catch $raw) | if type == "string" then . else $raw end') | first]
                         } | toJson }}
                       timeout: PT5M
