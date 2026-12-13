@@ -15,7 +15,7 @@ export function markReady(repository: GitLabRepository, requestId: number,
   execFileSync('glab', args, { encoding: 'utf8' });
 }
 
-function repositoryFromRequest(requestUrl: string, requestId: number): GitLabRepository {
+export function repositoryFromRequest(requestUrl: string, requestId: number): GitLabRepository {
   const url = new URL(requestUrl);
   const marker = '/-/merge_requests/';
   const index = url.pathname.indexOf(marker);

@@ -22,7 +22,7 @@ export function markReady(repository: GitHubRepository, requestId: number,
   }
 }
 
-function repositoryFromRequest(requestUrl: string, requestId: number): GitHubRepository {
+export function repositoryFromRequest(requestUrl: string, requestId: number): GitHubRepository {
   const url = new URL(requestUrl);
   const path = url.pathname.split('/').filter(Boolean);
   if (path.length !== 4 || path[2] !== 'pull' || Number(path[3]) !== requestId) {

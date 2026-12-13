@@ -21,7 +21,11 @@ JSON
 ```
 
 The command skips a push when the request already has the local head and
-skips request updates that have already taken effect.
+skips request updates that have already taken effect. Once publication is
+confirmed, it resolves the original review entries for completed corrective
+todos and verifies the visible result. If it reports `resolve_findings`, use
+the affected finding ID and reason to recover, then rerun the command with the
+same delivery context. Already-resolved findings are skipped.
 
 If Git rejects the push, inspect the local branch and the published request.
 When delivery evidence confirms that the intended work is already on the

@@ -5,6 +5,10 @@ import * as github from '../providers/github/update-request.ts';
 import * as gitlab from '../providers/gitlab/update-request.ts';
 import { requestRemoteForProject, resolveRequestForProject } from './resolve-request.ts';
 
+import { completedReviewFindings } from './work-todo-plan.ts';
+import { resolveReviewFinding as resolveGitHubFinding } from '../providers/github/resolve-review-finding.ts';
+import { resolveReviewFinding as resolveGitLabFinding } from '../providers/gitlab/resolve-review-finding.ts';
+
 type Request = ReturnType<typeof resolveRequestForProject>;
 type Context = {
   plan: string;
@@ -68,6 +72,7 @@ function updateRequest(context: Context) {
     stage = 'check_plan';
     const body = readFileSync(join(root, local), 'utf8');
     checkPlan(body);
+    const findings = completedReviewFindings(body);
 
     stage = 'check_branch';
     if (git('status', '--porcelain')) throw new Error('Worktree or index is not clean.');
@@ -119,6 +124,27 @@ function updateRequest(context: Context) {
     request = readRequest();
     if (request.head_sha !== expectedHead || request.draft || !sameBody(request.body, body)) {
       throw new Error('The request head, description, or ready state changed during promotion.');
+    }
+    stage = 'resolve_findings';
+    const requestUrl = request.url;
+    for (const finding of findings) {
+      try {
+        const observed = resolveRequestForProject(root, context.request.request_id, [],
+          branch, 'review_snapshot');
+        if (observed.head_sha !== expectedHead || observed.url !== requestUrl || observed.draft) {
+          throw new Error('The published request changed before finding resolution.');
+        }
+        if (observed.kind === 'pull_request' && observed.review_activity) {
+          resolveGitHubFinding(observed.url, observed.request_id, observed.review_activity, finding);
+        } else if (observed.kind === 'merge_request' && observed.review_activity) {
+          resolveGitLabFinding(observed.url, observed.request_id, observed.review_activity, finding);
+        } else {
+          throw new Error('Request review activity is unavailable.');
+        }
+      } catch (error) {
+        throw new Error(`Finding ${finding.id} (${finding.head_sha}): ${error instanceof Error
+          ? error.message : String(error)}`);
+      }
     }
     const { published_head_sha: _publishedHead, ...deliveryContext } = context;
     return { status: 'promoted' as const,

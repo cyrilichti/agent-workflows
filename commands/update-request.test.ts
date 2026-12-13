@@ -83,11 +83,14 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'plans'));
   for (const name of ['update-request', 'resolve-request',
-    'resolve-item-provider', 'resolve-version-repository']) {
+    'resolve-item-provider', 'resolve-version-repository', 'work-todo-plan']) {
     copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
   }
+  for (const name of ['review-api', 'review-resolution']) {
+    copyFileSync(resolve(`providers/${name}.ts`), join(root, 'providers', `${name}.ts`));
+  }
   for (const provider of ['github', 'gitlab']) {
-    for (const name of ['read-request', 'update-request', 'resolve-version-repository']) {
+    for (const name of ['read-request', 'update-request', 'resolve-version-repository', 'resolve-review-finding']) {
       copyFileSync(resolve(`providers/${provider}/${name}.ts`),
         join(root, 'providers', provider, `${name}.ts`));
     }
