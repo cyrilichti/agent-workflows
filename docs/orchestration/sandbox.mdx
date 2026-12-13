@@ -1,16 +1,21 @@
 ---
-title: Work Sandboxes
+title: Sandbox
 description: Deliver one planned item at a time in each Kestra execution, using an isolated worktree.
 ---
 
-The `agent-workflows.work-sandboxes` flow selects one eligible item, resolves its
+The `agent-workflows.sandbox` flow selects one eligible item, resolves its
 local repository, and runs its approved plan in an isolated worktree through
 implementation and inspection. Start it in Kestra and stop the execution to end
 the loop. Start multiple Kestra executions to run deliveries in parallel.
 
-## How Work Sandboxes runs
+When upgrading an existing installation, run `docker compose run --rm workflow-init`
+from the updated checkout to import the new flow. Before starting it, stop any
+running executions of `agent-workflows.work-sandboxes` and disable that flow in
+Kestra. The installer retains the old flow record.
 
-<div class="write-flow" role="group" aria-label="Work Sandboxes cycle and decision paths">
+## How Sandbox runs
+
+<div class="write-flow" role="group" aria-label="Sandbox cycle and decision paths">
   <div class="write-flow__step write-flow__step--focus">
     <strong>Select an eligible item</strong>
     <span>The bridge looks for the oldest eligible <code>agent-planned</code> item.</span>
@@ -75,7 +80,7 @@ the loop. Start multiple Kestra executions to run deliveries in parallel.
   </div>
 </div>
 
-## What Work Sandboxes does
+## What Sandbox does
 
 <table class="workflow-steps">
   <tbody>

@@ -1,4 +1,4 @@
-id: work-sandboxes
+id: sandbox
 namespace: agent-workflows
 description: |
   Process one eligible ticket per polling cycle in an isolated worktree.
@@ -131,7 +131,7 @@ tasks:
                         body: >-
                           {{ {
                             "requestId": execution.id ~ "-sandbox-" ~ uuid(),
-                            "trace": {"name": "agent-workflows.work-sandboxes.sandbox", "observationName": "sandbox", "tags": ["work-sandboxes"], "sessionId": execution.id},
+                            "trace": {"name": "agent-workflows.sandbox.sandbox", "observationName": "sandbox", "tags": ["sandbox"], "sessionId": execution.id},
                             "prompt": "Execute /sandbox with item=" ~ (fromJson(fromJson(outputs.next.body).stdout).id | toJson) ~ ". Return the exact result as bare JSON.",
                             "directory": fromJson(fromJson(outputs.project.body).stdout).path,
                             "timeoutMs": vars.inferenceTimeoutMs
@@ -178,7 +178,7 @@ tasks:
                           ') | first) %}
                           {{ {
                             "requestId": execution.id ~ "-work-" ~ uuid(),
-                            "trace": {"name": "agent-workflows.work-sandboxes.work", "observationName": "work", "tags": ["work-sandboxes"], "sessionId": execution.id},
+                            "trace": {"name": "agent-workflows.sandbox.work", "observationName": "work", "tags": ["sandbox"], "sessionId": execution.id},
                             "prompt": "Execute /work for item " ~ (fromJson(fromJson(outputs.next.body).stdout).id | toJson) ~ " with the following exact sandbox_context: " ~
                               sandbox.context ~
                               ". Use the normal delivery report and include the teardown outcome. Keep the sandbox_context in the execution outputs.",
