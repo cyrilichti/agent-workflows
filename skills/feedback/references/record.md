@@ -1,7 +1,6 @@
 # Record Feedback
 
-Use the supplied observation and context to record one feedback entry. Apply
-`rules/secret-confidentiality.md` before passing anything to the command.
+Use the supplied observation and context to record one feedback entry.
 Include only the details needed to understand the behavior.
 
 ## Format
