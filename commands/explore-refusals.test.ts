@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -57,19 +57,24 @@ test('acceptance preserves unrelated labels and retries only a failed removal', 
 test('refusal keeps the proposal tag and retries indexing without closing twice', t => {
   const root = mkdtempSync(join(tmpdir(), 'explore-refusals-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const index = join(root, 'refusals');
+  const index = join(root, 'index.md');
   assert.deepEqual(listRefusals(index), []);
-  writeFileSync(index, 'simulate unavailable index');
+  mkdirSync(index);
   const { item, events, operations } = fixture();
   const input = { reference: 'ITEM-1', decision: 'reject' as const, reason: 'CSV is sufficient.' };
-  assert.throws(() => applyFeedback('linear', index, input, operations), /EEXIST/);
-  rmSync(index);
+  assert.throws(() => applyFeedback('linear', index, input, operations), /EISDIR/);
+  rmSync(index, { recursive: true });
+  writeFileSync(index, '# Proposal refusals\n\nProject notes.\n');
   assert.equal(applyFeedback('linear', index, input, operations).status, 'rejected');
   assert.equal(applyFeedback('linear', index, input, operations).status, 'rejected');
   assert.deepEqual(events, ['close']);
   assert.deepEqual(item.labels, ['proposal', 'reports']);
   assert.deepEqual(listRefusals(index), [{ provider: 'linear', item_id: item.id, url: item.url,
     summary: 'Export report as PDF\n\nReports can only be exported as CSV.', reason: 'CSV is sufficient.' }]);
+  const markdown = readFileSync(index, 'utf8');
+  assert.ok(markdown.startsWith('# Proposal refusals\n\nProject notes.\n'));
+  assert.equal(markdown.match(/<!-- explore-refusal /g)?.length, 1);
+  assert.ok(markdown.includes('- [item-1](<https://linear.app/issue/ITEM-1>)'));
   assert.throws(() => applyFeedback('linear', index, { ...input, decision: 'accept' }, operations),
     /Reopening requires an explicit request/);
 });

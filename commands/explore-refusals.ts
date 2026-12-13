@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { applyItemLabel } from './apply-item-label.ts';
 import { publishItemComment } from './publish-item-comment.ts';
@@ -9,6 +9,7 @@ import type { ItemProvider } from './read-item.ts';
 import { resolveItemProvider } from './resolve-item-provider.ts';
 
 const acceptance = 'Product Builder proposal accepted.';
+const indexHeading = '# Proposal refusals\n';
 type Feedback = { reference: string; decision: 'accept' | 'reject'; reason?: string };
 type Refusal = { provider: ItemProvider; item_id: string; url: string; summary: string; reason?: string };
 type Operations = { read: typeof readItem; label: typeof applyItemLabel;
@@ -24,36 +25,79 @@ function closeItem(id: string) {
   }
 }
 
-export function listRefusals(index: string): Refusal[] {
-  let names: string[];
+function readIndex(index: string): string {
   try {
-    names = readdirSync(index);
+    return readFileSync(index, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return indexHeading;
     throw error;
   }
-  return names.filter(name => /^[a-f0-9]{64}\.json$/.test(name)).sort().map(name => {
-    const refusal = JSON.parse(readFileSync(join(index, name), 'utf8')) as Refusal;
-    if (!refusal.item_id || !refusal.url || !refusal.summary) throw new Error(`Invalid refusal entry ${name}.`);
-    return refusal;
+}
+
+function parseRefusal(entry: string): Refusal {
+  const refusal = JSON.parse(entry) as Refusal;
+  if (!refusal?.provider || !refusal.item_id || !refusal.url || !refusal.summary) {
+    throw new Error('Invalid proposal refusal entry.');
+  }
+  return refusal;
+}
+
+function parseIndex(content: string): Refusal[] {
+  return content.split(/\r?\n/).filter(line => line.startsWith('<!-- explore-refusal ')).map(line => {
+    if (!line.endsWith(' -->')) throw new Error('Incomplete proposal refusal entry.');
+    return parseRefusal(line.slice('<!-- explore-refusal '.length, -' -->'.length));
   });
 }
 
-function recordRefusal(index: string, refusal: Refusal) {
-  const key = createHash('sha256').update(`${refusal.provider}:${refusal.item_id}`).digest('hex');
-  mkdirSync(index, { recursive: true });
-  const file = join(index, `${key}.json`);
-  const pending = join(index, `.${key}-${randomUUID()}.tmp`);
+export function listRefusals(index: string): Refusal[] {
+  return parseIndex(readIndex(index));
+}
+
+function formatRefusal(refusal: Refusal): string {
+  const text = (value: string) => value.replace(/[&<>\[\]\\]/g, character => `&#${character.charCodeAt(0)};`)
+    .replace(/\s+/g, ' ');
+  const url = refusal.url.replace(/[<>\s\\]/g, character => encodeURIComponent(character));
+  const metadata = JSON.stringify(refusal).replaceAll('--', '\\u002d\\u002d');
+  const reason = refusal.reason ? ` Reason: ${text(refusal.reason)}` : '';
+  return `- [${text(refusal.item_id)}](<${url}>) — ${text(refusal.summary)}${reason}\n<!-- explore-refusal ${metadata} -->`;
+}
+
+function recordRefusals(index: string, refusals: Refusal[]) {
+  const directory = dirname(index);
+  mkdirSync(directory, { recursive: true });
+  const lock = join(directory, '.index.lock');
+  const pending = join(directory, `.index-${randomUUID()}.tmp`);
+  mkdirSync(lock);
   try {
-    writeFileSync(pending, `${JSON.stringify(refusal, null, 2)}\n`);
-    try {
-      linkSync(pending, file);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    const content = readIndex(index);
+    const key = (refusal: Refusal) => `${refusal.provider}:${refusal.item_id}`;
+    const known = new Set(parseIndex(content).map(key));
+    const additions: string[] = [];
+    for (const refusal of refusals) {
+      if (known.has(key(refusal))) continue;
+      additions.push(formatRefusal(refusal));
+      known.add(key(refusal));
     }
+    if (!additions.length) return;
+    writeFileSync(pending, `${content.trimEnd()}\n\n${additions.join('\n\n')}\n`, { flag: 'wx' });
+    renameSync(pending, index);
   } finally {
     rmSync(pending, { force: true });
+    rmdirSync(lock);
   }
+}
+
+function importLegacyRefusals(root: string, index: string) {
+  if (!existsSync(join(root, '.git'))) return;
+  const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+    { cwd: root, encoding: 'utf8' }).trim();
+  const legacyIndex = join(gitDir, 'agent-workflows', 'explore', 'refusals');
+  if (!existsSync(legacyIndex)) return;
+  const known = new Set(listRefusals(index).map(refusal => `${refusal.provider}:${refusal.item_id}`));
+  const refusals = readdirSync(legacyIndex).filter(name => /^[a-f0-9]{64}\.json$/.test(name)).sort()
+    .map(name => parseRefusal(readFileSync(join(legacyIndex, name), 'utf8')))
+    .filter(refusal => !known.has(`${refusal.provider}:${refusal.item_id}`));
+  if (refusals.length) recordRefusals(index, refusals);
 }
 
 export function applyFeedback(provider: ItemProvider, index: string, input: Feedback,
@@ -82,8 +126,8 @@ export function applyFeedback(provider: ItemProvider, index: string, input: Feed
   if (!item.closed) operations.close(item.id);
   const firstParagraph = item.description.replace(/^#{1,6}\s+[^\n]+$/gm, '').trim().split(/\n\s*\n/, 1)[0];
   const summary = firstParagraph ? `${item.title}\n\n${firstParagraph}` : item.title;
-  recordRefusal(index, { provider, item_id: item.id, url: item.url, summary,
-    ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}) });
+  recordRefusals(index, [{ provider, item_id: item.id, url: item.url, summary,
+    ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}) }]);
   return { status: 'rejected' as const, item_id: item.id, url: item.url };
 }
 
@@ -93,9 +137,8 @@ if (import.meta.main) {
     const parent = dirname(import.meta.dirname);
     const root = basename(parent) === '.agents' ? dirname(parent) : parent;
     process.chdir(root);
-    const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { encoding: 'utf8' }).trim();
-    const index = join(gitDir, 'agent-workflows', 'explore', 'refusals');
+    const index = join(root, 'memory', 'explore', 'index.md');
+    importLegacyRefusals(root, index);
     if (action === 'list') {
       process.stdout.write(`${JSON.stringify({ status: 'listed', refusals: listRefusals(index) })}\n`);
     } else if (action === 'feedback') {
