@@ -31,7 +31,7 @@ When reproduction is needed, use an isolated checkout of that commit. Keep
 the active checkout intact.
 
 Proceed to Save only when the evidence confirms the problem on that revision.
-If the problem is specific to local or unmerged changes, or confirmation is
+If the observation concerns only the work in progress or confirmation is
 unavailable, end the recording procedure and continue the active task.
 
 For a confirmed problem, use the supplied observation and context to record
