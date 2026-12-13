@@ -171,6 +171,8 @@ hero:
       <p class="landing-eyebrow">Project memory</p>
       <h2 id="memory-title">Stop repeating the same decisions.</h2>
       <p>Your team’s conventions and architecture decisions live in the repository. Agents consult them when planning and implementing work, so you don’t have to explain the same decisions on every ticket.</p>
+      <p>The project also learns from day-to-day work. Agents capture recurring workflow problems in a feedback journal, and your team can turn selected entries into improvement tickets.</p>
+      <a class="landing-text-link" href="/agent-workflows/skills/feedback/">Explore /feedback <span aria-hidden="true">→</span></a>
     </div>
     <img src="/agent-workflows/project-memory.png" alt="Isometric coding agent with two floppy disks labeled Guidelines and ADR." width="800" height="656" loading="lazy" decoding="async" />
   </section>
