@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
-import { sandboxItem, ticketSuffix } from './work-sandbox.ts';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { requireVersionProvider } from './resolve-item-provider.ts';
 import { requestPushRemoteForProject } from './resolve-request.ts';
 
@@ -145,6 +146,21 @@ function defaultBranch(remote: string): string {
     throw new Error('Cannot identify the repository default branch.');
   }
   return branch;
+}
+
+function sandboxItem(root: string): string | undefined {
+  const marker = join(dirname(root), '.sandbox-owner.json');
+  if (!existsSync(marker)) return undefined;
+  const context = JSON.parse(readFileSync(marker, 'utf8'));
+  if (context.root === dirname(root) && typeof context.item_id === 'string' &&
+    context.repositories?.some((entry: { worktree: string }) => entry.worktree === root)) {
+    return context.item_id;
+  }
+  return undefined;
+}
+
+function ticketSuffix(itemId: string): string {
+  return createHash('sha256').update(itemId).digest('hex').slice(0, 20);
 }
 
 function startItem(itemId: string): string {

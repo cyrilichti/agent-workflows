@@ -26,6 +26,25 @@ export function git(directory: string, ...args: string[]): string {
   return execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
+function sandboxBase(directory: string): string {
+  const remotes = git(directory, 'remote').split('\n').filter(Boolean);
+  if (!remotes.length) return git(directory, 'rev-parse', 'HEAD');
+  const remote = remotes.includes('origin') ? 'origin' : remotes.length === 1 ? remotes[0] : undefined;
+  if (!remote) throw new Error(`Cannot determine the default remote for ${directory}.`);
+
+  const head = git(directory, 'ls-remote', '--symref', '--', remote, 'HEAD');
+  const commit = /^([a-f0-9]{40}|[a-f0-9]{64})\s+HEAD$/m.exec(head)?.[1];
+  if (!commit || !/^ref: refs\/heads\/[^\s]+\s+HEAD$/m.test(head)) {
+    throw new Error(`Cannot resolve the default branch of ${remote} for ${directory}.`);
+  }
+  try {
+    git(directory, 'cat-file', '-e', `${commit}^{commit}`);
+  } catch {
+    git(directory, 'fetch', '--no-tags', '--no-write-fetch-head', '--', remote, commit);
+  }
+  return commit;
+}
+
 export function inside(root: string, path: string): boolean {
   const part = relative(root, path);
   return part === '' || (!part.startsWith('..' + '/') && part !== '..' && !isAbsolute(part));
@@ -152,10 +171,11 @@ export function createSandbox(value: unknown, execute: Run = run, sandboxDirecto
     context = { version: 1, id, item_id: input.item_id, root: realpathSync(mkdtempSync(join(sandboxDirectory, 'aw-sandbox-'))), repositories: [], docker: null, ports: [] };
     recordOwnership(context);
     for (const source of repositories) {
+      const base = sandboxBase(source);
       const worktree = join(context.root, basename(source));
       context.repositories.push({ source, worktree });
       recordOwnership(context);
-      git(source, 'worktree', 'add', '--detach', worktree, 'HEAD');
+      git(source, 'worktree', 'add', '--detach', worktree, base);
       copyIgnoredFiles(source, worktree);
     }
     if (models.length) {

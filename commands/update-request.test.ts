@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { sandboxBranch } from './work-sandbox.ts';
 
 const plan = '# Fix CTA\n\n## Steps\n\n1. ✓ Fix color\n\n## Validation\n\n- [x] Run tests\n';
 const gitCli = `#!/usr/bin/env node
@@ -14,7 +13,7 @@ const file = process.env.TEST_REQUEST_STATE;
 const head = process.env.TEST_LOCAL_HEAD ?? 'abc';
 if (args[0] === 'status') {
 } else if (args[0] === 'branch') {
-  process.stdout.write((process.env.TEST_BRANCH ?? 'fix/cta') + '\\n');
+  process.stdout.write('fix/cta\\n');
 } else if (args[0] === 'rev-parse') {
   process.stdout.write(head + '\\n');
 } else if (args[0] === 'rev-list') {
@@ -75,22 +74,15 @@ if (args[0] === 'api' && args.at(-1) === 'projects/acme%2Fgroup%2Frepo/merge_req
 }
 `;
 
-function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'github', sandbox = false) {
-  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'update-request-')));
-  t.after(() => rmSync(parent, { recursive: true, force: true }));
-  const root = sandbox ? join(parent, 'project') : parent;
-  if (sandbox) {
-    mkdirSync(root);
-    writeFileSync(join(parent, '.sandbox-owner.json'), JSON.stringify({
-      root: parent, item_id: 'ITEM-1', repositories: [{ worktree: root }],
-    }));
-  }
+function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'github') {
+  const root = mkdtempSync(join(tmpdir(), 'update-request-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'commands'));
   mkdirSync(join(root, 'providers/github'), { recursive: true });
   mkdirSync(join(root, 'providers/gitlab'), { recursive: true });
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'plans'));
-  for (const name of ['update-request', 'work-sandbox', 'resolve-request',
+  for (const name of ['update-request', 'resolve-request',
     'resolve-item-provider', 'resolve-version-repository']) {
     copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
   }
@@ -244,14 +236,4 @@ test('resumes promotion after the description update succeeded', (t) => {
   assert.equal(resumed.status, 0, resumed.stdout);
   assert.equal(f.state().body, plan);
   assert.equal(f.state().draft, false);
-});
-
-test('promotion preserves the provider branch for inspection from a sandbox alias', (t) => {
-  const f = fixture(t, 'github', true);
-  const localBranch = sandboxBranch(f.root, 'fix/cta')!;
-  const result = f.run({}, { TEST_BRANCH: localBranch });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  const output = JSON.parse(result.stdout);
-  assert.equal(output.delivery_context.branch, 'fix/cta');
-  assert.equal(output.delivery_context.request.source_branch, 'fix/cta');
 });
