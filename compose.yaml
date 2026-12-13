@@ -169,7 +169,7 @@ services:
     volumes:
       - ./src/install.ts:/app/src/install.ts:ro
       - ./orchestration/work.yaml:/app/orchestration/work.yaml:ro
-      - ./orchestration/work-sandboxes.yaml:/app/orchestration/work-sandboxes.yaml:ro
+      - ./orchestration/sandbox.yaml:/app/orchestration/sandbox.yaml:ro
       - ./orchestration/clean.yaml:/app/orchestration/clean.yaml:ro
       - ./orchestration/conversation.yaml:/app/orchestration/conversation.yaml:ro
     networks: [workflow]
