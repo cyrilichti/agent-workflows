@@ -4,7 +4,6 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { appendCorrectiveTodos } from './work-todo-plan.ts';
 
 const plan = '# Fix CTA\n\n## Steps\n\n1. ✓ Fix color\n\n## Validation\n\n- [x] Run tests\n';
 const gitCli = `#!/usr/bin/env node
@@ -42,22 +41,23 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const file = process.env.TEST_REQUEST_STATE;
 const state = JSON.parse(readFileSync(file, 'utf8'));
-if (args[0] === 'api' && args.includes('PUT') && args.at(-1).includes('/reviews/')) {
-  const id = Number(args.at(-1).split('/').at(-1));
+if (args.includes('graphql')) {
   if (state.draft || state.head.sha !== 'def') process.exit(3);
-  const review = state.test_reviews.find(entry => entry.id === id);
-  state.test_resolution_attempts ??= [];
-  state.test_resolution_attempts.push(id);
-  if (Number(process.env.TEST_FAIL_RESOLUTION) === id) {
+  if (args.includes('--paginate')) {
+    const nodes = state.threads;
+    process.stdout.write(JSON.stringify([{ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }]));
+  } else {
+    const id = args.find(arg => arg.startsWith('id=')).slice(3);
+    const thread = state.threads.find(thread => thread.id === id);
+    state.resolutions ??= [];
+    state.resolutions.push(id);
+    thread.isResolved = true;
     writeFileSync(file, JSON.stringify(state));
-    process.exit(1);
+    process.stdout.write('true');
   }
-  Object.assign(review, JSON.parse(readFileSync(0, 'utf8')));
-  writeFileSync(file, JSON.stringify(state));
-  process.stdout.write(JSON.stringify(review));
-} else if (args[0] === 'api' && args.includes('--slurp')) {
-  const entries = args.at(-1).endsWith('/reviews?per_page=100') ? state.test_reviews : [];
-  process.stdout.write(JSON.stringify([entries]));
+} else if (args.includes('--slurp')) {
+  const comments = args.at(-1).endsWith('/pulls/7/comments?per_page=100') ? state.inline : [];
+  process.stdout.write(JSON.stringify([comments]));
 } else if (args[0] === 'api' && args.includes('PATCH')) {
   Object.assign(state, JSON.parse(readFileSync(0, 'utf8')));
   writeFileSync(file, JSON.stringify(state));
@@ -76,8 +76,24 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const file = process.env.TEST_REQUEST_STATE;
 const state = JSON.parse(readFileSync(file, 'utf8'));
-if (args[0] === 'api' && args.at(-1) === 'projects/acme%2Fgroup%2Frepo/merge_requests/7') {
-  process.stdout.write(JSON.stringify(state));
+if (args[0] === 'api') {
+  const path = args.at(-1);
+  if (args.includes('PUT')) {
+    if (state.draft || !JSON.parse(readFileSync(0, 'utf8')).resolved) process.exit(3);
+    const discussion = state.discussions.find(discussion => path.endsWith('/' + discussion.id));
+    if (!discussion) process.exit(4);
+    discussion.notes.forEach(note => { note.resolved = true; });
+    writeFileSync(file, JSON.stringify(state));
+    process.stdout.write(JSON.stringify(discussion));
+  } else if (path.endsWith('/versions')) {
+    process.stdout.write(JSON.stringify([{ head_commit_sha: state.sha, base_commit_sha: 'abc', start_commit_sha: 'abc' }]));
+  } else if (path.endsWith('/discussions')) {
+    process.stdout.write(JSON.stringify(state.discussions));
+  } else if (path.endsWith('/approvals') || path.endsWith('/reviewers')) {
+    process.stdout.write('[]');
+  } else {
+    process.stdout.write(JSON.stringify(state));
+  }
 } else if (args[0] === 'mr' && args[1] === 'update' && args[2] === '7' &&
     args[3] === '--repo' && args[4] === 'https://gitlab.example/acme/group/repo') {
   if (args[5] === '--description') state.description = args[6];
@@ -100,14 +116,11 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'plans'));
   for (const name of ['update-request', 'resolve-request',
-    'resolve-item-provider', 'resolve-version-repository', 'work-todo-plan']) {
+    'resolve-item-provider', 'resolve-version-repository']) {
     copyFileSync(resolve(`commands/${name}.ts`), join(root, 'commands', `${name}.ts`));
   }
-  for (const name of ['review-api', 'review-resolution']) {
-    copyFileSync(resolve(`providers/${name}.ts`), join(root, 'providers', `${name}.ts`));
-  }
   for (const provider of ['github', 'gitlab']) {
-    for (const name of ['read-request', 'update-request', 'resolve-version-repository', 'resolve-review-finding']) {
+    for (const name of ['read-request', 'update-request', 'resolve-version-repository']) {
       copyFileSync(resolve(`providers/${provider}/${name}.ts`),
         join(root, 'providers', provider, `${name}.ts`));
     }
@@ -121,7 +134,7 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
     'https://gitlab.example/acme/group/repo';
   const request = versionProvider === 'github' ? {
     number: 7, title: 'Draft: Fix CTA', state: 'open', merged: false, draft: true,
-    head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main', sha: 'base' }, body: '',
+    head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main', sha: 'abc' }, body: '',
     html_url: `${remote}/pull/7`,
   } : {
     iid: 7, title: 'Draft: Fix CTA', state: 'opened', draft: true,
@@ -141,11 +154,9 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
           encoding: 'utf8' });
     },
     state() { return JSON.parse(readFileSync(join(root, 'request.json'), 'utf8')); },
-    seedReviews(bodies: string[]) {
+    seed(activity: Record<string, unknown>) {
       const file = join(root, 'request.json');
-      const state = JSON.parse(readFileSync(file, 'utf8'));
-      state.test_reviews = bodies.map((body, index) => ({ id: index + 10, body }));
-      writeFileSync(file, JSON.stringify(state));
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...activity }));
     },
     planPath: join(root, 'plans/cta.plan.md'),
   };
@@ -264,38 +275,55 @@ test('resumes promotion after the description update succeeded', (t) => {
   assert.equal(f.state().draft, false);
 });
 
-test('resolves only published corrections and resumes after partial success', (t) => {
+const marker = '<!-- agent-workflows-finding id="RF-001" head="abc" -->';
+
+function correctivePlan(sourceReview?: string) {
+  const lines = [
+    '2. ✓ Treat RF-001',
+    '   ~~~~yaml',
+    '   corrective_source:',
+    '     workflow: "inspect"',
+    '     id: "RF-001"',
+    '     head_sha: "abc"',
+    '     finding: |-',
+    `       ${marker}`,
+    '       Severity: blocking',
+    ...(sourceReview ? [`       Source review: ${sourceReview}`] : []),
+    '   ~~~~',
+    '',
+    '## Validation',
+  ];
+  return plan.replace('## Validation', lines.join('\n'));
+}
+
+test('resolves only the published GitHub correction and skips the resolved thread on retry', (t) => {
   const f = fixture(t);
-  const findings = ['RF-001', 'RF-002', 'RF-003'].map(id => ({
-    id, workflow: 'inspect' as const, head_sha: 'abc',
-    finding: `<!-- agent-workflows-finding id="${id}" head="abc" -->\n\nSeverity: blocking`,
-    todo: `Fix ${id}`,
-  }));
-  f.seedReviews(findings.map(({ finding }) => finding));
-  const pending = appendCorrectiveTodos(plan, findings);
-  writeFileSync(f.planPath, pending);
-  const settings = { TEST_LOCAL_HEAD: 'def' };
-  const unfinished = f.run({}, settings);
-  assert.equal(JSON.parse(unfinished.stdout).stage, 'check_plan');
-  assert.equal(f.state().test_resolution_attempts, undefined);
+  writeFileSync(f.planPath, correctivePlan());
+  f.seed({
+    inline: [{ id: 1, body: marker, node_id: 'target' }, { id: 2, body: 'Other', node_id: 'other' }],
+    threads: ['target', 'other'].map(id => ({
+      id, isResolved: false, comments: { nodes: [{ id }] },
+    })),
+  });
 
-  writeFileSync(f.planPath, pending.replace('2. ○', '2. ✓').replace('3. ○', '3. ✓')
-    .replace('4. ○', '4. ⊘'));
-  const failedPush = f.run({}, { ...settings, TEST_REJECT_PUSH: '1' });
-  assert.equal(JSON.parse(failedPush.stdout).stage, 'push');
-  assert.equal(f.state().test_resolution_attempts, undefined);
+  const failure = f.run({}, { TEST_LOCAL_HEAD: 'def', TEST_REJECT_PUSH: '1' });
+  assert.equal(JSON.parse(failure.stdout).stage, 'push');
+  assert.equal(f.state().resolutions, undefined);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = f.run({}, { TEST_LOCAL_HEAD: 'def' });
+    assert.equal(result.status, 0, result.stdout);
+  }
+  assert.deepEqual(f.state().resolutions, ['target']);
+});
 
-  const partial = f.run({}, { ...settings, TEST_FAIL_RESOLUTION: '11' });
-  assert.equal(JSON.parse(partial.stdout).stage, 'resolve_findings');
-  assert.match(JSON.parse(partial.stdout).reason, /Finding RF-002 \(abc\)/);
-  assert.deepEqual(f.state().test_resolution_attempts, [10, 11]);
-
-  const resumed = f.run({}, settings);
-  assert.equal(resumed.status, 0, resumed.stdout);
-  assert.equal(JSON.parse(resumed.stdout).status, 'promoted');
-  const state = f.state();
-  assert.deepEqual(state.test_resolution_attempts, [10, 11, 11]);
-  assert.match(state.test_reviews[0].body, /Resolved/);
-  assert.match(state.test_reviews[1].body, /Resolved/);
-  assert.equal(state.test_reviews[2].body, findings[2]!.finding);
+test('resolves the original GitLab discussion by source note ID', (t) => {
+  const f = fixture(t, 'gitlab');
+  writeFileSync(f.planPath, correctivePlan('1'));
+  f.seed({ discussions: [1, 2].map(id => ({
+    id: String(id), notes: [{ id, body: 'Human review', resolvable: true, resolved: false }],
+  })) });
+  const result = f.run();
+  assert.equal(result.status, 0, result.stdout);
+  assert.deepEqual(f.state().discussions.map((entry: { notes: { resolved: boolean }[] }) =>
+    entry.notes[0]?.resolved), [true, false]);
 });

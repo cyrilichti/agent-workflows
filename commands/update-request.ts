@@ -5,15 +5,9 @@ import * as github from '../providers/github/update-request.ts';
 import * as gitlab from '../providers/gitlab/update-request.ts';
 import { requestRemoteForProject, resolveRequestForProject } from './resolve-request.ts';
 
-import { completedReviewFindings } from './work-todo-plan.ts';
-import { resolveReviewFinding as resolveGitHubFinding } from '../providers/github/resolve-review-finding.ts';
-import { resolveReviewFinding as resolveGitLabFinding } from '../providers/gitlab/resolve-review-finding.ts';
-
 type Request = ReturnType<typeof resolveRequestForProject>;
-type RequestWithReviewActivity = Request & {
-  review_activity?: Parameters<typeof resolveGitHubFinding>[2] |
-    Parameters<typeof resolveGitLabFinding>[2];
-};
+type RequestSnapshot = Request & { review_activity?:
+  { comments: unknown[] } | { discussions: unknown[] } };
 type Context = {
   plan: string;
   item: unknown;
@@ -36,7 +30,12 @@ function git(...args: string[]): string {
   return result.stdout.trim();
 }
 
-function checkPlan(content: string): void {
+export type FindingSelector = {
+  marker: string;
+  sourceReview: string | undefined;
+};
+
+function checkPlan(content: string): FindingSelector[] {
   const lines = content.split(/\r?\n/);
   const section = (heading: string): string[] => {
     const start = lines.findIndex(line => line === `## ${heading}`);
@@ -44,7 +43,8 @@ function checkPlan(content: string): void {
     const end = lines.findIndex((line, index) => index > start && /^## /.test(line));
     return lines.slice(start + 1, end < 0 ? undefined : end);
   };
-  const steps = section('Steps').filter(line => /^\d+\. /.test(line));
+  const stepLines = section('Steps');
+  const steps = stepLines.filter(line => /^\d+\. /.test(line));
   if (!steps.some(line => /^\d+\. ✓ \S/.test(line)) ||
       !steps.every(line => /^\d+\. [✓⊘] \S/.test(line))) {
     throw new Error('Plan needs a completed todo and no pending or in-progress todos.');
@@ -53,6 +53,25 @@ function checkPlan(content: string): void {
   if (!validation.length || !validation.every(line => /^- \[[xX]\] \S/.test(line))) {
     throw new Error('Every plan validation must be checked.');
   }
+
+  return stepLines.join('\n').split(/(?=^\d+\. )/m).flatMap(step => {
+    const fence = /^\d+\. ✓ [^\n]+\n   (~{4,})yaml\n   corrective_source:\n/.exec(step)?.[1];
+    if (!fence) return [];
+    const source = step.split('\n').slice(3);
+    const [workflow, id, head, body] = source;
+    if (workflow?.trim() !== 'workflow: "inspect"' || body?.trim() !== 'finding: |-') return [];
+    const identity = /^     id: "(RF-\d+)"$/.exec(id ?? '')?.[1];
+    const sha = /^     head_sha: "([a-f0-9]+)"$/i.exec(head ?? '')?.[1];
+    if (!identity || !sha) throw new Error('Invalid completed review finding identity.');
+    const end = source.indexOf(`   ${fence}`);
+    if (end < 0) throw new Error('Unclosed corrective source block.');
+    const finding = source.slice(4, end).map(line => line.slice(7));
+    const severity = finding.findIndex(line => line.startsWith('Severity: '));
+    const sourceReview = severity >= 0
+      ? /^Source review: (.+)$/.exec(finding[severity + 1] ?? '')?.[1]?.trim()
+      : undefined;
+    return [{ marker: `<!-- agent-workflows-finding id="${identity}" head="${sha}" -->`, sourceReview }];
+  });
 }
 
 const adapters = { pull_request: github, merge_request: gitlab };
@@ -75,8 +94,7 @@ function updateRequest(context: Context) {
     }
     stage = 'check_plan';
     const body = readFileSync(join(root, local), 'utf8');
-    checkPlan(body);
-    const findings = completedReviewFindings(body);
+    const findings = checkPlan(body);
 
     stage = 'check_branch';
     if (git('status', '--porcelain')) throw new Error('Worktree or index is not clean.');
@@ -129,26 +147,19 @@ function updateRequest(context: Context) {
     if (request.head_sha !== expectedHead || request.draft || !sameBody(request.body, body)) {
       throw new Error('The request head, description, or ready state changed during promotion.');
     }
-    stage = 'resolve_findings';
-    const requestUrl = request.url;
-    for (const finding of findings) {
-      try {
-        const observed: RequestWithReviewActivity = resolveRequestForProject(root,
-          context.request.request_id, [], branch, 'review_snapshot');
-        if (observed.head_sha !== expectedHead || observed.url !== requestUrl || observed.draft) {
-          throw new Error('The published request changed before finding resolution.');
-        }
-        const activity = observed.review_activity;
-        if (observed.kind === 'pull_request' && activity && 'comments' in activity) {
-          resolveGitHubFinding(observed.url, observed.request_id, activity, finding);
-        } else if (observed.kind === 'merge_request' && activity && 'discussions' in activity) {
-          resolveGitLabFinding(observed.url, observed.request_id, activity, finding);
-        } else {
-          throw new Error('Request review activity is unavailable.');
-        }
-      } catch (error) {
-        throw new Error(`Finding ${finding.id} (${finding.head_sha}): ${error instanceof Error
-          ? error.message : String(error)}`);
+    if (findings.length) {
+      stage = 'resolve_findings';
+      const snapshot: RequestSnapshot = resolveRequestForProject(root, context.request.request_id,
+        [], branch, 'review_snapshot');
+      const activity = snapshot.review_activity;
+      if (snapshot.head_sha !== expectedHead || snapshot.url !== request.url || snapshot.draft ||
+          !activity) {
+        throw new Error('Cannot resolve findings without the published request snapshot.');
+      }
+      if ('comments' in activity) {
+        github.resolveFindingThreads(snapshot.url, snapshot.request_id, activity.comments, findings);
+      } else {
+        gitlab.resolveFindingThreads(snapshot.url, snapshot.request_id, activity.discussions, findings);
       }
     }
     const { published_head_sha: _publishedHead, ...deliveryContext } = context;

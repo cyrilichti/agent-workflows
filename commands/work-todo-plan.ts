@@ -77,38 +77,6 @@ function existingSources(lines: string[]): Set<string> {
   return keys;
 }
 
-export type CompletedFinding = {
-  id: string;
-  head_sha: string;
-  source_review?: string;
-};
-
-export function completedReviewFindings(content: string): CompletedFinding[] {
-  const { todos, lines, stepsEnd } = parsePlan(content.replaceAll('\r\n', '\n'));
-  return todos.flatMap((todo, index) => {
-    if (todo.state !== 'completed') return [];
-    const block = lines.slice(todo.line + 1, todos[index + 1]?.line ?? stepsEnd);
-    if (!/^   ~{4,}yaml$/.test(block[0] ?? '') || block[1] !== '   corrective_source:') {
-      return [];
-    }
-    const workflow = /^     workflow: (.+)$/.exec(block[2] ?? '');
-    if (!workflow || scalar(workflow[1]!) !== 'inspect') return [];
-    const id = /^     id: (.+)$/.exec(block[3] ?? '');
-    const head = /^     head_sha: (.+)$/.exec(block[4] ?? '');
-    if (!id || !head || block[5] !== '     finding: |-') {
-      throw new Error(`Incomplete review finding provenance for todo ${todo.number}.`);
-    }
-    const end = block.indexOf(block[0]!.slice(0, -4), 6);
-    if (end < 0) throw new Error(`Unclosed review finding provenance for todo ${todo.number}.`);
-    const finding = block.slice(6, end)
-      .map(line => line.slice(7));
-    const severity = finding.findIndex(line => /^Severity: /.test(line));
-    const source = /^Source review: (\S.*)$/.exec(finding[severity + 1] ?? '');
-    return [{ id: scalar(id[1]!), head_sha: scalar(head[1]!),
-      ...(severity >= 0 && source ? { source_review: source[1]!.trim() } : {}) }];
-  });
-}
-
 function correctiveBlock(number: number, source: SourceFinding): string[] {
   const longestFence = Math.max(0, ...[...source.finding.matchAll(/~+/g)]
     .map(match => match[0].length));
