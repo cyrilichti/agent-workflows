@@ -20,10 +20,8 @@ node ../../../commands/publish-feedback.ts <<'JSON'
 JSON
 ```
 
-Omit `workflow` if none applies. The command creates an isolated worktree
-under `~/sandboxes/` from the remote target branch, commits only the entry and
-index, pushes a dedicated branch, opens a PR or MR, and removes the worktree
-after confirmation. The entry becomes available in the journal after merge.
+Omit `workflow` if none applies. The entry becomes available in the journal
+after the PR or MR is merged.
 
 On `published`, use the returned request link. On failure, use the returned
 stage, request and branch details to resume the failed step. If a request may
