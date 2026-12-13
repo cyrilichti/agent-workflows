@@ -52,3 +52,31 @@ test('lists all titles in the resolved project or list, including closed items',
   assert.equal(listItemTitles('clickup', 'list-1')[0]?.closed, true);
   assert.throws(() => listItemTitles('clickup', { team: 'team-1' }), /resolved destination/);
 });
+
+test('lists tickets with the requested label in the resolved destination', t => {
+  const cli = t.mock.method(childProcess, 'execFileSync', (program: string, args: string[],
+    options: { input?: string }) => {
+    if (program === 'clickup-cli') {
+      assert.equal(args[3], 'list-1');
+      return JSON.stringify([
+        { id: 'proposal', name: 'Report', status: { type: 'open' }, tags: [{ name: 'proposal' }] },
+        { id: 'unlabeled', name: 'Export', status: { type: 'open' } },
+      ]);
+    }
+    assert.deepEqual(JSON.parse(args[2]!), { id: 'project-1', after: null, label: 'proposal' });
+    assert.match(options.input!, /project: \{id: \{eq: \$id\}\}, labels: \{name: \{eq: \$label\}\}/);
+    return JSON.stringify({ data: { issues: {
+      nodes: [{ identifier: 'ISS-1', title: 'Report', url: 'https://linear.app/issue/ISS-1',
+        state: { type: 'backlog' } }], pageInfo: { hasNextPage: false, endCursor: null },
+    } } });
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    cli.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  assert.deepEqual(listItemTitles('linear', { team: 'team-1', project: 'project-1' }, 'proposal')
+    .map(item => item.item_id), ['ISS-1']);
+  assert.deepEqual(listItemTitles('clickup', 'list-1', 'proposal').map(item => item.item_id), ['proposal']);
+});

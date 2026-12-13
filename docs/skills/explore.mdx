@@ -17,6 +17,6 @@ The `explore` skill finds useful next work, creates `proposal` tickets, and uses
 | --- | --- |
 | Explore work | Ask the agent to find useful next work or invoke `$explore` in Codex. Add a theme as in `$explore seo`. The skill checks the project's refusals, backlog, current code, and comparable products. |
 | Save proposals | Run `$explore seo min_tickets=3 max_tickets=5`. Either bound can be used on its own. The minimum is a target and the maximum caps new tickets. Explore creates supported tickets tagged `proposal` without pausing for confirmation. It can also add new evidence to existing tickets. |
-| Decide on a proposal | Use `$explore accept <ticket>` to remove the tag and keep the ticket open. Use `$explore reject <ticket>` with an optional reason to close it and exclude equivalent proposals from future runs. The project keeps its refusal index in `memory/explore/index.md`. |
+| Decide on a proposal | Use `$explore proposals` to see open proposals with links. Use `$explore accept` or `$explore reject` to choose from the list, or include a title, link, or ID. Acceptance removes the tag and keeps the ticket open. Rejection closes it and records the decision in `memory/explore/index.md` with the reason if supplied. |
 
 On ClickUp, create the `proposal` tag in the destination Space before your first run.
