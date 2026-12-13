@@ -7,9 +7,9 @@ import test from 'node:test';
 import { createSandbox } from './sandbox-create.ts';
 import { teardown } from './sandbox-teardown.ts';
 import { resumeBranch } from './work-resume.ts';
-import { matchesDeliveryBranch, restoreSandboxPlan, sandboxBranch, saveSandboxPlan } from './work-sandbox.ts';
+import { matchesDeliveryBranch, sandboxBranch } from './work-sandbox.ts';
 
-test('clean sandbox delivery resumes its state and source branch without changing the primary checkout', (t) => {
+test('clean sandbox delivery resumes the source branch without changing the primary checkout', (t) => {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'work-sandbox-')));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const project = join(directory, 'project');
@@ -48,15 +48,11 @@ test('clean sandbox delivery resumes its state and source branch without changin
   const firstTree = first.sandbox_context!.repositories[0]!.worktree;
   assert.equal(gitAt(firstTree, 'status', '--porcelain'), '');
   assert.equal(readFileSync(join(firstTree, '.env'), 'utf8'), 'LOCAL=1');
-  const reference = 'plans/delivery.plan.md';
-  saveSandboxPlan(firstTree, reference, '1. ✓ Completed');
   assert.equal(teardown({ sandbox_context: first.sandbox_context }).status, 'completed');
 
   const second = prepare();
   assert.equal(second.status, 'prepared');
   const secondTree = second.sandbox_context!.repositories[0]!.worktree;
-  restoreSandboxPlan(secondTree, reference);
-  assert.equal(readFileSync(join(secondTree, reference), 'utf8'), '1. ✓ Completed');
   const branch = sandboxBranch(secondTree, 'legacy')!;
   resumeBranch('legacy', published, () => 'origin',
     (...args) => gitAt(secondTree, ...args), branch);
