@@ -1,7 +1,8 @@
 # Record Feedback
 
-Use the supplied observation and context to record one feedback entry.
-Include only the details needed to understand the behavior.
+Use the supplied observation and context to record one entry that meets the
+[feedback rule](../../../rules/feedback.md). Include only the details needed
+to understand the problem.
 
 ## Format
 
@@ -26,5 +27,11 @@ after the PR or MR is merged.
 On `published`, use the returned request link. On failure, use the returned
 stage, request and branch details to resume the failed step. If a request may
 already exist, look it up by source branch before opening another. If the
-request was created, reuse it and finish removing the returned worktree with
-`git worktree remove`. Leave the original delivery or session checkout intact.
+request was created, reuse it and remove the returned worktree from the
+repository root:
+
+```sh
+git worktree remove -- "<worktree>"
+```
+
+Leave the original delivery or session checkout intact.
