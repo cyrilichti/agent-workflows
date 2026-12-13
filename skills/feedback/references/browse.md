@@ -1,7 +1,7 @@
 # Browse Feedback
 
-Open `memory/feedback/index.md` in the project root. If the file is absent or
-contains no feedback links, report that there are no feedback entries and stop.
+Open `memory/feedback/index.md`. If it is absent or contains no feedback links,
+report that there are no feedback entries and stop.
 
 List each indexed entry once, using its linked title and short description.
 Ask the user to select one or more entries. Use a multi-select control when

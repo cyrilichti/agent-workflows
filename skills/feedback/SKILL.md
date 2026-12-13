@@ -19,6 +19,4 @@ Select one branch.
 | Record a supplied observation | [Record](references/record.md) |
 | Browse and select journal entries | [Browse](references/browse.md) |
 
-Read the selected procedure completely and follow it. Resolve
-`memory/feedback/` from the consuming project root, even when the skill is
-installed under `.agents/`.
+Read the selected procedure completely and follow it.
