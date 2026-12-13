@@ -53,7 +53,6 @@ name returns `not found`, `ambiguous`, or `search incomplete`, or the command
 fails, report the issue and stop.
 
 Set `disk_size` to the supplied positive integer, or `10` if absent.
-The command creates worktrees from committed HEAD and copies ignored local files.
 
 ```sh
 DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../../../commands/sandbox-create.ts <<'JSON'
