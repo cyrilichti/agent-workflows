@@ -4,7 +4,7 @@ Run the commands below from this file's directory.
 
 ## List open proposals
 
-Use this procedure for `$proposals` and when a decision does not name
+Use this procedure for `$propose` and when a decision does not name
 a ticket ID or native URL. Resolve the project's tracker destination using the
 explicit reference when supplied.
 
