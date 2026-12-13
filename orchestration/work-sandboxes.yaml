@@ -134,7 +134,7 @@ tasks:
                                   {{ {
                                     "requestId": execution.id ~ "-sandbox-" ~ uuid(),
                                     "trace": {"name": "agent-workflows.work-sandboxes.sandbox", "observationName": "sandbox", "tags": ["work-sandboxes"], "sessionId": execution.id},
-                                    "prompt": "Execute /sandbox with item=" ~ (fromJson(item.value).id | toJson) ~ " and copy_local_changes=false. Return the exact result as bare JSON.",
+                                    "prompt": "Execute /sandbox with item=" ~ (fromJson(item.value).id | toJson) ~ ". Return the exact result as bare JSON.",
                                     "directory": fromJson(fromJson(outputs.project.body).stdout).path,
                                     "timeoutMs": vars.inferenceTimeoutMs
                                   } | toJson }}

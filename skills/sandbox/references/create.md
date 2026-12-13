@@ -5,7 +5,6 @@
 | Input | Description |
 | --- | --- |
 | `item` | Required item ID, native URL, title, or search phrase. |
-| `copy_local_changes` | Optional boolean; defaults to true. Use false for unattended delivery from a clean Git base. Ignored local files still copy. |
 | `disk_size` | Optional positive integer in GB for the Docker data disk; defaults to 10. |
 
 ## Steps
@@ -53,12 +52,12 @@ Repeat until no new names remain. Skip the command when there are none. If any
 name returns `not found`, `ambiguous`, or `search incomplete`, or the command
 fails, report the issue and stop.
 
-Set `disk_size` to the supplied positive integer, or `10` if absent. Pass the
-supplied `copy_local_changes` boolean, or `true` if absent.
+Set `disk_size` to the supplied positive integer, or `10` if absent.
+The command creates worktrees from committed HEAD and copies ignored local files.
 
 ```sh
 DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../../../commands/sandbox-create.ts <<'JSON'
-{"item_id":"<resolved item ID>","project_directory":"<current project's absolute repository root>","dependency_directories":<dependency_directories>,"is_docker_enabled":<is_docker_enabled>,"copy_local_changes":<copy_local_changes>}
+{"item_id":"<resolved item ID>","project_directory":"<current project's absolute repository root>","dependency_directories":<dependency_directories>,"is_docker_enabled":<is_docker_enabled>}
 JSON
 ```
 

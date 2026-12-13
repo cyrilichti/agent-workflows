@@ -41,7 +41,7 @@ test('clean sandbox delivery resumes its state and source branch without changin
   writeFileSync(join(project, '.env'), 'LOCAL=1');
   const prepare = () => createSandbox({
     item_id: 'ticket', project_directory: project, dependency_directories: [],
-    is_docker_enabled: false, copy_local_changes: false,
+    is_docker_enabled: false,
   }, undefined, sandboxDirectory);
   const first = prepare();
   assert.equal(first.status, 'prepared');

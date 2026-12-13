@@ -82,10 +82,10 @@ qualifying architecture decisions are recorded as ADRs after plan approval.
 ## Run work in parallel
 
 `/sandbox` runs work items in isolated environments so they can run side by side.
-It creates a Git worktree and copies local files, including any existing `.env`
-files. When the approved plan needs running services and Compose is configured,
+It creates a Git worktree from committed HEAD and copies Git-ignored
+local files, including any ignored `.env` files. When the approved plan needs running services and Compose is configured,
 it resolves the repositories listed in the READMEs recursively, prepares their
-worktrees with their local files, and starts the projects' Compose services in
+worktrees with their ignored local files, and starts the projects' Compose services in
 a Docker sandbox, dependencies first. The Docker disk size is configurable.
 The environment is removed after delivery or on request.
 

@@ -10,7 +10,7 @@ export function recordOwnership(context: SandboxContext): void {
   writeFileSync(join(context.root, ownerMarker), JSON.stringify(context), { mode: 0o600 });
 }
 
-export interface CreationInput { item_id: string; project_directory: string; dependency_directories: string[]; is_docker_enabled: boolean; copy_local_changes?: boolean }
+export interface CreationInput { item_id: string; project_directory: string; dependency_directories: string[]; is_docker_enabled: boolean }
 export type Compose = Record<string, any>;
 export interface RepositoryCompose { source: string; file?: string }
 
@@ -18,8 +18,7 @@ export function parseCreationInput(value: any): CreationInput {
   if (!value || typeof value.item_id !== 'string' || !value.item_id.trim() ||
       typeof value.project_directory !== 'string' || !isAbsolute(value.project_directory) ||
       !Array.isArray(value.dependency_directories) || value.dependency_directories.some((path: unknown) => typeof path !== 'string' || !isAbsolute(path)) ||
-      typeof value.is_docker_enabled !== 'boolean' ||
-      (value.copy_local_changes !== undefined && typeof value.copy_local_changes !== 'boolean')) throw new Error('Require item_id, absolute project_directory, absolute dependency_directories, and boolean is_docker_enabled.');
+      typeof value.is_docker_enabled !== 'boolean') throw new Error('Require item_id, absolute project_directory, absolute dependency_directories, and boolean is_docker_enabled.');
   return value;
 }
 
@@ -117,15 +116,9 @@ export function preflight(input: CreationInput, execute: Run = run): { repositor
   return { repositories, models };
 }
 
-function copyLocalFiles(source: string, worktree: string, copyChanges: boolean): void {
-  let untracked = '';
-  if (copyChanges) {
-    const patch = execFileSync('git', ['-C', source, 'diff', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD', '--'], { maxBuffer: 32 * 1024 * 1024 });
-    if (patch.length) execFileSync('git', ['-C', worktree, 'apply', '--binary', '-'], { input: patch, stdio: ['pipe', 'pipe', 'pipe'] });
-    untracked = execFileSync('git', ['-C', source, 'ls-files', '--others', '--exclude-standard', '--directory', '-z'], { encoding: 'utf8' });
-  }
+function copyIgnoredFiles(source: string, worktree: string): void {
   const ignored = execFileSync('git', ['-C', source, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], { encoding: 'utf8' });
-  const files = [...new Set(`${untracked}${ignored}`.split('\0').filter(Boolean))];
+  const files = [...new Set(ignored.split('\0').filter(Boolean))];
   const directoryModes = new Map<string, number>();
   for (const file of files) {
     if (!inside(source, resolve(source, file)) || !inside(worktree, resolve(worktree, file))) throw new Error('Invalid local file path.');
@@ -163,7 +156,7 @@ export function createSandbox(value: unknown, execute: Run = run, sandboxDirecto
       context.repositories.push({ source, worktree });
       recordOwnership(context);
       git(source, 'worktree', 'add', '--detach', worktree, 'HEAD');
-      copyLocalFiles(source, worktree, input.copy_local_changes ?? true);
+      copyIgnoredFiles(source, worktree);
     }
     if (models.length) {
       stage = 'docker';
