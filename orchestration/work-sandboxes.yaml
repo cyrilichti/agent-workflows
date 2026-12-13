@@ -13,7 +13,6 @@ description: |
 variables:
   commandsDirectory: commands
   inferenceTimeoutMs: 3600000
-  unobservedWait: PT62M
 inputs:
   - id: intervalSeconds
     type: INT
@@ -83,275 +82,218 @@ tasks:
               ') | first }}
             cases:
               item:
-                - id: attempt
-                  type: io.kestra.plugin.core.flow.AllowFailure
-                  description: Allow notification after a failed attempt.
-                  tasks:
-                    - id: project
-                      type: io.kestra.plugin.core.http.Request
-                      description: Resolve the local repository for this ticket and destination.
-                      uri: '{{ envs.bridge_url }}/scripts'
-                      method: POST
-                      contentType: application/json
-                      headers:
-                        Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
-                      body: >-
-                        {{ {
-                          "path": vars.commandsDirectory ~ "/resolve-local-project-directory.ts",
-                          "args": [fromJson(fromJson(outputs.next.body).stdout).list, fromJson(fromJson(outputs.next.body).stdout).id]
-                        } | toJson }}
-                      timeout: PT5M
-                      options:
-                        timeout:
-                          connectTimeout: PT5S
-                          readIdleTimeout: PT4M55S
-                    - id: has-project
-                      type: io.kestra.plugin.core.flow.Switch
-                      description: Continue only when the resolver returns a usable directory.
-                      value: >-
-                        {{ outputs.project.body | toJson | jq('
-                          try (fromjson | .stdout | fromjson) catch null
-                          | if type != "object" then "error"
-                            elif keys == ["path"] and
-                              (try ((.path | type) == "string" and (.path | test("^/"))) catch false)
-                            then "project"
-                            elif keys == ["status"] and
-                              (.status == "not found" or .status == "search incomplete")
-                            then "no-project" else "error" end
-                        ') | first }}
-                      cases:
-                        project:
-                          - id: sandbox-dispatched
-                            type: io.kestra.plugin.core.output.OutputValues
-                            description: Record that sandbox preparation may reach the bridge.
-                            values:
-                              started: true
-                          - id: sandbox
-                            type: io.kestra.plugin.core.http.Request
-                            description: Prepare a sandbox in the source repository and return the exact JSON result.
-                            uri: '{{ envs.bridge_url }}/'
-                            method: POST
-                            contentType: application/json
-                            headers:
-                              Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
-                            body: >-
-                              {{ {
-                                "requestId": execution.id ~ "-sandbox-" ~ uuid(),
-                                "trace": {"name": "agent-workflows.work-sandboxes.sandbox", "observationName": "sandbox", "tags": ["work-sandboxes"], "sessionId": execution.id},
-                                "prompt": "Execute /sandbox with item=" ~ (fromJson(fromJson(outputs.next.body).stdout).id | toJson) ~ ". Return the exact result as bare JSON.",
-                                "directory": fromJson(fromJson(outputs.project.body).stdout).path,
-                                "timeoutMs": vars.inferenceTimeoutMs
-                              } | toJson }}
-                            timeout: PT62M
-                            options:
-                              allowFailed: true
-                              timeout:
-                                connectTimeout: PT5S
-                                readIdleTimeout: PT61M
-                          - id: sandbox-worktree
-                            type: io.kestra.plugin.core.http.Request
-                            description: Verify the returned context belongs to the selected ticket and repository.
-                            uri: '{{ envs.bridge_url }}/scripts'
-                            method: POST
-                            contentType: application/json
-                            headers:
-                              Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
-                            body: >-
-                              {{ {
-                                "path": vars.commandsDirectory ~ "/resolve-sandbox-worktree.ts",
-                                "args": [outputs.sandbox.body ?? "", fromJson(fromJson(outputs.next.body).stdout).id, fromJson(fromJson(outputs.project.body).stdout).path]
-                              } | toJson }}
-                            timeout: PT5M
-                          - id: has-sandbox
-                            type: io.kestra.plugin.core.flow.Switch
-                            description: Allow delivery only after successful preparation and validation.
-                            value: '{{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).status }}'
-                            cases:
-                              resolved:
-                                - id: work-dispatched
-                                  type: io.kestra.plugin.core.output.OutputValues
-                                  description: Record that work may reach the bridge.
-                                  values:
-                                    started: true
-                                - id: work
-                                  type: io.kestra.plugin.core.http.Request
-                                  description: Deliver the ticket from its worktree with its original sandbox context.
-                                  uri: '{{ envs.bridge_url }}/'
-                                  method: POST
-                                  contentType: application/json
-                                  headers:
-                                    Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
-                                  body: >-
-                                    {{ {
-                                      "requestId": execution.id ~ "-work-" ~ uuid(),
-                                      "trace": {"name": "agent-workflows.work-sandboxes.work", "observationName": "work", "tags": ["work-sandboxes"], "sessionId": execution.id},
-                                      "prompt": "Execute /work for item " ~ (fromJson(fromJson(outputs.next.body).stdout).id | toJson) ~ " with the following exact sandbox_context: " ~
-                                        (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context_json) ~
-                                        ". Use the normal delivery report and include the teardown outcome. Keep the sandbox_context in the execution outputs.",
-                                      "directory": fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).directory,
-                                      "timeoutMs": vars.inferenceTimeoutMs
-                                    } | toJson }}
-                                  timeout: PT62M
-                                  options:
-                                    allowFailed: true
-                                    timeout:
-                                      connectTimeout: PT5S
-                                      readIdleTimeout: PT61M
-                                - id: is-success
-                                  type: io.kestra.plugin.core.flow.Switch
-                                  description: |
-                                    This switch classifies the bridge response from stable
-                                    inspection and label statuses, tolerating Markdown
-                                    escaping and whitespace changes.
-
-                                    | Result | Execution |
-                                    | --- | --- |
-                                    | Success | Inspection was published or completed without findings, and `agent-inspected` was applied to the selected item. Route to `work-sucess`. |
-                                    | Partial | A valid result reports unfinished work or inspection. Route to `work-partial` and retain the result for follow-up. |
-                                    | Invalid | Required statuses are absent, unknown, or contradictory. Route to `work-error`. |
-                                  value: >-
-                                    {{ outputs.work | toJson | jq('
-                                      if .code != 200 then "error" else
-                                      (try (.body | fromjson | .text) catch null) |
-                                      try (
-                                        gsub("\\\\[rnt]"; " ") | gsub("[\\\\`*_]"; "") | gsub("\\s+"; " ")
-                                        | . as $text
-                                        | ([scan("\\binspection (?:completed without findings|not attempted|[a-z-]+)\\b")]
-                                          + [scan("\\bRequest [^:]*: *(unobserved)\\b") | .[]])
-                                          | unique as $inspection
-                                        | ([$text | scan("\\bagent-inspected (?:not applied|[a-z-]+)\\b")]
-                                          + [$text | scan("\\bItem [^:]*: *(unobserved)\\b") | .[]])
-                                          | unique as $labelStatus
-                                        | if ($inspection | length) != 1 or ($labelStatus | length) != 1
-                                          or (["inspection published", "inspection completed without findings", "inspection incomplete", "inspection failed", "inspection not attempted", "unobserved"]
-                                            | index($inspection[0])) == null
-                                          or (["agent-inspected applied", "agent-inspected not applied", "unobserved"]
-                                            | index($labelStatus[0])) == null then "error"
-                                          elif (["inspection published", "inspection completed without findings"]
-                                            | index($inspection[0])) != null
-                                            and $labelStatus[0] == "agent-inspected applied" then "success"
-                                          else "partial"
-                                          end
-                                      ) catch "error"
-                                      end
-                                    ') | first }}
-                                  cases:
-                                    error:
-                                      - id: work-error
-                                        type: io.kestra.plugin.core.execution.Fail
-                                        description: |
-                                          This task records an invalid `/work` response
-                                          for the selected item. The enclosing `start`
-                                          block lets the loop continue after the delay.
-
-                                          | Step | Execution |
-                                          | --- | --- |
-                                          | 1. Fail | Reject missing, unknown, or contradictory inspection statuses. |
-                                          | 2. Diagnose | Include the received text in the error, then continue to `sleep`. |
-                                        errorMessage: |-
-                                          Failed or invalid /work response (HTTP {{ outputs.work.code }}): expected HTTP 200 and recognized, consistent inspection and label statuses. Received response:
-                                          {{ outputs.work.body }}
-                                    partial:
-                                      - id: work-partial
-                                        type: io.kestra.plugin.core.log.Log
-                                        description: |
-                                          This task records a valid but incomplete
-                                          `/work` result. The item is not reported as
-                                          completed unless inspection succeeded and
-                                          `agent-inspected` was applied.
-
-                                          | Step | Execution |
-                                          | --- | --- |
-                                          | 1. Record | Include the bridge's returned result in the task log for follow-up. |
-                                          | 2. Continue | Allow `sleep` and later cycles to run. |
-                                        level: WARN
-                                        message: |-
-                                          Work did not complete successfully. Received response:
-                                          {{ fromJson(outputs['work'].body).text }}
-                                    success:
-                                      - id: work-sucess
-                                        type: io.kestra.plugin.core.log.Log
-                                        description: |
-                                          This task records a completed item only after
-                                          the inspection result confirms that inspection
-                                          was published or completed without findings and
-                                          `agent-inspected` was applied.
-
-                                          | Step | Execution |
-                                          | --- | --- |
-                                          | 1. Log | Record the successful inspection result for the selected item. |
-                                          | 2. Continue | Run `sleep` before selecting another item. |
-                                        message: Work completed successfully; inspection completed and agent-inspected was applied to the selected item.
-                            defaults:
-                              - id: sandbox-error
-                                type: io.kestra.plugin.core.execution.Fail
-                                description: Report the preparation or validation failure and skip delivery.
-                                errorMessage: 'Sandbox failed at {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).stage }}: {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).reason }}'
-                        no-project:
-                          - id: project-required
-                            type: io.kestra.plugin.core.execution.Fail
-                            description: Report an unresolved project and proceed to notification.
-                            errorMessage: 'Project resolution returned {{ fromJson(fromJson(outputs.project.body).stdout).status }}.'
-                        error:
-                          - id: project-error
-                            type: io.kestra.plugin.core.execution.Fail
-                            description: Reject a malformed resolver result.
-                            errorMessage: Invalid repository resolution response.
-                - id: notify
+                - id: project
                   type: io.kestra.plugin.core.http.Request
-                  description: Publish this attempt's result to the corresponding ticket.
-                  allowFailure: true
+                  description: Resolve the local repository for this ticket and destination.
                   uri: '{{ envs.bridge_url }}/scripts'
                   method: POST
                   contentType: application/json
                   headers:
                     Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
                   body: >-
-                    {% set notification = ({
-                      "delivery": outputs.work.body ?? "",
-                      "workDispatched": outputs["work-dispatched"].values.started ?? false,
-                      "sandboxValidation": outputs["sandbox-worktree"].body ?? "",
-                      "sandboxDispatched": outputs["sandbox-dispatched"].values.started ?? false,
-                      "project": outputs.project.body ?? ""
-                    } | toJson | jq('
-                      def scriptResult: try (fromjson | .stdout | fromjson) catch null;
-                      (try (.delivery | fromjson | .text) catch null) as $delivery
-                      | (.sandboxValidation | scriptResult) as $sandbox
-                      | (.project | scriptResult) as $project
-                      | if ($delivery | type) == "string" and ($delivery | length) > 0 then $delivery
-                        elif .workDispatched then
-                          "Delivery result and sandbox teardown are unobserved. See the Kestra execution for details."
-                        elif $sandbox.status == "failed" then
-                          "Sandbox preparation failed at " + $sandbox.stage + ": " + $sandbox.reason
-                        elif $sandbox.status == "resolved" then
-                          "Sandbox prepared but delivery did not start. See the Kestra execution for details."
-                        elif .sandboxDispatched then
-                          "Sandbox preparation result is unobserved. See the Kestra execution for details."
-                        elif ($project.status | type) == "string" then
-                          "Project resolution returned " + $project.status + "."
-                        else "Project resolution did not return a usable directory. See the Kestra execution for details."
-                        end
-                    ') | first) %}
-                    {{ {"path": vars.commandsDirectory ~ "/publish-item-comment.ts",
-                        "args": [fromJson(fromJson(outputs.next.body).stdout).id, notification]} | toJson }}
+                    {{ {
+                      "path": vars.commandsDirectory ~ "/resolve-local-project-directory.ts",
+                      "args": [fromJson(fromJson(outputs.next.body).stdout).list, fromJson(fromJson(outputs.next.body).stdout).id]
+                    } | toJson }}
                   timeout: PT5M
-                - id: check-bridge-deadline
-                  type: io.kestra.plugin.core.flow.If
-                  description: Delay the next selection when a dispatched inference may still be running.
-                  condition: >-
-                    {{ ((outputs["sandbox-dispatched"].values.started ?? false) and
-                      (([outputs.sandbox.body ?? "", outputs.sandbox.code ?? 0] | toJson |
-                        jq('if (.[1] == 400 or .[1] == 401 or .[1] == 403 or .[1] == 429) then false
-                          else ((try (.[0] | fromjson | .status) catch "") | . != "completed" and . != "failed") end') | first)))
-                      or ((outputs["work-dispatched"].values.started ?? false) and
-                      (([outputs.work.body ?? "", outputs.work.code ?? 0] | toJson |
-                        jq('if (.[1] == 400 or .[1] == 401 or .[1] == 403 or .[1] == 429) then false
-                          else ((try (.[0] | fromjson | .status) catch "") | . != "completed" and . != "failed") end') | first))) }}
-                  then:
-                    - id: wait-for-bridge
-                      type: io.kestra.plugin.core.flow.Sleep
-                      description: Wait at least one full inference deadline after an unobserved response.
-                      duration: '{{ vars.unobservedWait }}'
+                  options:
+                    timeout:
+                      connectTimeout: PT5S
+                      readIdleTimeout: PT4M55S
+                - id: has-project
+                  type: io.kestra.plugin.core.flow.Switch
+                  description: Continue only when the resolver returns a usable directory.
+                  value: >-
+                    {{ outputs.project.body | toJson | jq('
+                      try (fromjson | .stdout | fromjson) catch null
+                      | if type == "object" and (try (
+                          (keys == ["path"]) and (.path | type) == "string" and (.path | test("\\S"))
+                        ) catch false) then "project"
+                        elif type == "object" and (try (
+                          (keys == ["status"])
+                          and ((.status == "not found") or (.status == "search incomplete"))
+                        ) catch false) then "no-project"
+                        else "error"
+                        end
+                    ') | first }}
+                  cases:
+                    project:
+                      - id: sandbox-dispatched
+                        type: io.kestra.plugin.core.output.OutputValues
+                        description: Record that sandbox preparation may reach the bridge.
+                        values:
+                          started: true
+                      - id: sandbox
+                        type: io.kestra.plugin.core.http.Request
+                        description: Prepare a sandbox in the source repository and return the exact JSON result.
+                        uri: '{{ envs.bridge_url }}/'
+                        method: POST
+                        contentType: application/json
+                        headers:
+                          Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                        body: >-
+                          {{ {
+                            "requestId": execution.id ~ "-sandbox-" ~ uuid(),
+                            "trace": {"name": "agent-workflows.work-sandboxes.sandbox", "observationName": "sandbox", "tags": ["work-sandboxes"], "sessionId": execution.id},
+                            "prompt": "Execute /sandbox with item=" ~ (fromJson(fromJson(outputs.next.body).stdout).id | toJson) ~ ". Return the exact result as bare JSON.",
+                            "directory": fromJson(fromJson(outputs.project.body).stdout).path,
+                            "timeoutMs": vars.inferenceTimeoutMs
+                          } | toJson }}
+                        timeout: PT62M
+                        options:
+                          allowFailed: true
+                          timeout:
+                            connectTimeout: PT5S
+                            readIdleTimeout: PT61M
+                      - id: sandbox-worktree
+                        type: io.kestra.plugin.core.http.Request
+                        description: Verify the returned context belongs to the selected ticket and repository.
+                        uri: '{{ envs.bridge_url }}/scripts'
+                        method: POST
+                        contentType: application/json
+                        headers:
+                          Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                        body: >-
+                          {{ {
+                            "path": vars.commandsDirectory ~ "/resolve-sandbox-worktree.ts",
+                            "args": [outputs.sandbox.body ?? "", fromJson(fromJson(outputs.next.body).stdout).id, fromJson(fromJson(outputs.project.body).stdout).path]
+                          } | toJson }}
+                        timeout: PT5M
+                      - id: has-sandbox
+                        type: io.kestra.plugin.core.flow.Switch
+                        description: Allow delivery only after successful preparation and validation.
+                        value: '{{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).status }}'
+                        cases:
+                          resolved:
+                            - id: work-dispatched
+                              type: io.kestra.plugin.core.output.OutputValues
+                              description: Record that work may reach the bridge.
+                              values:
+                                started: true
+                            - id: work
+                              type: io.kestra.plugin.core.http.Request
+                              description: Deliver the ticket from its worktree with its original sandbox context.
+                              uri: '{{ envs.bridge_url }}/'
+                              method: POST
+                              contentType: application/json
+                              headers:
+                                Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+                              body: >-
+                                {{ {
+                                  "requestId": execution.id ~ "-work-" ~ uuid(),
+                                  "trace": {"name": "agent-workflows.work-sandboxes.work", "observationName": "work", "tags": ["work-sandboxes"], "sessionId": execution.id},
+                                  "prompt": "Execute /work for item " ~ (fromJson(fromJson(outputs.next.body).stdout).id | toJson) ~ " with the following exact sandbox_context: " ~
+                                    (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context_json) ~
+                                    ". Use the normal delivery report and include the teardown outcome. Keep the sandbox_context in the execution outputs.",
+                                  "directory": fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).directory,
+                                  "timeoutMs": vars.inferenceTimeoutMs
+                                } | toJson }}
+                              timeout: PT62M
+                              options:
+                                allowFailed: true
+                                timeout:
+                                  connectTimeout: PT5S
+                                  readIdleTimeout: PT61M
+                            - id: is-success
+                              type: io.kestra.plugin.core.flow.Switch
+                              description: |
+                                This switch classifies the bridge response from stable
+                                inspection and label statuses, tolerating Markdown
+                                escaping and whitespace changes.
+
+                                | Result | Execution |
+                                | --- | --- |
+                                | Success | Inspection was published or completed without findings, and `agent-inspected` was applied to the selected item. Route to `work-sucess`. |
+                                | Partial | A valid result reports unfinished work or inspection. Route to `work-partial` and retain the result for follow-up. |
+                                | Invalid | Required statuses are absent, unknown, or contradictory. Route to `work-error`. |
+                              value: >-
+                                {{ outputs.work | toJson | jq('
+                                  if .code != 200 then "error" else
+                                  (try (.body | fromjson | .text) catch null) |
+                                  try (
+                                    gsub("\\\\[rnt]"; " ") | gsub("[\\\\`*_]"; "") | gsub("\\s+"; " ")
+                                    | . as $text
+                                    | ([scan("\\binspection (?:completed without findings|not attempted|[a-z-]+)\\b")]
+                                      + [scan("\\bRequest [^:]*: *(unobserved)\\b") | .[]])
+                                      | unique as $inspection
+                                    | ([$text | scan("\\bagent-inspected (?:not applied|[a-z-]+)\\b")]
+                                      + [$text | scan("\\bItem [^:]*: *(unobserved)\\b") | .[]])
+                                      | unique as $labelStatus
+                                    | if ($inspection | length) != 1 or ($labelStatus | length) != 1
+                                      or (["inspection published", "inspection completed without findings", "inspection incomplete", "inspection failed", "inspection not attempted", "unobserved"]
+                                        | index($inspection[0])) == null
+                                      or (["agent-inspected applied", "agent-inspected not applied", "unobserved"]
+                                        | index($labelStatus[0])) == null then "error"
+                                      elif (["inspection published", "inspection completed without findings"]
+                                        | index($inspection[0])) != null
+                                        and $labelStatus[0] == "agent-inspected applied" then "success"
+                                      else "partial"
+                                      end
+                                  ) catch "error"
+                                  end
+                                ') | first }}
+                              cases:
+                                error:
+                                  - id: work-error
+                                    type: io.kestra.plugin.core.execution.Fail
+                                    description: |
+                                      This task records an invalid `/work` response
+                                      for the selected item. The enclosing `start`
+                                      block lets the loop continue after the delay.
+
+                                      | Step | Execution |
+                                      | --- | --- |
+                                      | 1. Fail | Reject missing, unknown, or contradictory inspection statuses. |
+                                      | 2. Diagnose | Include the received text in the error, then continue to `sleep`. |
+                                    errorMessage: |-
+                                      Failed or invalid /work response (HTTP {{ outputs.work.code }}): expected HTTP 200 and recognized, consistent inspection and label statuses. Received response:
+                                      {{ outputs.work.body }}
+                                partial:
+                                  - id: work-partial
+                                    type: io.kestra.plugin.core.log.Log
+                                    description: |
+                                      This task records a valid but incomplete
+                                      `/work` result. The item is not reported as
+                                      completed unless inspection succeeded and
+                                      `agent-inspected` was applied.
+
+                                      | Step | Execution |
+                                      | --- | --- |
+                                      | 1. Record | Include the bridge's returned result in the task log for follow-up. |
+                                      | 2. Continue | Allow `sleep` and later cycles to run. |
+                                    level: WARN
+                                    message: |-
+                                      Work did not complete successfully. Received response:
+                                      {{ fromJson(outputs['work'].body).text }}
+                                success:
+                                  - id: work-sucess
+                                    type: io.kestra.plugin.core.log.Log
+                                    description: |
+                                      This task records a completed item only after
+                                      the inspection result confirms that inspection
+                                      was published or completed without findings and
+                                      `agent-inspected` was applied.
+
+                                      | Step | Execution |
+                                      | --- | --- |
+                                      | 1. Log | Record the successful inspection result for the selected item. |
+                                      | 2. Continue | Run `sleep` before selecting another item. |
+                                    message: Work completed successfully; inspection completed and agent-inspected was applied to the selected item.
+                        defaults:
+                          - id: sandbox-error
+                            type: io.kestra.plugin.core.execution.Fail
+                            description: Report the preparation or validation failure and skip delivery.
+                            errorMessage: 'Sandbox failed at {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).stage }}: {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).reason }}'
+                    no-project:
+                      - id: project-required
+                        type: io.kestra.plugin.core.execution.Fail
+                        description: Report an unresolved project and proceed to notification.
+                        errorMessage: 'Project resolution returned {{ fromJson(fromJson(outputs.project.body).stdout).status }}.'
+                    error:
+                      - id: project-error
+                        type: io.kestra.plugin.core.execution.Fail
+                        description: Reject a malformed resolver result.
+                        errorMessage: Invalid repository resolution response.
               no-item:
                 - id: no-item
                   type: io.kestra.plugin.core.output.OutputValues
@@ -362,6 +304,50 @@ tasks:
                   type: io.kestra.plugin.core.execution.Fail
                   description: Reject a malformed selector response before starting deliveries.
                   errorMessage: Invalid selection response.
+      - id: notify
+        type: io.kestra.plugin.core.http.Request
+        description: Publish this attempt's result to the corresponding ticket.
+        allowFailure: true
+        uri: '{{ envs.bridge_url }}/scripts'
+        method: POST
+        contentType: application/json
+        headers:
+          Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
+        body: >-
+          {% set ticket = ((outputs.next.body ?? "") | toJson | jq('
+            try (fromjson | .stdout | fromjson) catch null
+            | if type == "object" and (try (
+                [.name, .id, .url, .list] | all(type == "string" and test("\\S"))
+              ) catch false) then .id else "" end
+          ') | first) %}
+          {% set notification = ({
+            "delivery": outputs.work.body ?? "",
+            "workDispatched": outputs["work-dispatched"].values.started ?? false,
+            "sandboxValidation": outputs["sandbox-worktree"].body ?? "",
+            "sandboxDispatched": outputs["sandbox-dispatched"].values.started ?? false,
+            "project": outputs.project.body ?? ""
+          } | toJson | jq('
+            def scriptResult: try (fromjson | .stdout | fromjson) catch null;
+            (try (.delivery | fromjson | .text) catch null) as $delivery
+            | (.sandboxValidation | scriptResult) as $sandbox
+            | (.project | scriptResult) as $project
+            | if ($delivery | type) == "string" and ($delivery | length) > 0 then $delivery
+              elif .workDispatched then
+                "Delivery result and sandbox teardown are unobserved. See the Kestra execution for details."
+              elif $sandbox.status == "failed" then
+                "Sandbox preparation failed at " + $sandbox.stage + ": " + $sandbox.reason
+              elif $sandbox.status == "resolved" then
+                "Sandbox prepared but delivery did not start. See the Kestra execution for details."
+              elif .sandboxDispatched then
+                "Sandbox preparation result is unobserved. See the Kestra execution for details."
+              elif ($project.status | type) == "string" then
+                "Project resolution returned " + $project.status + "."
+              else "Project resolution did not return a usable directory. See the Kestra execution for details."
+              end
+          ') | first) %}
+          {{ {"path": vars.commandsDirectory ~ "/publish-item-comment.ts",
+              "args": [ticket, notification]} | toJson }}
+        timeout: PT5M
       - id: sleep
         type: io.kestra.plugin.core.flow.Sleep
         description: Wait after the current attempt finishes.
