@@ -81,7 +81,8 @@ if (name === 'linear') {
     save();
       output({ number: 7, title: 'A task', state: state.merged ? 'closed' : 'open',
       merged: state.merged, draft: false, mergeable: !state.blocked, head: { ref: 'feature', sha },
-      base: { ref: 'main' }, body: '', html_url: 'https://github.com/acme/repo/pull/7' });
+      base: { ref: 'main' }, body: '', html_url: 'https://github.com/acme/repo/pull/7',
+      mergeable_state: state.conflict ? 'dirty' : undefined });
   }
 } else if (name === 'glab') {
   if (args[0] === 'mr' && args[1] === 'merge') {
@@ -96,7 +97,7 @@ if (name === 'linear') {
     output({ iid: 7, title: 'A task', state: state.merged ? 'merged' : 'opened',
       draft: false, source_branch: 'feature', sha, target_branch: 'main',
       description: '', web_url: 'https://gitlab.example/acme/repo/-/merge_requests/7',
-      detailed_merge_status: state.blocked ? 'conflict' : 'mergeable' });
+      detailed_merge_status: state.conflict ? 'conflict' : state.blocked ? 'not_approved' : 'mergeable' });
   } else process.exit(3);
 } else process.exit(3);
 `;
@@ -193,6 +194,31 @@ test('done skips merge for an already merged request', () => {
     assert.equal(result.value.status, 'complete', JSON.stringify(result));
     assert.equal(f.state().mergeCalls, 0);
     assert.equal(f.state().itemUpdates, 1);
+  } finally { f.cleanup(); }
+});
+
+test('done hands confirmed GitHub and GitLab conflicts back with the exact request', () => {
+  for (const provider of ['github', 'gitlab'] as const) {
+    const f = fixture({ conflict: true, blocked: true }, provider);
+    try {
+      const { value } = f.run();
+      assert.equal(value.status, 'conflict', JSON.stringify(value));
+      assert.equal(value.recovery.request_id, 7);
+      assert.equal(value.recovery.head_sha, 'head-1');
+      assert.equal(value.recovery.source_branch, 'feature');
+      assert.equal(value.recovery.target_branch, 'main');
+      assert.equal(f.state().mergeCalls, 0);
+      assert.equal(f.state().itemUpdates, 0);
+    } finally { f.cleanup(); }
+  }
+});
+
+test('done reports a GitLab approval blocker without entering conflict recovery', () => {
+  const f = fixture({ blocked: true }, 'gitlab');
+  try {
+    const { value } = f.run();
+    assert.equal(value.status, 'stopped');
+    assert.match(value.reason, /not_approved/);
   } finally { f.cleanup(); }
 });
 

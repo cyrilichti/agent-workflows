@@ -14,9 +14,10 @@ import * as clickupStatus from '../providers/clickup/done.ts';
 const itemAdapters = { linear: linearStatus, clickup: clickupStatus };
 
 type DoneResult = {
-  status: 'complete' | 'stopped' | 'partial';
+  status: 'complete' | 'stopped' | 'partial' | 'conflict';
   request: { id?: number; repository?: string; state: string };
   item: { id?: string; status: string };
+  recovery?: DeliveryRequest & { item_id: string };
   stage?: string;
   reason?: string;
   remaining?: string;
@@ -69,7 +70,8 @@ export function completeDone(root: string, reference = '', query = ''): DoneResu
       throw new Error('The linked request identity or delivery state is incomplete.');
     }
     const delivery = request.delivery_state;
-    if (request.state === 'open' && delivery.merge_status !== 'mergeable') {
+    const conflict = request.state === 'open' && delivery.merge_status === 'conflict';
+    if (request.state === 'open' && delivery.merge_status !== 'mergeable' && !conflict) {
       throw new Error(`Request is ${delivery.merge_status}: ${delivery.blocker ?? 'no provider reason'}.`);
     }
     stage = 'resolve_item_status';
@@ -85,6 +87,9 @@ export function completeDone(root: string, reference = '', query = ''): DoneResu
       throw new Error('Item CLI reference is unavailable.');
     }
     const alreadyDone = statusResolution.current_status.id === target.id;
+    if (conflict) {
+      return { ...result, status: 'conflict', recovery: { ...request, item_id: item.id } };
+    }
     if (request.state === 'open') {
       stage = 'recheck_request';
       const current = readDelivery(context, request.request_id);

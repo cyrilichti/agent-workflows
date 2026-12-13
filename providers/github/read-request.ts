@@ -55,7 +55,9 @@ export function readRequest(repository: GitHubRepository, requestId: number, fie
   if (fields === 'delivery_state') {
     return { ...request, delivery_state: {
       head_sha: pull.head.sha, state: request.state, draft: request.draft,
-      merge_status: pull.merged ? 'merged' : pull.mergeable === false ? 'blocked' :
+      merge_status: pull.merged ? 'merged' :
+        pull.mergeable === false && pull.mergeable_state === 'dirty' ? 'conflict' :
+        pull.mergeable === false ? 'blocked' :
         pull.mergeable === true ? 'mergeable' : 'unknown',
       blocker: pull.mergeable_state,
     } };

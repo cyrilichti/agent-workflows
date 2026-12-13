@@ -58,6 +58,7 @@ export function readRequest(repository: GitLabRepository, requestId: number, fie
     return { ...result, delivery_state: {
       head_sha: request.sha, state: result.state, draft: result.draft,
       merge_status: request.state === 'merged' ? 'merged' :
+        request.detailed_merge_status === 'conflict' ? 'conflict' :
         request.detailed_merge_status === 'mergeable' ? 'mergeable' : 'unknown',
       blocker: request.detailed_merge_status,
     } };
