@@ -14,3 +14,16 @@ builds the backlink comment, reads `item.provider`, and calls `addBacklink` from
 the selected provider's `add-request-backlink.ts` module.
 
 Source: project convention stated by the user on 2026-11-29.
+
+## Command invocations in skills
+
+Put every executable command a skill asks the agent to run in a fenced code
+block with the appropriate language tag. Identify the working directory when
+it matters, and show the arguments and input with the command. Keep explanation
+and recovery decisions in the surrounding prose. Apply this format to commands
+in every language and to both normal and recovery steps.
+
+See the [feedback recording procedure](../../skills/feedback/references/record.md)
+for shell commands and a Node command with JSON input.
+
+Source: project convention clarified by the user on 2026-12-13.
