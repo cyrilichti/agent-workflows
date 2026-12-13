@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -78,8 +78,15 @@ if (name === 'transition-item-status.ts') {
 }
 `;
 
-function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'work-new-'));
+function fixture(sandboxTicket?: string) {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'work-new-')));
+  const root = sandboxTicket ? join(parent, 'project') : parent;
+  if (sandboxTicket) {
+    mkdirSync(root);
+    writeFileSync(join(parent, '.sandbox-owner.json'), JSON.stringify({
+      root: parent, item_id: sandboxTicket, repositories: [{ worktree: root }],
+    }));
+  }
   const commands = join(root, 'commands');
   const bin = join(root, 'bin');
   mkdirSync(commands);
@@ -127,7 +134,7 @@ function fixture() {
       }
     },
     cleanup() {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(parent, { recursive: true, force: true });
     },
   };
 }
@@ -279,4 +286,26 @@ test('work-new stops before branch creation when the base remains dirty', () => 
   } finally {
     f.cleanup();
   }
+});
+
+test('sandbox tickets with the same plan name allocate distinct branches', () => {
+  const branches = ['ITEM-1', 'ITEM-2'].map(id => {
+    const f = fixture(id);
+    try {
+      const result = f.run({}, id);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      const { branch } = JSON.parse(result.stdout);
+      assert.match(branch, /^fix\/reparer-le-plan-[a-f0-9]{20}$/);
+      return branch;
+    } finally { f.cleanup(); }
+  });
+  assert.equal(new Set(branches).size, 2);
+});
+
+test('a sandbox for another ticket stops before changing ticket status', () => {
+  const f = fixture('ITEM-2');
+  try {
+    assert.equal(f.run().status, 1);
+    assert.deepEqual(f.commandCalls(), []);
+  } finally { f.cleanup(); }
 });

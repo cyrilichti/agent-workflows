@@ -10,6 +10,10 @@ test('GitLab reader normalizes one merge request snapshot', (t) => {
   const oldPath = process.env.PATH;
   t.after(() => { process.env.PATH = oldPath; rmSync(bin, { recursive: true, force: true }); });
   writeFileSync(join(bin, 'glab'), `#!/usr/bin/env node
+if (process.argv.at(-1).includes('/notes?sort=desc&order_by=created_at')) {
+  process.stdout.write(JSON.stringify([{body: 'System note', system: true}, {body: 'Published plan'}]));
+  process.exit(0);
+}
 process.stdout.write(JSON.stringify({
   iid: 8, title: 'Fix CTA', state: 'opened', work_in_progress: true,
   source_branch: 'fix/cta', sha: 'def', target_branch: 'main',
@@ -23,6 +27,10 @@ process.stdout.write(JSON.stringify({
   assert.equal(result.state, 'open');
   assert.equal(result.body, '');
   assert.equal(result.draft, true);
+  const withComments = readRequest({ host: 'gitlab.example', path: 'acme/repo',
+    url: 'https://gitlab.example/acme/repo' }, 8, 'plan_comments');
+  assert.ok('plan_comments' in withComments);
+  assert.deepEqual(withComments.plan_comments, ['Published plan']);
 });
 
 test('GitLab review snapshot uses latest diff version SHAs', (t) => {

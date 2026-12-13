@@ -21,7 +21,8 @@ JSON
 ```
 
 The command skips a push when the request already has the local head and
-skips request updates that have already taken effect.
+skips request updates that have already taken effect. After publication it
+resolves the original review threads for completed corrective todos.
 
 If Git rejects the push, inspect the local branch and the published request.
 When delivery evidence confirms that the intended work is already on the

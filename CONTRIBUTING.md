@@ -41,7 +41,7 @@ A delivery skill contribution normally includes:
 Describe when to use the skill in `SKILL.md` and link to detailed procedures in
 `references/` where they apply. Add `agents/openai.yaml` when the skill needs a
 display name, short description, or default prompt in compatible OpenAI/Codex
-clients. Specialist profiles live in `skills/specialist/references/agents/`.
+clients. Specialist profiles live in `skills/specialist/references/`.
 
 When the skill belongs in the main routing table, also update:
 

@@ -22,7 +22,10 @@ Follow the `work_mode` case.
 
 #### `new`
 
-Run from this file's directory with the project-relative plan path:
+Use the plan's H1 as `<plan name>`. For `<plan objective>`, take the statement
+of what must be achieved from `## Objective` or `## Objective and Problem`,
+whichever the plan uses. Run from this file's directory with the project-relative
+plan path:
 
 ```sh
 node ../../../commands/work-new.ts "<item ID>" "<plan name>" "<plan objective>" "<plan path>"
@@ -70,12 +73,23 @@ with:
 task_context: complete numbered todo list from the current plan
 ```
 
+#### Select Guidelines Before the Todo Loop
+
+When the command first returns a `todo`, load `../../guidelines/SKILL.md` unless
+it is already active. For new work, run `find` once for the remaining todos and
+their affected components, including corrective todos. Retain the selected
+guidelines and all checked components, including those with no matches.
+
+On resume, reuse the selection and checked components if both are available.
+Otherwise, rebuild them with `find` for the remaining plan.
+
 #### Execute Each Todo
 
 For each returned `todo`:
 
-1. If `../../guidelines/SKILL.md` is available, load it unless it is already
-   active and apply `find` to the current todo and its affected component.
+1. If the todo touches unchecked components, run `find` only for those
+   components and update the selection and checked components. Apply the
+   selected guidelines relevant to the todo.
 2. Implement and validate only that todo.
 3. Inspect `git status --short` and remove only untracked temporary files you
    generated for this todo or its validation.

@@ -6,7 +6,7 @@ import * as gitlab from '../providers/gitlab/read-request.ts';
 import { resolveConfiguredProvider } from './resolve-item-provider.ts';
 import { resolveVersionRepository } from './resolve-version-repository.ts';
 import type { GitHubRepository, GitLabRepository } from './resolve-version-repository.ts';
-export type ReadFields = 'review_snapshot' | 'delivery_state';
+export type ReadFields = 'review_snapshot' | 'delivery_state' | 'plan_comments';
 
 export function readVersionRequest(
   provider: 'github' | 'gitlab',

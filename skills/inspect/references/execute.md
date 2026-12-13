@@ -31,7 +31,7 @@ From this file's directory, read only the files below that are not already
 active. Omit active paths from the `cat` command; skip it when none remain:
 
 ```sh
-cat ../../specialist/references/agents/reviewer.md
+cat ../../specialist/references/reviewer.md
 ```
 
 Activate the reviewer profile.

@@ -132,14 +132,45 @@ test('resumed work reads the local plan and resolves its existing request', asyn
   assert.deepEqual(ready.delivery_context.request, request);
 });
 
-test('resumed work stops for a missing plan or missing backlink reference', async (t) => {
+test('resumed work requires the backlink reference before fetching a plan', async (t) => {
   const root = createFixture(t);
   const official = createItem();
   official.request_backlinks = ['https://github.com/acme/repo/pull/7'];
   await assert.rejects(prepareDeliveryContext(root, 'linear', official), /plan reference/i);
+});
+
+test('resumed work prefers the request description, then plan comments, then the ticket plan', async (t) => {
+  const root = createFixture(t);
+  const reference = 'plans/cta.plan.md';
+  const official = createItem();
+  const url = 'https://github.com/acme/repo/pull/7';
+  official.request_backlinks = [url];
   official.comments.push({
-    id: 'b',
-    body: 'Draft PR: https://github.com/acme/repo/pull/7\nAgent-Workflows-Plan: plans/missing.plan.md',
+    id: 'backlink',
+    body: `Draft PR: ${url}\nAgent-Workflows-Plan: ${reference}`,
   });
-  await assert.rejects(prepareDeliveryContext(root, 'linear', official), /ENOENT/);
+  const published = plan.replace('○', '✓');
+  const commented = plan.replace('○', '◐');
+  const request = {
+    request_id: 7, source_branch: 'fix/cta', state: 'open', kind: 'pull_request' as const,
+    url, target_branch: 'main', draft: false, title: 'Fix CTA', body: published, head_sha: 'abc',
+  };
+  mkdirSync(join(root, 'plans'));
+  writeFileSync(join(root, reference), plan);
+  const result = await prepareDeliveryContext(root, 'linear', official, '2026-10-27', (_backlinks, fields) => {
+    assert.equal(fields, undefined);
+    return request;
+  });
+  assert.equal(result.delivery_context.branch, 'fix/cta');
+  assert.equal(readFileSync(join(root, reference), 'utf8'), published);
+
+  await prepareDeliveryContext(root, 'linear', official, '2026-10-27', (_backlinks, fields) => ({
+    ...request, body: 'Pull request summary',
+    ...(fields === 'plan_comments' ? { plan_comments: ['A review remark', 'Agent-Workflows-Approved-Plan:\n\n' + commented] } : {}),
+  }));
+  assert.equal(readFileSync(join(root, reference), 'utf8'), commented);
+
+  rmSync(join(root, reference));
+  await prepareDeliveryContext(root, 'linear', official, '2026-10-27', () => ({ ...request, body: '' }));
+  assert.equal(readFileSync(join(root, reference), 'utf8'), plan);
 });

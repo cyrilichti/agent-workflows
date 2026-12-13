@@ -62,6 +62,11 @@ export function readRequest(repository: GitLabRepository, requestId: number, fie
       blocker: request.detailed_merge_status,
     } };
   }
+  if (fields === 'plan_comments') {
+    const notes = pages(repository, `${path}/notes?sort=desc&order_by=created_at`) as
+      { body?: string; system?: boolean }[];
+    return { ...result, plan_comments: notes.filter(note => !note.system).map(note => note.body ?? '') };
+  }
   const versions = pages(repository, `${path}/versions`) as Version[];
   const latest = versions[0];
   if (!latest || latest.head_commit_sha !== request.sha || !latest.base_commit_sha ||

@@ -62,7 +62,7 @@ export default defineConfig({
             { label: '/ready', slug: 'skills/ready' },
             { label: '/inspect', slug: 'skills/inspect' },
             { label: '/done', slug: 'skills/done' },
-            { label: 'Conversation', slug: 'skills/conversation' },
+            { label: '/conversation', slug: 'skills/conversation' },
           ],
         },
         {
@@ -71,6 +71,7 @@ export default defineConfig({
             { label: 'Overview', slug: 'orchestration' },
             { label: 'Explore', slug: 'orchestration/explore' },
             { label: 'Work', slug: 'orchestration/work' },
+            { label: 'Work Sandboxes', slug: 'orchestration/work-sandboxes' },
             { label: 'Clean', slug: 'orchestration/cleanup' },
             { label: 'Conversation', slug: 'orchestration/conversation' },
           ],

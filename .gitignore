@@ -20,6 +20,7 @@ skills/*
 !skills/done/
 !skills/specialist/
 !skills/guidelines/
+!skills/feedback/
 !skills/conversation/
 
 # Local Docker configuration and credentials
