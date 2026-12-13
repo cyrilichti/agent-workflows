@@ -8,8 +8,10 @@ description: |
   | --- | --- |
   | Select | Select the oldest eligible ticket using the same selector as work. |
   | Resolve | Look up the selected ticket's local repository. |
-  | Deliver | Prepare and run the selected delivery in its own worktree. |
-  | Finish | Notify the ticket, then wait before selecting again. |
+  | Prepare | Run `/sandbox` and verify that the worktree belongs to the selected ticket and repository. |
+  | Deliver | Run `/work` in the verified worktree and report the terminal delivery and teardown results. |
+  | Notify | Publish the available result or failure to the selected ticket, if any. |
+  | Wait | Sleep for `intervalSeconds` before selecting again, including after a missing bridge response. |
 variables:
   commandsDirectory: commands
   inferenceTimeoutMs: 3600000
@@ -18,7 +20,7 @@ inputs:
     type: INT
     min: 1
     defaults: 300
-    description: Delay after the current attempt finishes.
+    description: Delay after the current cycle finishes.
 tasks:
   - id: loop
     type: io.kestra.plugin.core.flow.LoopUntil
@@ -29,7 +31,7 @@ tasks:
     tasks:
       - id: start
         type: io.kestra.plugin.core.flow.AllowFailure
-        description: Run one polling cycle and let the next delay run after a failure.
+        description: Select and process one ticket at most, then proceed to notification even if processing fails.
         tasks:
           - id: next
             type: io.kestra.plugin.core.http.Request
@@ -65,7 +67,7 @@ tasks:
               | Result | Execution |
               | --- | --- |
               | Item | Nonblank `name`, `id`, `url`, and `list` route to `project`. |
-              | No item | Exactly `{"status":"no eligible item"}` ends the attempt silently; skip repository resolution and sandbox preparation. |
+              | No item | Exactly `{"status":"no eligible item"}` skips repository resolution and sandbox preparation. |
               | Invalid | Any malformed or unexpected response routes to `next-error`. |
             value: >-
               {{ outputs.next.body | toJson | jq('
@@ -120,7 +122,12 @@ tasks:
                     project:
                       - id: prepare-sandbox
                         type: io.kestra.plugin.core.flow.Sequential
-                        description: Prepare the sandbox and verify its worktree before delivery.
+                        description: |
+                          | Step | Execution |
+                          | --- | --- |
+                          | Prepare | Run `/sandbox` in the resolved repository. |
+                          | Verify | Check the sandbox context for the selected ticket and repository, then return the verified worktree. |
+                          | Fail | If preparation or verification fails, skip delivery and report the failure through `notify`. |
                         tasks:
                           - id: sandbox
                             type: io.kestra.plugin.core.http.Request
@@ -165,7 +172,11 @@ tasks:
                             errorMessage: 'Sandbox failed at {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).stage }}: {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).reason }}'
                       - id: work
                         type: io.kestra.plugin.core.http.Request
-                        description: Deliver the ticket from its worktree with its original sandbox context.
+                        description: |
+                          Deliver the ticket from the verified worktree through
+                          `/ready` and `/inspect`. Carry the original sandbox
+                          context through corrective work and terminal teardown,
+                          and report the teardown outcome with the delivery result.
                         uri: '{{ envs.bridge_url }}/'
                         method: POST
                         contentType: application/json
@@ -237,7 +248,7 @@ tasks:
                                 | Step | Execution |
                                 | --- | --- |
                                 | 1. Fail | Reject missing, unknown, or contradictory inspection statuses. |
-                                | 2. Diagnose | Include the received text in the error, then continue to `sleep`. |
+                                | 2. Diagnose | Include the received text in the error, then proceed to notification. |
                               errorMessage: |-
                                 Failed or invalid /work response (HTTP {{ outputs.work.code }}): expected HTTP 200 and recognized, consistent inspection and label statuses. Received response:
                                 {{ outputs.work.body }}
@@ -253,7 +264,7 @@ tasks:
                                 | Step | Execution |
                                 | --- | --- |
                                 | 1. Record | Include the bridge's returned result in the task log for follow-up. |
-                                | 2. Continue | Allow `sleep` and later cycles to run. |
+                                | 2. Continue | Notify the selected ticket of the incomplete result. |
                               level: WARN
                               message: |-
                                 Work did not complete successfully. Received response:
@@ -270,7 +281,7 @@ tasks:
                                 | Step | Execution |
                                 | --- | --- |
                                 | 1. Log | Record the successful inspection result for the selected item. |
-                                | 2. Continue | Run `sleep` before selecting another item. |
+                                | 2. Continue | Notify the selected ticket of the completed result. |
                               message: Work completed successfully; inspection completed and agent-inspected was applied to the selected item.
                     no-project:
                       - id: project-required
@@ -294,7 +305,10 @@ tasks:
                   errorMessage: Invalid selection response.
       - id: notify
         type: io.kestra.plugin.core.http.Request
-        description: Publish this attempt's result to the corresponding ticket.
+        description: |
+          Publish the current cycle's result or failure on the selected ticket.
+          With no valid selection, the publisher skips the comment. If
+          notification fails, the loop still proceeds to `sleep`.
         allowFailure: true
         uri: '{{ envs.bridge_url }}/scripts'
         method: POST
@@ -340,5 +354,5 @@ tasks:
         timeout: PT5M
       - id: sleep
         type: io.kestra.plugin.core.flow.Sleep
-        description: Wait after the current attempt finishes.
+        description: Wait for `intervalSeconds` before the next selection, regardless of the cycle outcome.
         duration: "PT{{ inputs.intervalSeconds }}S"
