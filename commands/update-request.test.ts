@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { appendCorrectiveTodos } from './work-todo-plan.ts';
 
 const plan = '# Fix CTA\n\n## Steps\n\n1. ✓ Fix color\n\n## Validation\n\n- [x] Run tests\n';
 const gitCli = `#!/usr/bin/env node
@@ -41,7 +42,23 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const file = process.env.TEST_REQUEST_STATE;
 const state = JSON.parse(readFileSync(file, 'utf8'));
-if (args[0] === 'api' && args.includes('PATCH')) {
+if (args[0] === 'api' && args.includes('PUT') && args.at(-1).includes('/reviews/')) {
+  const id = Number(args.at(-1).split('/').at(-1));
+  if (state.draft || state.head.sha !== 'def') process.exit(3);
+  const review = state.test_reviews.find(entry => entry.id === id);
+  state.test_resolution_attempts ??= [];
+  state.test_resolution_attempts.push(id);
+  if (Number(process.env.TEST_FAIL_RESOLUTION) === id) {
+    writeFileSync(file, JSON.stringify(state));
+    process.exit(1);
+  }
+  Object.assign(review, JSON.parse(readFileSync(0, 'utf8')));
+  writeFileSync(file, JSON.stringify(state));
+  process.stdout.write(JSON.stringify(review));
+} else if (args[0] === 'api' && args.includes('--slurp')) {
+  const entries = args.at(-1).endsWith('/reviews?per_page=100') ? state.test_reviews : [];
+  process.stdout.write(JSON.stringify([entries]));
+} else if (args[0] === 'api' && args.includes('PATCH')) {
   Object.assign(state, JSON.parse(readFileSync(0, 'utf8')));
   writeFileSync(file, JSON.stringify(state));
 } else if (args[0] === 'api') {
@@ -104,7 +121,7 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
     'https://gitlab.example/acme/group/repo';
   const request = versionProvider === 'github' ? {
     number: 7, title: 'Draft: Fix CTA', state: 'open', merged: false, draft: true,
-    head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main' }, body: '',
+    head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main', sha: 'base' }, body: '',
     html_url: `${remote}/pull/7`,
   } : {
     iid: 7, title: 'Draft: Fix CTA', state: 'opened', draft: true,
@@ -124,6 +141,12 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
           encoding: 'utf8' });
     },
     state() { return JSON.parse(readFileSync(join(root, 'request.json'), 'utf8')); },
+    seedReviews(bodies: string[]) {
+      const file = join(root, 'request.json');
+      const state = JSON.parse(readFileSync(file, 'utf8'));
+      state.test_reviews = bodies.map((body, index) => ({ id: index + 10, body }));
+      writeFileSync(file, JSON.stringify(state));
+    },
     planPath: join(root, 'plans/cta.plan.md'),
   };
 }
@@ -239,4 +262,40 @@ test('resumes promotion after the description update succeeded', (t) => {
   assert.equal(resumed.status, 0, resumed.stdout);
   assert.equal(f.state().body, plan);
   assert.equal(f.state().draft, false);
+});
+
+test('resolves only published corrections and resumes after partial success', (t) => {
+  const f = fixture(t);
+  const findings = ['RF-001', 'RF-002', 'RF-003'].map(id => ({
+    id, workflow: 'inspect' as const, head_sha: 'abc',
+    finding: `<!-- agent-workflows-finding id="${id}" head="abc" -->\n\nSeverity: blocking`,
+    todo: `Fix ${id}`,
+  }));
+  f.seedReviews(findings.map(({ finding }) => finding));
+  const pending = appendCorrectiveTodos(plan, findings);
+  writeFileSync(f.planPath, pending);
+  const settings = { TEST_LOCAL_HEAD: 'def' };
+  const unfinished = f.run({}, settings);
+  assert.equal(JSON.parse(unfinished.stdout).stage, 'check_plan');
+  assert.equal(f.state().test_resolution_attempts, undefined);
+
+  writeFileSync(f.planPath, pending.replace('2. ○', '2. ✓').replace('3. ○', '3. ✓')
+    .replace('4. ○', '4. ⊘'));
+  const failedPush = f.run({}, { ...settings, TEST_REJECT_PUSH: '1' });
+  assert.equal(JSON.parse(failedPush.stdout).stage, 'push');
+  assert.equal(f.state().test_resolution_attempts, undefined);
+
+  const partial = f.run({}, { ...settings, TEST_FAIL_RESOLUTION: '11' });
+  assert.equal(JSON.parse(partial.stdout).stage, 'resolve_findings');
+  assert.match(JSON.parse(partial.stdout).reason, /Finding RF-002 \(abc\)/);
+  assert.deepEqual(f.state().test_resolution_attempts, [10, 11]);
+
+  const resumed = f.run({}, settings);
+  assert.equal(resumed.status, 0, resumed.stdout);
+  assert.equal(JSON.parse(resumed.stdout).status, 'promoted');
+  const state = f.state();
+  assert.deepEqual(state.test_resolution_attempts, [10, 11, 11]);
+  assert.match(state.test_reviews[0].body, /Resolved/);
+  assert.match(state.test_reviews[1].body, /Resolved/);
+  assert.equal(state.test_reviews[2].body, findings[2]!.finding);
 });

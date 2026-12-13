@@ -84,7 +84,7 @@ export type CompletedFinding = {
 };
 
 export function completedReviewFindings(content: string): CompletedFinding[] {
-  const { todos, lines, stepsEnd } = parsePlan(content);
+  const { todos, lines, stepsEnd } = parsePlan(content.replaceAll('\r\n', '\n'));
   return todos.flatMap((todo, index) => {
     if (todo.state !== 'completed') return [];
     const block = lines.slice(todo.line + 1, todos[index + 1]?.line ?? stepsEnd);

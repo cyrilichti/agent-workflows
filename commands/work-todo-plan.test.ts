@@ -14,6 +14,8 @@ test('recovers completed review findings and their exact source from the saved p
   const completed = completeTodo(selectNextTodo(pending).content, 2);
   assert.deepEqual(completedReviewFindings(completed),
     [{ id: 'RF-001', head_sha: 'abc', source_review: '123' }]);
+  assert.deepEqual(completedReviewFindings(completed.replaceAll('\n', '\r\n')),
+    [{ id: 'RF-001', head_sha: 'abc', source_review: '123' }]);
   assert.deepEqual(completedReviewFindings(completed.replace('4. ○ ', '4. ✓ ')),
     [{ id: 'RF-001', head_sha: 'abc', source_review: '123' }]);
 });

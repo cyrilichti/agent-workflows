@@ -10,6 +10,10 @@ import { resolveReviewFinding as resolveGitHubFinding } from '../providers/githu
 import { resolveReviewFinding as resolveGitLabFinding } from '../providers/gitlab/resolve-review-finding.ts';
 
 type Request = ReturnType<typeof resolveRequestForProject>;
+type RequestWithReviewActivity = Request & {
+  review_activity?: Parameters<typeof resolveGitHubFinding>[2] |
+    Parameters<typeof resolveGitLabFinding>[2];
+};
 type Context = {
   plan: string;
   item: unknown;
@@ -129,15 +133,16 @@ function updateRequest(context: Context) {
     const requestUrl = request.url;
     for (const finding of findings) {
       try {
-        const observed = resolveRequestForProject(root, context.request.request_id, [],
-          branch, 'review_snapshot');
+        const observed: RequestWithReviewActivity = resolveRequestForProject(root,
+          context.request.request_id, [], branch, 'review_snapshot');
         if (observed.head_sha !== expectedHead || observed.url !== requestUrl || observed.draft) {
           throw new Error('The published request changed before finding resolution.');
         }
-        if (observed.kind === 'pull_request' && observed.review_activity) {
-          resolveGitHubFinding(observed.url, observed.request_id, observed.review_activity, finding);
-        } else if (observed.kind === 'merge_request' && observed.review_activity) {
-          resolveGitLabFinding(observed.url, observed.request_id, observed.review_activity, finding);
+        const activity = observed.review_activity;
+        if (observed.kind === 'pull_request' && activity && 'comments' in activity) {
+          resolveGitHubFinding(observed.url, observed.request_id, activity, finding);
+        } else if (observed.kind === 'merge_request' && activity && 'discussions' in activity) {
+          resolveGitLabFinding(observed.url, observed.request_id, activity, finding);
         } else {
           throw new Error('Request review activity is unavailable.');
         }

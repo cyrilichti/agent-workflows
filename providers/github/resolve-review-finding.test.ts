@@ -63,3 +63,13 @@ test('adds a linked status for a human comment without a review thread', () => {
   resolveReviewFinding(url, 7, activity, human, () => [], write);
   assert.equal(mutations, 1);
 });
+
+test('rejects a thread mutation whose response still reports it open', () => {
+  const thread = { id: 'thread-1', isResolved: false, comments: { nodes: [{ id: 'root' }] } };
+  const activity = {
+    comments: [{ id: 1, node_id: 'root', body: marker }], reviews: [], issue_comments: [],
+  };
+  assert.throws(() => resolveReviewFinding(url, 7, activity, finding, () => [thread],
+    () => ({ data: { resolveReviewThread: { thread } } })),
+  /did not confirm thread resolution/);
+});

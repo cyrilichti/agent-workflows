@@ -10,6 +10,7 @@ inspection.
 ## Terminal Outcomes
 
 - Promoted: the request contains the complete local plan and is marked ready.
-  The delivery context carries the observed published request to `/inspect`.
+  The visible resolutions for completed review findings are confirmed before
+  the delivery context carries the observed published request to `/inspect`.
 - Stopped: a failure that could not be recovered is reported with the observed
   state and the remaining action or decision.
