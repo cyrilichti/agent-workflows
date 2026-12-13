@@ -97,7 +97,7 @@ the loop. Start multiple Kestra executions to run deliveries in parallel.
     <tr>
       <td>4</td>
       <th scope="row">Prepare and verify the sandbox</th>
-      <td>The <code>prepare-sandbox</code> step calls <code>/sandbox</code> in the resolved repository and checks that the returned context and worktree belong to the selected ticket and repository. Preparation creates a worktree from committed HEAD, copies Git-ignored local files, and starts Docker services if the approved plan requires them and the project uses Compose. A preparation or verification failure goes to the ticket notification.</td>
+      <td><code>sandbox</code> calls <code>/sandbox</code> in the resolved repository. <code>sandbox-worktree</code> checks that the returned context and worktree belong to the selected ticket and repository. Preparation creates a worktree from committed HEAD, copies Git-ignored local files, and starts Docker services if the approved plan requires them and the project uses Compose. A preparation or verification failure goes to the ticket notification.</td>
     </tr>
     <tr>
       <td>5</td>
