@@ -13,8 +13,6 @@ From this directory, load any of these rules that are not already active:
 cat ../../rules/default-language.md ../../rules/inclusive-wording.md ../../rules/user-facing-output.md ../../rules/mutation-response.md ../../rules/command-failure-recovery.md
 ```
 
-Use the configured item provider through the shared commands. Resolve project-relative paths from the project root, including in an installation under `.agents/`.
-
 ## Modes
 
 | Situation | Inputs | Procedure |
