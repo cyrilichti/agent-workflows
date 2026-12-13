@@ -41,7 +41,24 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const file = process.env.TEST_REQUEST_STATE;
 const state = JSON.parse(readFileSync(file, 'utf8'));
-if (args[0] === 'api' && args.includes('PATCH')) {
+if (args.includes('graphql')) {
+  if (state.draft || state.head.sha !== 'def') process.exit(3);
+  if (args.includes('--paginate')) {
+    const nodes = state.threads;
+    process.stdout.write(JSON.stringify([{ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }]));
+  } else {
+    const id = args.find(arg => arg.startsWith('id=')).slice(3);
+    const thread = state.threads.find(thread => thread.id === id);
+    state.resolutions ??= [];
+    state.resolutions.push(id);
+    thread.isResolved = true;
+    writeFileSync(file, JSON.stringify(state));
+    process.stdout.write('true');
+  }
+} else if (args.includes('--slurp')) {
+  const comments = args.at(-1).endsWith('/pulls/7/comments?per_page=100') ? state.inline : [];
+  process.stdout.write(JSON.stringify([comments]));
+} else if (args[0] === 'api' && args.includes('PATCH')) {
   Object.assign(state, JSON.parse(readFileSync(0, 'utf8')));
   writeFileSync(file, JSON.stringify(state));
 } else if (args[0] === 'api') {
@@ -59,8 +76,24 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const file = process.env.TEST_REQUEST_STATE;
 const state = JSON.parse(readFileSync(file, 'utf8'));
-if (args[0] === 'api' && args.at(-1) === 'projects/acme%2Fgroup%2Frepo/merge_requests/7') {
-  process.stdout.write(JSON.stringify(state));
+if (args[0] === 'api') {
+  const path = args.at(-1);
+  if (args.includes('PUT')) {
+    if (state.draft || !JSON.parse(readFileSync(0, 'utf8')).resolved) process.exit(3);
+    const discussion = state.discussions.find(discussion => path.endsWith('/' + discussion.id));
+    if (!discussion) process.exit(4);
+    discussion.notes.forEach(note => { note.resolved = true; });
+    writeFileSync(file, JSON.stringify(state));
+    process.stdout.write(JSON.stringify(discussion));
+  } else if (path.endsWith('/versions')) {
+    process.stdout.write(JSON.stringify([{ head_commit_sha: state.sha, base_commit_sha: 'abc', start_commit_sha: 'abc' }]));
+  } else if (path.endsWith('/discussions')) {
+    process.stdout.write(JSON.stringify(state.discussions));
+  } else if (path.endsWith('/approvals') || path.endsWith('/reviewers')) {
+    process.stdout.write('[]');
+  } else {
+    process.stdout.write(JSON.stringify(state));
+  }
 } else if (args[0] === 'mr' && args[1] === 'update' && args[2] === '7' &&
     args[3] === '--repo' && args[4] === 'https://gitlab.example/acme/group/repo') {
   if (args[5] === '--description') state.description = args[6];
@@ -101,7 +134,7 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
     'https://gitlab.example/acme/group/repo';
   const request = versionProvider === 'github' ? {
     number: 7, title: 'Draft: Fix CTA', state: 'open', merged: false, draft: true,
-    head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main' }, body: '',
+    head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main', sha: 'abc' }, body: '',
     html_url: `${remote}/pull/7`,
   } : {
     iid: 7, title: 'Draft: Fix CTA', state: 'opened', draft: true,
@@ -121,6 +154,10 @@ function fixture(t: test.TestContext, versionProvider: 'github' | 'gitlab' = 'gi
           encoding: 'utf8' });
     },
     state() { return JSON.parse(readFileSync(join(root, 'request.json'), 'utf8')); },
+    seed(activity: Record<string, unknown>) {
+      const file = join(root, 'request.json');
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...activity }));
+    },
     planPath: join(root, 'plans/cta.plan.md'),
   };
 }
@@ -236,4 +273,57 @@ test('resumes promotion after the description update succeeded', (t) => {
   assert.equal(resumed.status, 0, resumed.stdout);
   assert.equal(f.state().body, plan);
   assert.equal(f.state().draft, false);
+});
+
+const marker = '<!-- agent-workflows-finding id="RF-001" head="abc" -->';
+
+function correctivePlan(sourceReview?: string) {
+  const lines = [
+    '2. ✓ Treat RF-001',
+    '   ~~~~yaml',
+    '   corrective_source:',
+    '     workflow: "inspect"',
+    '     id: "RF-001"',
+    '     head_sha: "abc"',
+    '     finding: |-',
+    `       ${marker}`,
+    '       Severity: blocking',
+    ...(sourceReview ? [`       Source review: ${sourceReview}`] : []),
+    '   ~~~~',
+    '',
+    '## Validation',
+  ];
+  return plan.replace('## Validation', lines.join('\n'));
+}
+
+test('resolves only the published GitHub correction and skips the resolved thread on retry', (t) => {
+  const f = fixture(t);
+  writeFileSync(f.planPath, correctivePlan());
+  f.seed({
+    inline: [{ id: 1, body: marker, node_id: 'target' }, { id: 2, body: 'Other', node_id: 'other' }],
+    threads: ['target', 'other'].map(id => ({
+      id, isResolved: false, comments: { nodes: [{ id }] },
+    })),
+  });
+
+  const failure = f.run({}, { TEST_LOCAL_HEAD: 'def', TEST_REJECT_PUSH: '1' });
+  assert.equal(JSON.parse(failure.stdout).stage, 'push');
+  assert.equal(f.state().resolutions, undefined);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = f.run({}, { TEST_LOCAL_HEAD: 'def' });
+    assert.equal(result.status, 0, result.stdout);
+  }
+  assert.deepEqual(f.state().resolutions, ['target']);
+});
+
+test('resolves the original GitLab discussion by source note ID', (t) => {
+  const f = fixture(t, 'gitlab');
+  writeFileSync(f.planPath, correctivePlan('1'));
+  f.seed({ discussions: [1, 2].map(id => ({
+    id: String(id), notes: [{ id, body: 'Human review', resolvable: true, resolved: false }],
+  })) });
+  const result = f.run();
+  assert.equal(result.status, 0, result.stdout);
+  assert.deepEqual(f.state().discussions.map((entry: { notes: { resolved: boolean }[] }) =>
+    entry.notes[0]?.resolved), [true, false]);
 });
