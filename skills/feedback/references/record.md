@@ -1,7 +1,20 @@
 # Record Feedback
 
-Use the supplied observation and context to record one feedback entry.
-Include only the details needed to understand the behavior.
+## Verify the Observation
+
+Use the publication remote's push URL, resolved with `requestRemoteForProject`
+in `commands/resolve-request.ts`. Run `git ls-remote --symref <push-url> HEAD`
+to identify its default branch and commit. Fetch the commit if needed, then
+inspect it with `git show` or reproduce the problem in an isolated checkout
+of that commit. Keep the active checkout intact.
+
+Proceed to Save only when the evidence confirms the problem on that revision.
+If the problem is specific to local or unmerged changes, or confirmation is
+unavailable, end the recording procedure and continue the active task.
+
+For a confirmed problem, use the supplied observation and context to record
+one entry. Include the evidence from the default branch needed to understand
+the problem.
 
 ## Format
 
