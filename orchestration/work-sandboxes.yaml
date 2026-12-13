@@ -8,8 +8,8 @@ description: |
   | --- | --- |
   | Select | Select the oldest eligible ticket using the same selector as work. |
   | Resolve | Look up the selected ticket's local repository. |
-  | Prepare | Run `/sandbox` and verify that the worktree belongs to the selected ticket and repository. |
-  | Deliver | Run `/work` in the verified worktree and report the terminal delivery and teardown results. |
+  | Prepare | Run `/sandbox` and retain its returned sandbox context. |
+  | Deliver | Run `/work` in the worktree mapped to the selected repository and report the terminal delivery and teardown results. |
   | Notify | Publish the available result or failure to the selected ticket, if any. |
   | Wait | Sleep for `intervalSeconds` before selecting again, including after a missing bridge response. |
 variables:
@@ -142,29 +142,19 @@ tasks:
                           timeout:
                             connectTimeout: PT5S
                             readIdleTimeout: PT61M
-                      - id: sandbox-worktree
-                        type: io.kestra.plugin.core.http.Request
-                        description: Verify the returned context belongs to the selected ticket and repository.
-                        uri: '{{ envs.bridge_url }}/scripts'
-                        method: POST
-                        contentType: application/json
-                        headers:
-                          Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
-                        body: >-
-                          {{ {
-                            "path": vars.commandsDirectory ~ "/resolve-sandbox-worktree.ts",
-                            "args": [outputs.sandbox.body ?? "", fromJson(fromJson(outputs.next.body).stdout).id, fromJson(fromJson(outputs.project.body).stdout).path]
-                          } | toJson }}
-                        timeout: PT5M
                       - id: sandbox-error
                         type: io.kestra.plugin.core.execution.Fail
-                        description: Stop delivery when preparation or worktree validation fails.
-                        runIf: '{{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).status != "resolved" }}'
-                        errorMessage: 'Sandbox failed at {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).stage }}: {{ fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).reason }}'
+                        description: Stop delivery when preparation fails.
+                        runIf: >-
+                          {{ outputs.sandbox.body | toJson | jq('
+                            try (fromjson | .status == "completed" and (.text | fromjson | .status == "prepared"))
+                            catch false | not
+                          ') | first }}
+                        errorMessage: Sandbox preparation did not return a prepared sandbox.
                       - id: work
                         type: io.kestra.plugin.core.http.Request
                         description: |
-                          Deliver the ticket from the verified worktree through
+                          Deliver the ticket from the worktree returned by `/sandbox` through
                           `/ready` and `/inspect`. Carry the original sandbox
                           context through corrective work and terminal teardown,
                           and report the teardown outcome with the delivery result.
@@ -174,13 +164,25 @@ tasks:
                         headers:
                           Authorization: "Bearer {{ secret('BRIDGE_TOKEN') }}"
                         body: >-
+                          {% set sandbox = ({
+                            "response": outputs.sandbox.body,
+                            "project": fromJson(fromJson(outputs.project.body).stdout).path
+                          } | toJson | jq('
+                            .project as $project
+                            | .response | fromjson | .text | fromjson | .sandbox_context
+                            | {
+                                directory: (first(.repositories[] | select(.source == $project) | .worktree)
+                                  // error("Sandbox context has no worktree for the selected repository.")),
+                                context: tojson
+                              }
+                          ') | first) %}
                           {{ {
                             "requestId": execution.id ~ "-work-" ~ uuid(),
                             "trace": {"name": "agent-workflows.work-sandboxes.work", "observationName": "work", "tags": ["work-sandboxes"], "sessionId": execution.id},
                             "prompt": "Execute /work for item " ~ (fromJson(fromJson(outputs.next.body).stdout).id | toJson) ~ " with the following exact sandbox_context: " ~
-                              (fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).sandbox_context_json) ~
+                              sandbox.context ~
                               ". Use the normal delivery report and include the teardown outcome. Keep the sandbox_context in the execution outputs.",
-                            "directory": fromJson(fromJson(outputs["sandbox-worktree"].body).stdout).directory,
+                            "directory": sandbox.directory,
                             "timeoutMs": vars.inferenceTimeoutMs
                           } | toJson }}
                         timeout: PT62M
@@ -315,24 +317,18 @@ tasks:
           ') | first) %}
           {% set notification = ({
             "delivery": outputs.work.body ?? "",
-            "sandboxValidation": outputs["sandbox-worktree"].body ?? "",
             "preparation": outputs.sandbox.body ?? "",
             "project": outputs.project.body ?? ""
           } | toJson | jq('
             def scriptResult: try (fromjson | .stdout | fromjson) catch null;
             (try (.delivery | fromjson | .text) catch null) as $delivery
-            | (.sandboxValidation | scriptResult) as $sandbox
             | (try (.preparation | fromjson | .text | fromjson) catch null) as $preparation
             | (.project | scriptResult) as $project
             | if ($delivery | type) == "string" and ($delivery | length) > 0 then $delivery
-              elif $sandbox.status == "failed" then
-                "Sandbox preparation failed at " + $sandbox.stage + ": " + $sandbox.reason
-              elif $sandbox.status == "resolved" then
-                "Delivery result and sandbox teardown are unobserved. See the Kestra execution for details."
               elif $preparation.status == "failed" then
                 "Sandbox preparation failed at " + $preparation.stage + ": " + $preparation.reason
               elif $preparation.status == "prepared" then
-                "Sandbox worktree validation is unobserved. See the Kestra execution for details."
+                "Delivery result and sandbox teardown are unobserved. See the Kestra execution for details."
               elif ($project.path | type) == "string" then
                 "Sandbox preparation result is unobserved. See the Kestra execution for details."
               elif ($project.status | type) == "string" then

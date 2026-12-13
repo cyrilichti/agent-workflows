@@ -30,14 +30,14 @@ the loop. Start multiple Kestra executions to run deliveries in parallel.
   <div class="write-flow__connector write-flow__connector--labeled"><small>Usable path</small><span aria-hidden="true">↓</span></div>
   <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/sandbox/">
     <small>Skill</small>
-    <strong>Prepare and verify the sandbox</strong>
-    <span>Run <code>/sandbox</code> and verify that its worktree belongs to the selected ticket and repository. If either fails, notify the ticket and skip delivery.</span>
+    <strong>Prepare the sandbox</strong>
+    <span>Run <code>/sandbox</code> in the resolved repository and return the sandbox context. If preparation fails, notify the ticket and skip delivery.</span>
   </a>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/skills/work/">
     <small>Skill</small>
     <strong>/work</strong>
-    <span>Execute the approved plan in the verified worktree with the sandbox context.</span>
+    <span>Read the worktree for the selected repository from the sandbox context and execute the approved plan there.</span>
   </a>
   <span class="write-flow__connector" aria-hidden="true">↓</span>
   <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/ready/">
@@ -96,13 +96,13 @@ the loop. Start multiple Kestra executions to run deliveries in parallel.
     </tr>
     <tr>
       <td>4</td>
-      <th scope="row">Prepare and verify the sandbox</th>
-      <td><code>sandbox</code> calls <code>/sandbox</code> in the resolved repository. <code>sandbox-worktree</code> checks that the returned context and worktree belong to the selected ticket and repository. Preparation creates a worktree from committed HEAD, copies Git-ignored local files, and starts Docker services if the approved plan requires them and the project uses Compose. A preparation or verification failure goes to the ticket notification.</td>
+      <th scope="row">Prepare the sandbox</th>
+      <td><code>sandbox</code> calls <code>/sandbox</code> in the resolved repository. The response maps each source repository to its worktree. Preparation creates a worktree from committed HEAD, copies Git-ignored local files, and starts Docker services if the approved plan requires them and the project uses Compose. A preparation failure goes to the ticket notification.</td>
     </tr>
     <tr>
       <td>5</td>
       <th scope="row">Deliver</th>
-      <td><code>/work</code> executes the approved plan in the verified worktree with the original sandbox context and continues through <code>/ready</code> and <code>/inspect</code>. Readiness gaps and blocking findings return as corrective todos in the same sandbox. Merge and <code>/done</code> are manual decisions.</td>
+      <td><code>/work</code> executes the approved plan in the worktree mapped to the selected repository and carries the original sandbox context through <code>/ready</code> and <code>/inspect</code>. Readiness gaps and blocking findings return as corrective todos in the same sandbox. Merge and <code>/done</code> are manual decisions.</td>
     </tr>
     <tr>
       <td>6</td>
@@ -117,7 +117,7 @@ the loop. Start multiple Kestra executions to run deliveries in parallel.
     <tr>
       <td>8</td>
       <th scope="row">Notify</th>
-      <td>After processing, <code>publish-item-comment.ts</code> uses the selected ticket ID to publish the delivery result or the repository, preparation, or verification failure. Missing bridge responses are reported as unobserved. With no valid selection, no comment is posted. A notification failure still leads to the delay.</td>
+      <td>After processing, <code>publish-item-comment.ts</code> uses the selected ticket ID to publish the delivery result or the repository resolution or sandbox preparation failure. Missing bridge responses are reported as unobserved. With no valid selection, no comment is posted. A notification failure still leads to the delay.</td>
     </tr>
     <tr>
       <td>9</td>
