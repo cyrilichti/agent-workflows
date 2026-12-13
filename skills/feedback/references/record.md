@@ -1,42 +1,8 @@
 # Record Feedback
 
-## Verify the Observation
-
-Use the same remote as the publisher, selected by `requestPushRemoteForProject`
-in `commands/resolve-request.ts`. From the repository root, read its push URL:
-
-```sh
-git remote get-url --push "<publication-remote>"
-```
-
-Use that URL to identify the default branch and commit:
-
-```sh
-git ls-remote --symref "<push-url>" HEAD
-```
-
-If the commit is unavailable locally, fetch it:
-
-```sh
-git fetch --no-write-fetch-head -- "<push-url>" "<commit>"
-```
-
-Inspect the relevant repository-relative file at that commit:
-
-```sh
-git show "<commit>:<path>"
-```
-
-When reproduction is needed, use an isolated checkout of that commit. Keep
-the active checkout intact.
-
-Proceed to Save only when the evidence confirms the problem on that revision.
-If the observation concerns only the work in progress or confirmation is
-unavailable, end the recording procedure and continue the active task.
-
-For a confirmed problem, use the supplied observation and context to record
-one entry. Include the evidence from the default branch needed to understand
-the problem.
+Use the supplied observation and context to record one entry that meets the
+[feedback rule](../../../rules/feedback.md). Include only the details needed
+to understand the problem.
 
 ## Format
 
