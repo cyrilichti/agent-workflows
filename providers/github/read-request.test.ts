@@ -10,6 +10,11 @@ test('GitHub reader normalizes one pull request snapshot', (t) => {
   const oldPath = process.env.PATH;
   t.after(() => { process.env.PATH = oldPath; rmSync(bin, { recursive: true, force: true }); });
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
+if (process.argv.at(-1).includes('/issues/7/comments?')) {
+  process.stdout.write(JSON.stringify([[{body: 'Earlier plan', created_at: '2026-01-01'}],
+    [{body: 'Latest plan', created_at: '2026-01-02'}]]));
+  process.exit(0);
+}
 process.stdout.write(JSON.stringify({
   number: 7, title: 'Fix CTA', state: 'open', merged: false, draft: true,
   head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main' }, body: null,
@@ -22,6 +27,10 @@ process.stdout.write(JSON.stringify({
   assert.equal(result.body, '');
   assert.equal(result.source_branch, 'fix/cta');
   assert.equal(result.draft, true);
+  const withComments = readRequest({ host: 'github.com', owner: 'acme', repo: 'repo' }, 7,
+    'plan_comments');
+  assert.ok('plan_comments' in withComments);
+  assert.deepEqual(withComments.plan_comments, ['Latest plan', 'Earlier plan']);
 });
 
 test('GitHub review snapshot reads all activity and freezes base and head', (t) => {

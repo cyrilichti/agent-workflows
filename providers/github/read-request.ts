@@ -60,6 +60,13 @@ export function readRequest(repository: GitHubRepository, requestId: number, fie
       blocker: pull.mergeable_state,
     } };
   }
+  if (fields === 'plan_comments') {
+    const notes = pages(repository, `${prefix}/issues/${requestId}/comments?per_page=100`) as
+      { body?: string; created_at?: string }[];
+    return { ...request, plan_comments: notes
+      .sort((left, right) => (right.created_at ?? '').localeCompare(left.created_at ?? ''))
+      .map(note => note.body ?? '') };
+  }
   if (!pull.base.sha) throw new Error('GitHub pull request base SHA is unavailable.');
   const comments = pages(repository, `${path}/comments?per_page=100`);
   const reviews = pages(repository, `${path}/reviews?per_page=100`);

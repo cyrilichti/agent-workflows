@@ -1,0 +1,132 @@
+---
+title: Work Sandboxes
+description: Deliver one planned item at a time in each Kestra execution, using an isolated worktree.
+---
+
+The `agent-workflows.work-sandboxes` flow selects one eligible item, resolves its
+local repository, and runs its approved plan in an isolated worktree through
+implementation and inspection. Start it in Kestra and stop the execution to end
+the loop. Start multiple Kestra executions to run deliveries in parallel.
+
+## How Work Sandboxes runs
+
+<div class="write-flow" role="group" aria-label="Work Sandboxes cycle and decision paths">
+  <div class="write-flow__step write-flow__step--focus">
+    <strong>Select an eligible item</strong>
+    <span>The bridge looks for the oldest eligible <code>agent-planned</code> item.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small>Decision</small>
+    <strong>Did selection return an item?</strong>
+    <span>Item found → resolve its repository. Empty selection → skip to the end of the attempt. Invalid response or request failure → record a failure and end the attempt.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>Item found</small><span aria-hidden="true">↓</span></div>
+  <div class="write-flow__step">
+    <small>Decision</small>
+    <strong>Did repository resolution return a path?</strong>
+    <span>Usable path → prepare the sandbox. Unresolved or invalid result → record the reason and end the attempt.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>Usable path</small><span aria-hidden="true">↓</span></div>
+  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/sandbox/">
+    <small>Skill</small>
+    <strong>/sandbox</strong>
+    <span>Prepare an isolated worktree and start services when the plan requires them.</span>
+  </a>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <a class="write-flow__step write-flow__step--workflow write-flow__step--focus" href="/agent-workflows/skills/work/">
+    <small>Skill</small>
+    <strong>/work</strong>
+    <span>Execute the approved plan in the verified worktree with the sandbox context.</span>
+  </a>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/ready/">
+    <small>Skill</small>
+    <strong>/ready</strong>
+    <span>Validate delivery and prepare the request for review.</span>
+  </a>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/inspect/">
+    <small>Skill</small>
+    <strong>/inspect</strong>
+    <span>Review the request. Blocking findings return to <code>/work</code> as corrective todos.</span>
+  </a>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <a class="write-flow__step write-flow__step--workflow" href="/agent-workflows/skills/sandbox/">
+    <small>Skill</small>
+    <strong>/sandbox</strong>
+    <span>Use the original context to dismantle the sandbox when delivery reaches a terminal result.</span>
+  </a>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step">
+    <small>Decision</small>
+    <strong>How did delivery end?</strong>
+    <span>Inspection complete and label applied → log success. Recognized incomplete result → warn. Invalid result → record failure.</span>
+  </div>
+  <div class="write-flow__connector write-flow__connector--labeled"><small>After every attempt</small><span aria-hidden="true">↓</span></div>
+  <div class="write-flow__step">
+    <strong>Send the item notification</strong>
+    <span>The flow attempts to publish the available result as a comment. A notification failure still leads to the delay.</span>
+  </div>
+  <span class="write-flow__connector" aria-hidden="true">↓</span>
+  <div class="write-flow__step write-flow__step--focus">
+    <strong>Wait, then select again</strong>
+    <span>Wait for <code>intervalSeconds</code> before the next cycle. Stop the execution in Kestra to end the loop.</span>
+  </div>
+</div>
+
+## What Work Sandboxes does
+
+<table class="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Select</th>
+      <td>The bridge runs <code>select-next-item.ts</code>. It picks the oldest eligible item in the returned provider page with <code>agent-planned</code> and a waiting or review status. It skips review items with <code>agent-inspected</code> and items with any incomplete blocker. A canceled blocker still prevents selection while the dependency remains linked.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Check selection</th>
+      <td>A complete item proceeds to repository resolution. A <code>no eligible item</code> result ends selection silently. Invalid output fails the attempt.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Resolve the repository</th>
+      <td><code>resolve-local-project-directory.ts</code> uses the provider destination name and exact item ID. A nonblank path enables sandbox preparation. A <code>not found</code>, <code>search incomplete</code>, or invalid result fails the attempt with its corresponding reason.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Prepare the sandbox</th>
+      <td>Call <code>/sandbox</code> with the ticket ID in the resolved repository. It creates a worktree from committed HEAD, copies Git-ignored local files, and starts Docker services if the approved plan requires them and the project uses Compose. Verify the returned context and worktree before starting delivery. Preparation failure ends the attempt.</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <th scope="row">Deliver</th>
+      <td><code>/work</code> executes the approved plan in the verified worktree with the original sandbox context and continues through <code>/ready</code> and <code>/inspect</code>. Readiness gaps and blocking findings return as corrective todos in the same sandbox. Merge and <code>/done</code> are manual decisions.</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <th scope="row">Dismantle the sandbox</th>
+      <td>On a terminal delivery result, the delivery calls <code>/sandbox</code> with the original context before returning. A teardown failure retains the context for retry.</td>
+    </tr>
+    <tr>
+      <td>7</td>
+      <th scope="row">Classify the result</th>
+      <td>Success requires published inspection or inspection completed without findings, and <code>agent-inspected</code> applied. Other recognized results log a warning. Invalid delivery results fail the attempt. Kestra reports the teardown outcome separately.</td>
+    </tr>
+    <tr>
+      <td>8</td>
+      <th scope="row">Notify</th>
+      <td>After the attempt, <code>publish-item-comment.ts</code> receives the selected item ID when available and the available repository, preparation, or delivery result. Notification failure is allowed so the cycle can continue.</td>
+    </tr>
+    <tr>
+      <td>9</td>
+      <th scope="row">Wait and repeat</th>
+      <td>Every cycle waits for <code>intervalSeconds</code> before the next selection. The default is 300 seconds. Cycles run sequentially until the Kestra execution is stopped. If the bridge response is unobserved, the flow first waits for the inference deadline to pass.</td>
+    </tr>
+  </tbody>
+</table>
+
+Set the bridge's `INFERENCE_CONCURRENCY` to cover the number of simultaneous
+inference calls. Selection is read-only, so executions that poll at the same
+time can pick the same ticket.

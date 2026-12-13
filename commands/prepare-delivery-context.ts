@@ -4,8 +4,9 @@ import { resolveItemProvider } from './resolve-item-provider.ts';
 import { readItem } from './read-item.ts';
 import { resolveExistingItem } from './resolve-existing-item.ts';
 import type { ItemComment, ItemProvider, WorkItem } from './read-item.ts';
-import { readItemPlan } from './read-item-plan.ts';
-import { resolveRequestForProject } from './resolve-request.ts';
+import { selectNextTodo } from './work-todo-plan.ts';
+import { approvedPlanMarker, readItemPlan } from './read-item-plan.ts';
+import { resolveRequestForProject, type ReadFields } from './resolve-request.ts';
 
 function extractPlanReferences(comments: ItemComment[]): string[] {
   const references: string[] = [];
@@ -28,13 +29,25 @@ function resolvePlanPath(root: string, reference: string): string {
   return local;
 }
 
+function publishedPlan(value: string): string | undefined {
+  const plan = value.startsWith(approvedPlanMarker) ? value.slice(approvedPlanMarker.length) : value;
+  if (!/^# .+/m.test(plan) || !/^## Steps$/m.test(plan) || !/^\d+\. [○◐✓⊘] \S/m.test(plan)) return undefined;
+  try {
+    selectNextTodo(plan);
+    return plan;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function prepareDeliveryContext(
   root: string,
   provider: ItemProvider,
   item: WorkItem,
   date = new Intl.DateTimeFormat('en-CA').format(new Date()),
-  resolveRequest = (backlinks: string[]) => {
-    return resolveRequestForProject(root, undefined, backlinks, undefined);
+  resolveRequest = (backlinks: string[], fields?: ReadFields):
+    ReturnType<typeof resolveRequestForProject> & { plan_comments?: string[] } => {
+    return resolveRequestForProject(root, undefined, backlinks, undefined, fields);
   },
   requireLinkedRequest = false,
 ) {
@@ -46,7 +59,7 @@ export async function prepareDeliveryContext(
     throw new Error('Item has no linked pull or merge request.');
   }
   let reference: string;
-  let content: string;
+  let request: ReturnType<typeof resolveRequest> | undefined;
   if (work_mode === 'resumed') {
     const backlinkComments = item.comments.filter((comment) => {
       return /^Draft (?:PR|MR):/m.test(comment.body);
@@ -56,9 +69,29 @@ export async function prepareDeliveryContext(
       throw new Error('Missing plan reference in request backlink comment.');
     }
     reference = resolvePlanPath(root, references[0]!);
-    content = readFileSync(join(root, reference), 'utf8');
+    const file = join(root, reference);
+    if (requireLinkedRequest) {
+      readFileSync(file, 'utf8');
+      request = resolveRequest(item.request_backlinks);
+    } else {
+      request = resolveRequest(item.request_backlinks);
+      let plan = publishedPlan(request.body);
+      if (!plan) {
+        const withComments = resolveRequest(item.request_backlinks, 'plan_comments');
+        if (withComments.head_sha !== request.head_sha) {
+          throw new Error('The linked request changed while reading its plan.');
+        }
+        plan = publishedPlan(withComments.body) ??
+          withComments.plan_comments?.map(publishedPlan).find(content => content !== undefined);
+      }
+      if (plan || !existsSync(file)) {
+        const content = plan ?? readItemPlan(provider, item.comments);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, content);
+      }
+    }
   } else {
-    content = readItemPlan(provider, item.comments);
+    const content = readItemPlan(provider, item.comments);
     const title = /^# (.+)$/m.exec(content)?.[1];
     if (!title) {
       throw new Error('Approved plan has no title.');
@@ -77,9 +110,6 @@ export async function prepareDeliveryContext(
     for (let suffix = 2; existsSync(join(root, reference)); suffix++) {
       reference = `${base}-${suffix}.plan.md`;
     }
-  }
-  const request = work_mode === 'resumed' ? resolveRequest(item.request_backlinks) : undefined;
-  if (work_mode === 'new') {
     mkdirSync(dirname(join(root, reference)), { recursive: true });
     writeFileSync(join(root, reference), content, { flag: 'wx' });
   }

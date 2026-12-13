@@ -52,7 +52,7 @@ Repeat until no new names remain. Skip the command when there are none. If any
 name returns `not found`, `ambiguous`, or `search incomplete`, or the command
 fails, report the issue and stop.
 
-Set `disk_size` to the supplied positive integer, or `10` if absent:
+Set `disk_size` to the supplied positive integer, or `10` if absent.
 
 ```sh
 DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../../../commands/sandbox-create.ts <<'JSON'
