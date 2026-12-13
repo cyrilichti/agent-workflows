@@ -1,0 +1,53 @@
+---
+title: /feedback
+description: Record recurring workflow problems and turn journal entries into an improvement ticket.
+editUrl: false
+---
+
+`/feedback` records problems with agent workflows and helps you turn feedback from the project journal into an improvement ticket.
+
+## How `/feedback` works
+
+<div class="write-flow" role="img" aria-label="The agent records a recurring workflow problem. The entry appears in the journal once its review request is merged. Run /feedback to select entries and confirm an improvement ticket.">
+  <div class="write-flow__step write-flow__step--focus">
+    <strong>Record a problem</strong>
+    <span>The agent captures a problem that may recur beyond the current task.</span>
+  </div>
+  <div class="write-flow__step">
+    <strong>Review the entry</strong>
+    <span>The entry joins the project journal once its pull or merge request is merged.</span>
+  </div>
+  <div class="write-flow__step">
+    <strong>Turn feedback into a ticket</strong>
+    <span>Run <code>/feedback</code>, select entries, and confirm the proposed ticket.</span>
+  </div>
+</div>
+
+## What happens at each step
+
+<table class="workflow-steps">
+  <thead>
+    <tr>
+      <th scope="col">Step</th>
+      <th scope="col">Execution</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">Record</th>
+      <td>The agent invokes the skill for problems you report about how the agent works beyond the current change, or for recurring difficulties it observes that a project rule or workflow could address. It opens a pull or merge request with the observation and its context.</td>
+    </tr>
+    <tr>
+      <th scope="row">Browse</th>
+      <td>Run <code>/feedback</code> without arguments to see the titles and summaries in <code>memory/feedback/index.md</code>. Select one or more entries to use in an improvement ticket.</td>
+    </tr>
+    <tr>
+      <th scope="row">Draft and save</th>
+      <td>The skill uses <a href="/agent-workflows/skills/write/"><code>/write</code></a> to propose one ticket that cites the selected journal entries. Review the draft and confirm when you want to save it.</td>
+    </tr>
+    <tr>
+      <th scope="row">Retire entries</th>
+      <td>Once the ticket has been saved, the skill removes the selected entries from the journal.</td>
+    </tr>
+  </tbody>
+</table>
