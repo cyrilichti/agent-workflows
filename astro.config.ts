@@ -50,6 +50,7 @@ export default defineConfig({
           label: 'Skills',
           items: [
             { label: 'Overview', slug: 'skills' },
+            { label: '/propose', slug: 'skills/propose' },
             { label: '/write', slug: 'skills/write' },
             { label: '/refine', slug: 'skills/refine' },
             { label: '/plan', slug: 'skills/plan' },

@@ -162,6 +162,23 @@ test('ClickUp adds an existing tag and classifies a missing tag', () => {
   assert.deepEqual(missing, { status: 'failed', applied: false, reason: 'label_missing' });
 });
 
+test('removes a proposal label without replacing other labels or creating a label', () => {
+  const input = { item_id: 'ticket', label: 'proposal', operation: 'remove' as const };
+  const calls: string[][] = [];
+  const result = applyItemLabel('linear', input, (program, args) => {
+    calls.push([program, ...args]);
+    return args.includes('api') ? '{"data":{"issue":{"identifier":"ICY-1"}}}' : '';
+  });
+  assert.equal(result.status, 'removed');
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], ['linear', 'issue', 'update', 'ICY-1', '--remove-label', 'proposal', '--no-input']);
+  assert.equal(applyItemLabel('clickup', input, (program, args) => {
+    assert.equal(program, 'clickup-cli');
+    assert.deepEqual(args, ['task', 'remove-tag', 'ticket', 'proposal', '--output', 'json']);
+    return '{"success":true}';
+  }).status, 'removed');
+});
+
 test('apply-item-label selects the configured item provider', () => {
   for (const provider of ['linear', 'clickup'] as const) {
     const f = fixture(provider);
