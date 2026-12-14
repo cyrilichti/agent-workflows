@@ -10,6 +10,7 @@ type Input = {
   plan_name: string;
   plan_objective: string;
   plan_reference: string;
+  hotfix: boolean;
 };
 
 type Request = {
@@ -132,11 +133,12 @@ function availableBranchName(base: string, remote: string): string {
 
 function parseInput(): Input {
   const args = process.argv.slice(2);
-  if (args.length !== 4 || args.some(value => !value.trim())) {
-    throw new Error('Expected item ID, plan name, plan objective, and plan reference.');
+  const hotfix = args.length === 5 && args[4] === '--hotfix';
+  if ((!hotfix && args.length !== 4) || args.some(value => !value.trim())) {
+    throw new Error('Expected item ID, plan name, plan objective, and plan reference, optionally followed by --hotfix.');
   }
   const [item_id, plan_name, plan_objective, plan_reference] = args as [string, string, string, string];
-  return { item_id, plan_name, plan_objective, plan_reference };
+  return { item_id, plan_name, plan_objective, plan_reference, hotfix };
 }
 
 function defaultBranch(remote: string): string {
@@ -144,6 +146,18 @@ function defaultBranch(remote: string): string {
   const branch = /^ref: refs\/heads\/([^\s]+)\s+HEAD/m.exec(head)?.[1];
   if (!branch) {
     throw new Error('Cannot identify the repository default branch.');
+  }
+  return branch;
+}
+
+function hotfixBranch(remote: string): string {
+  const candidates = ['main', 'master'];
+  const heads = git('ls-remote', '--heads', '--', remote,
+    ...candidates.map(branch => `refs/heads/${branch}`));
+  const refs = heads.split('\n').map(line => line.split('\t')[1]);
+  const branch = candidates.find(candidate => refs.includes(`refs/heads/${candidate}`));
+  if (!branch) {
+    throw new Error('Cannot start a hotfix: the request repository has neither a main nor a master branch.');
   }
   return branch;
 }
@@ -184,8 +198,12 @@ try {
   const remote = requestPushRemoteForProject(root);
   const pushRemoteUrl = git('remote', 'get-url', '--push', remote);
   completed.push_remote_url = pushRemoteUrl;
-  const base = defaultBranch(remote);
-  git('fetch', remote, base);
+  const base = input.hotfix ? hotfixBranch(pushRemoteUrl) : defaultBranch(remote);
+  if (input.hotfix) {
+    git('fetch', '--', pushRemoteUrl, `refs/heads/${base}`);
+  } else {
+    git('fetch', remote, base);
+  }
   if (git('status', '--porcelain')) {
     throw new Error('Worktree or index is not clean after updating the base branch.');
   }

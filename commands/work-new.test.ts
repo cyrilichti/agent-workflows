@@ -34,7 +34,7 @@ if (args[0] === 'branch' && args[1] === '--show-current') {
     : process.env.TEST_REMOTE_BRANCHES;
   for (const name of JSON.parse(names || '[]')) output('a'.repeat(40) + '\\trefs/heads/' + name);
 } else if (args[0] === 'ls-remote') {
-  output('ref: refs/heads/main\\tHEAD');
+  output('ref: refs/heads/' + (process.env.TEST_DEFAULT_BRANCH || 'main') + '\\tHEAD');
 } else if (args[0] === 'status' && process.env.TEST_DIRTY === '1') {
   output(' M file.txt');
 } else if (args[0] === 'switch' || args[0] === 'pull' || args[0] === 'fetch' ||
@@ -111,10 +111,10 @@ function fixture(sandboxTicket?: string) {
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_ROOT: root };
   return {
     root,
-    run(extraEnv: Record<string, string> = {}, itemId = 'ITEM-1') {
+    run(extraEnv: Record<string, string> = {}, itemId = 'ITEM-1', ...options: string[]) {
       return spawnSync(process.execPath, [
         join(commands, 'work-new.ts'),
-        itemId, 'Réparer le plan', 'Fix a bug', 'plans/plan.md',
+        itemId, 'Réparer le plan', 'Fix a bug', 'plans/plan.md', ...options,
       ], { cwd: root, env: { ...env, ...extraEnv }, encoding: 'utf8' });
     },
     gitCalls() {
@@ -178,6 +178,105 @@ test('new work creates the same delivery branch from a detached worktree', () =>
     assert.equal(calls.some(args => args[0] === 'pull' ||
       (args[0] === 'switch' && args[1] === 'main')), false);
   } finally { f.cleanup(); }
+});
+
+for (const { branches, defaultBranch, expected } of [
+  { branches: ['main'], defaultBranch: 'staging', expected: 'main' },
+  { branches: ['master', 'main'], defaultBranch: 'develop', expected: 'main' },
+  { branches: ['feature/main', 'master'], defaultBranch: 'develop', expected: 'master' },
+]) {
+  test(`hotfix uses ${expected} from ${branches.join(', ')} when HEAD is ${defaultBranch}`, () => {
+    const f = fixture();
+    try {
+      const requestRemote = 'https://github.com/acme/repo.git';
+      const result = f.run({
+        TEST_DEFAULT_BRANCH: defaultBranch,
+        TEST_FETCH_BRANCHES: '["staging"]',
+        TEST_REMOTE_BRANCHES: JSON.stringify(branches),
+      }, 'ITEM-1', '--hotfix');
+      assert.equal(result.status, 0, result.stdout || result.stderr);
+      assert.equal(JSON.parse(result.stdout).target_branch, expected);
+      assert.equal(f.commandCalls().find(call => call.name === 'create-request.ts')?.input.target_branch, expected);
+      const calls = f.gitCalls();
+      assert.deepEqual(calls.find(args => args[0] === 'ls-remote'),
+        ['ls-remote', '--heads', '--', requestRemote, 'refs/heads/main', 'refs/heads/master']);
+      assert.deepEqual(calls.find(args => args[0] === 'fetch'),
+        ['fetch', '--', requestRemote, `refs/heads/${expected}`]);
+      assert.deepEqual(calls.find(args => args[0] === 'switch'),
+        ['switch', '-c', 'fix/reparer-le-plan', 'FETCH_HEAD']);
+    } finally { f.cleanup(); }
+  });
+}
+
+test('hotfix stops before branch or request creation when neither exact remote branch exists', () => {
+  const f = fixture();
+  try {
+    const result = f.run({
+      TEST_DEFAULT_BRANCH: 'staging',
+      TEST_FETCH_BRANCHES: '["main"]',
+      TEST_REMOTE_BRANCHES: '["feature/main","feature/master"]',
+    }, 'ITEM-1', '--hotfix');
+    assert.equal(result.status, 1, result.stdout || result.stderr);
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.stage, 'prepare_base');
+    assert.match(output.reason, /neither a main nor a master branch/);
+    assert.equal(f.gitCalls().some(([command]) =>
+      ['fetch', 'switch', 'commit', 'push'].includes(command!)), false);
+    assert.equal(f.commandCalls().some(call => call.name === 'create-request.ts'), false);
+  } finally { f.cleanup(); }
+});
+
+test('ordinary delivery still uses the default branch when the remote has main', () => {
+  const f = fixture();
+  try {
+    const result = f.run({ TEST_DEFAULT_BRANCH: 'staging', TEST_REMOTE_BRANCHES: '["main"]' });
+    assert.equal(result.status, 0, result.stdout || result.stderr);
+    assert.equal(JSON.parse(result.stdout).target_branch, 'staging');
+    assert.deepEqual(f.gitCalls().find(args => args[0] === 'fetch'), ['fetch', 'origin', 'staging']);
+  } finally { f.cleanup(); }
+});
+
+test('real Git starts the hotfix at the push repository commit', () => {
+  const f = fixture();
+  const remotes = mkdtempSync(join(tmpdir(), 'work-new-remotes-'));
+  const fetchRemote = join(remotes, 'fetch.git');
+  const pushRemote = join(remotes, 'push.git');
+  function git(...args: string[]): string {
+    const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  try {
+    git('init', '--initial-branch=staging');
+    git('config', 'user.name', 'Work New Test');
+    git('config', 'user.email', 'work-new@example.test');
+    git('config', 'commit.gpgsign', 'false');
+    git('config', 'core.hooksPath', '/dev/null');
+    writeFileSync(join(f.root, '.git', 'info', 'exclude'), '*\n');
+    git('init', '--bare', '--initial-branch=staging', fetchRemote);
+    git('init', '--bare', '--initial-branch=staging', pushRemote);
+    git('remote', 'add', 'origin', fetchRemote);
+    git('remote', 'set-url', '--push', 'origin', pushRemote);
+    git('commit', '--allow-empty', '-m', 'Staging');
+    git('push', fetchRemote, 'HEAD:refs/heads/staging', 'HEAD:refs/heads/main');
+    git('push', pushRemote, 'HEAD:refs/heads/staging');
+    git('commit', '--allow-empty', '-m', 'Production');
+    const production = git('rev-parse', 'HEAD');
+    git('push', pushRemote, 'HEAD:refs/heads/master');
+    git('switch', '--detach', 'HEAD^');
+
+    const result = f.run({ PATH: process.env.PATH! }, 'ITEM-1', '--hotfix');
+    assert.equal(result.status, 0, result.stdout || result.stderr);
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.target_branch, 'master');
+    assert.equal(output.request.target_branch, 'master');
+    assert.equal(git('rev-parse', 'HEAD^'), production);
+    assert.equal(git('--git-dir', pushRemote, 'rev-parse', `refs/heads/${output.branch}`),
+      git('rev-parse', 'HEAD'));
+  } finally {
+    f.cleanup();
+    rmSync(remotes, { recursive: true, force: true });
+  }
 });
 
 test('new work chooses a free name before initialization when a local branch is occupied', () => {
