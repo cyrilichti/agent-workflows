@@ -31,6 +31,12 @@ plan path:
 node ../../../commands/work-new.ts "<item ID>" "<plan name>" "<plan objective>" "<plan path>"
 ```
 
+When the official item has the `hotfix` label, use this invocation instead:
+
+```sh
+node ../../../commands/work-new.ts "<item ID>" "<plan name>" "<plan objective>" "<plan path>" --hotfix
+```
+
 On success, set the carried item's status to `resulting_status` and create or
 update `Delivery Context` with the plan path, item, `branch`, and `request`.
 
