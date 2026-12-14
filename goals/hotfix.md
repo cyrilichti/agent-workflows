@@ -13,9 +13,9 @@ approval.
   with the original context, without creating an item through Hotfix.
 - Awaiting clarification: one focused question is asked before destination
   lookup or item creation; qualification resumes with the answer.
-- Continued: `agent-shaped` application is confirmed, the `hotfix` label result
-  is reported, and the saved item ID is passed to `/pick` for official resolution
-  and eligibility checking. A failed `hotfix` label does not block the handoff.
+- Continued: `agent-shaped` and `hotfix` applications are confirmed, and the
+  saved item ID is passed to `/pick` for official resolution and eligibility
+  checking.
 - Saved but stopped: report the saved item and the exact failed operation; do
   not invoke `/pick`.
 - Stopped without saving: report no successful save.

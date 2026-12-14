@@ -99,9 +99,10 @@ node ../../commands/apply-item-label.ts <<'JSON'
 JSON
 ```
 
-Report the saved item with its link when available and both label results. If
-`hotfix` fails, report the returned `reason` and `stage` when available, but
-continue to `/pick`.
+Report the saved item with its link when available and both label results.
+Require `applied: true` for `hotfix` before continuing to `/pick`, since
+`/work` uses that label to select the delivery base. On failure, report the
+returned `reason` and `stage` when available and stop.
 
 ### 6. Continue to Pick
 
