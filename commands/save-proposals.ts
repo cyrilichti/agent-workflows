@@ -29,18 +29,23 @@ export function saveProposals(provider: ItemProvider, input: Input,
 
   const created: Array<ReturnType<typeof saveItem>> = [];
   let pending: ReturnType<typeof saveItem> | undefined;
+  let remainingLabels: string[] = [];
   for (const proposal of proposals.slice(0, max)) {
     try {
       pending = operations.save(provider, { mode: 'create', destination,
         title: proposal.title, body: proposal.body });
-      const label = operations.label(provider, { item_id: pending.item_reference, label: 'proposal' });
-      if (label.status === 'failed') throw new Error(label.reason);
+      remainingLabels = ['proposal', 'agent-shaped'];
+      while (remainingLabels.length) {
+        const label = operations.label(provider, { item_id: pending.item_reference, label: remainingLabels[0]! });
+        if (label.status === 'failed') throw new Error(label.reason);
+        remainingLabels.shift();
+      }
       created.push(pending);
       pending = undefined;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       return { status: 'failed' as const, stage: pending ? 'label_proposal' : 'create_proposal',
-        reason, created, pending, title: proposal.title };
+        reason, created, pending, remaining_labels: remainingLabels, title: proposal.title };
     }
   }
   return { status: 'saved' as const, created, shortfall: Math.max(0, (min ?? 0) - created.length) };

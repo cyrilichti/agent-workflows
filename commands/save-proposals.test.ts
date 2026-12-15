@@ -4,7 +4,7 @@ import { saveProposals } from './save-proposals.ts';
 
 const proposals = ['First', 'Second', 'Third'].map(title => ({ title, body: 'Evidence and next action' }));
 
-function fixture(failLabel = false) {
+function fixture(failLabel?: string) {
   const events: string[] = [];
   const operations: NonNullable<Parameters<typeof saveProposals>[2]> = {
     save(_provider, input) {
@@ -14,7 +14,7 @@ function fixture(failLabel = false) {
     },
     label(_provider, input) {
       events.push(`${input.item_id}:${input.label}`);
-      return failLabel
+      return input.item_id === 'Second' && input.label === failLabel
         ? { status: 'failed', applied: false, reason: 'label_missing' }
         : { status: 'applied', applied: true };
     },
@@ -22,12 +22,15 @@ function fixture(failLabel = false) {
   return { operations, events };
 }
 
-test('caps creation in supplied order and labels each saved item', () => {
-  const { operations, events } = fixture();
-  const result = saveProposals('clickup', { destination: 'list', proposals, max_tickets: 2 }, operations);
-  assert.equal(result.status, 'saved');
-  assert.deepEqual(events, ['First', 'First:proposal', 'Second', 'Second:proposal']);
-});
+for (const provider of ['linear', 'clickup'] as const) {
+  test(`${provider} caps creation in supplied order and applies both labels before the next item`, () => {
+    const { operations, events } = fixture();
+    const result = saveProposals(provider, { destination: 'list', proposals, max_tickets: 2 }, operations);
+    assert.equal(result.status, 'saved');
+    assert.deepEqual(events, ['First', 'First:proposal', 'First:agent-shaped',
+      'Second', 'Second:proposal', 'Second:agent-shaped']);
+  });
+}
 
 test('treats a minimum alone as a target and permits empty results and a zero cap', () => {
   const { operations, events } = fixture();
@@ -44,13 +47,38 @@ test('treats a minimum alone as a target and permits empty results and a zero ca
   if (result.status === 'saved') assert.equal(result.shortfall, 2);
 });
 
-test('reports the created item when labeling fails so it can be recovered without creating a duplicate', () => {
-  const { operations, events } = fixture(true);
-  const result = saveProposals('linear', { destination: { team: 'team' }, proposals }, operations);
+for (const provider of ['linear', 'clickup'] as const) {
+  for (const failedLabel of ['proposal', 'agent-shaped']) {
+    test(`${provider} reports remaining labels when ${failedLabel} fails without creating a duplicate`, () => {
+      const { operations, events } = fixture(failedLabel);
+      const result = saveProposals(provider, { destination: 'list', proposals }, operations);
+      assert.equal(result.status, 'failed');
+      if (result.status === 'failed') {
+        assert.equal(result.stage, 'label_proposal');
+        assert.equal(result.reason, 'label_missing');
+        assert.deepEqual(result.created.map(item => item.item_reference), ['First']);
+        assert.equal(result.pending?.item_reference, 'Second');
+        assert.deepEqual(result.remaining_labels,
+          failedLabel === 'proposal' ? ['proposal', 'agent-shaped'] : ['agent-shaped']);
+      }
+      assert.deepEqual(events, ['First', 'First:proposal', 'First:agent-shaped',
+        'Second', 'Second:proposal', ...(failedLabel === 'agent-shaped' ? ['Second:agent-shaped'] : [])]);
+    });
+  }
+}
+
+test('reports the remaining label when the label command throws', () => {
+  const { operations } = fixture();
+  operations.label = (_provider, input) => {
+    if (input.label === 'agent-shaped') throw new Error('connection lost');
+    return { status: 'applied', applied: true };
+  };
+  const result = saveProposals('linear', { destination: 'list', proposals }, operations);
   assert.equal(result.status, 'failed');
   if (result.status === 'failed') {
-    assert.equal(result.stage, 'label_proposal');
+    assert.equal(result.reason, 'connection lost');
     assert.equal(result.pending?.item_reference, 'First');
+    assert.deepEqual(result.remaining_labels, ['agent-shaped']);
+    assert.deepEqual(result.created, []);
   }
-  assert.deepEqual(events, ['First', 'First:proposal']);
 });
