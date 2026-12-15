@@ -14,7 +14,7 @@ The `propose` skill lists open proposals, lets you accept or reject them, and ex
 | Step | Behavior |
 | --- | --- |
 | List open proposals | Use `$propose` in Codex to see open proposal titles and links. |
-| Decide on a proposal | Use `$propose accept` or `$propose reject` to choose from the list, or include a title, link, or ID. Acceptance removes the tag and keeps the ticket open. Rejection closes it and records the decision in `memory/explore/index.md` with the reason if supplied. |
-| Explore for new work | Use `$propose explore`, optionally with a theme and ticket bounds, as in `$propose explore seo min_tickets=3 max_tickets=5`. The minimum is a target and the maximum caps new tickets. The skill checks past refusals, the backlog, the current product, and comparable products before creating new `proposal` tickets or enriching existing ones. |
+| Decide on a proposal | Use `$propose accept` or `$propose reject` to choose from the list, or include a title, link, or ID. Acceptance removes `proposal`, preserves `agent-shaped`, and keeps the ticket open. Rejection closes it and records the decision in `memory/explore/index.md` with the reason if supplied. |
+| Explore for new work | Use `$propose explore`, optionally with a theme and ticket bounds, as in `$propose explore seo min_tickets=3 max_tickets=5`. The minimum is a target and the maximum caps new tickets. The skill checks past refusals, the backlog, the current product, and comparable products before creating new tickets with `proposal` and `agent-shaped` or enriching existing ones. Each new ticket receives both labels before the next ticket is created. |
 
-On ClickUp, create the `proposal` tag in the destination Space before your first run.
+On ClickUp, create both `proposal` and `agent-shaped` tags in the destination Space before your first run. If labeling fails, the result identifies the pending ticket and `remaining_labels`. Finish applying those labels on the existing ticket before continuing, counting it toward the maximum.

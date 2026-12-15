@@ -76,8 +76,9 @@ and verify their relevance against the current code and refusal index.
 Rank the supported new work by relevance to the project goal and the impact of the finding. Keep prerequisites ahead of dependents, including work for a single outcome that takes several tickets. In each ticket, describe the finding, linked evidence, the next action, and why it belongs in the backlog now.
 
 Save the ordered proposals in one call. Include `min_tickets` and `max_tickets`
-as JSON numbers only when supplied. In ClickUp, the `proposal` tag must exist
-in the Space.
+as JSON numbers only when supplied. The command applies `proposal` followed by
+`agent-shaped` to each new ticket before creating the next one. In ClickUp, both
+tags must exist in the destination Space.
 
 ```sh
 node ../../../commands/save-proposals.ts <<'JSON'
@@ -86,16 +87,20 @@ JSON
 ```
 
 If any mutation fails, keep the identities in the result. If the command reports
-a pending ticket, apply the missing label to that ticket.
+a pending ticket, use `pending.item_reference` and apply each label listed in
+`remaining_labels`, in order, to that existing ticket. Check its current labels
+first when a failed operation may have taken effect; do not create a replacement.
 
 ```sh
 node ../../../commands/apply-item-label.ts <<'JSON'
-{"item_id":"<pending ticket reference>","label":"proposal"}
+{"item_id":"<pending ticket reference>","label":"<remaining label>"}
 JSON
 ```
 
 If creation was reported as failed, check for the attempted title before
 retrying an ambiguous mutation. Carry forward the number already created when
-enforcing the cap on any remaining work.
+enforcing the cap on any remaining work; include the pending ticket once its
+labels are recovered. Acceptance later removes only `proposal`, preserving
+`agent-shaped` and leaving the ticket open.
 
 Report the created and enriched tickets with links, with the reason for any shortfall against a supplied minimum. If no work warrants a new ticket, say so and return without creating filler tickets.
