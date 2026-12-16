@@ -8,9 +8,9 @@ description: |
   | --- | --- |
   | Select | Select the oldest eligible ticket using the same selector as work. |
   | Resolve | Look up the selected ticket's local repository. |
-  | Prepare | Run `/sandbox` and retain its returned sandbox context. |
+  | Prepare | Run `/sandbox` and retain its context when prepared. An `already_active` result skips delivery and notification. |
   | Deliver | Run `/work` in the worktree mapped to the selected repository and report the terminal delivery and teardown results. |
-  | Notify | Publish the available result or failure to the selected ticket, if any. |
+  | Notify | Publish the current result or failure to the selected ticket, except when the reservation is already active. |
   | Wait | Sleep for `intervalSeconds` before selecting again, including after a missing bridge response. |
 variables:
   commandsDirectory: commands
@@ -142,17 +142,31 @@ tasks:
                           timeout:
                             connectTimeout: PT5S
                             readIdleTimeout: PT61M
+                      - id: classify-sandbox
+                        type: io.kestra.plugin.core.output.OutputValues
+                        description: |
+                          Route a completed preparation response to delivery, a duplicate skip, or an error.
+                        values:
+                          result: >-
+                            {{ (outputs.sandbox.body ?? "") | toJson | jq('
+                              (try (
+                                fromjson
+                                | select(.status == "completed")
+                                | .text | fromjson
+                              ) catch null) // null
+                              | if . == {"status":"already_active"} then "already_active"
+                                elif type == "object" and .status == "prepared" and (.sandbox_context | type) == "object" then "prepared"
+                                else "error"
+                                end
+                            ') | first }}
                       - id: sandbox-error
                         type: io.kestra.plugin.core.execution.Fail
-                        description: Stop delivery when preparation fails.
-                        runIf: >-
-                          {{ outputs.sandbox.body | toJson | jq('
-                            try (fromjson | .status == "completed" and (.text | fromjson | .status == "prepared"))
-                            catch false | not
-                          ') | first }}
+                        description: Stop delivery when preparation fails or returns an invalid result.
+                        runIf: "{{ outputs['classify-sandbox'].values.result == 'error' }}"
                         errorMessage: Sandbox preparation did not return a prepared sandbox.
                       - id: work
                         type: io.kestra.plugin.core.http.Request
+                        runIf: "{{ outputs['classify-sandbox'].values.result == 'prepared' }}"
                         description: |
                           Deliver the ticket from the worktree returned by `/sandbox` through
                           `/ready` and `/inspect`. Carry the original sandbox
@@ -193,6 +207,7 @@ tasks:
                             readIdleTimeout: PT61M
                       - id: is-success
                         type: io.kestra.plugin.core.flow.Switch
+                        runIf: "{{ outputs['classify-sandbox'].values.result == 'prepared' }}"
                         description: |
                           This switch classifies the bridge response from stable
                           inspection and label statuses, tolerating Markdown
@@ -300,9 +315,11 @@ tasks:
         type: io.kestra.plugin.core.http.Request
         description: |
           Publish the current cycle's result or failure on the selected ticket.
-          With no valid selection, the publisher skips the comment. If
-          notification fails, the loop still proceeds to `sleep`.
+          Skip this task when the reservation is already active. With no valid
+          selection, the publisher skips the comment. If notification fails,
+          the loop still proceeds to `sleep`.
         allowFailure: true
+        runIf: "{{ (outputs['classify-sandbox'].values.result ?? '') != 'already_active' }}"
         uri: '{{ envs.bridge_url }}/scripts'
         method: POST
         contentType: application/json
@@ -317,6 +334,7 @@ tasks:
           ') | first) %}
           {% set notification = ({
             "delivery": outputs.work.body ?? "",
+            "route": outputs['classify-sandbox'].values.result ?? "",
             "preparation": outputs.sandbox.body ?? "",
             "project": outputs.project.body ?? ""
           } | toJson | jq('
@@ -324,7 +342,7 @@ tasks:
             (try (.delivery | fromjson | .text) catch null) as $delivery
             | (try (.preparation | fromjson | .text | fromjson) catch null) as $preparation
             | (.project | scriptResult) as $project
-            | if ($delivery | type) == "string" and ($delivery | length) > 0 then $delivery
+            | if .route == "prepared" and ($delivery | type) == "string" and ($delivery | length) > 0 then $delivery
               elif $preparation.status == "failed" then
                 "Sandbox preparation failed at " + $preparation.stage + ": " + $preparation.reason
               elif $preparation.status == "prepared" then

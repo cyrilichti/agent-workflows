@@ -60,5 +60,6 @@ DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../../../commands/sandbox-creat
 JSON
 ```
 
-Read the command's JSON result. On failure, report its `stage` and `reason`.
-Return the result unchanged and end this workflow.
+Read the command's JSON result. Return `{"status":"already_active"}` unchanged
+when the ticket directory is already reserved. On failure, report its `stage`
+and `reason`. Return the result unchanged and end this workflow.

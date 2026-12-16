@@ -59,7 +59,7 @@ sbx
       <div className="write-flow__step write-flow__step--focus">
         <small>02 · Preparation</small>
         <strong>Create the sandbox</strong>
-        <span>Create the project worktree. If the approved plan requires running services and Compose is configured, resolve README dependencies and start services in Docker. Return the context.</span>
+        <span>Reserve the ticket directory. An existing reservation returns <code>already_active</code>. Otherwise, create the worktree, start Docker services if required, and return the context.</span>
       </div>
     </section>
     <section className="plan-flow__scope-path">
@@ -67,7 +67,7 @@ sbx
       <div className="write-flow__step write-flow__step--focus">
         <small>02 · Teardown</small>
         <strong>Remove the sandbox</strong>
-        <span>Verify ownership, remove the recorded worktrees and any Docker sandbox, and return the result.</span>
+        <span>Verify the allocation UUID, remove the recorded worktrees and any Docker sandbox, and release the ticket directory.</span>
       </div>
     </section>
   </div>
@@ -95,12 +95,23 @@ sbx
     <tr>
       <td>4a</td>
       <th scope="row">Create</th>
-      <td>Create worktrees from committed HEAD, copy Git-ignored local files, start services when needed, and return <code>sandbox_context</code>. Roll back on failure.</td>
+      <td>Reserve the ticket directory atomically before running Git. Return <code>already_active</code> if another attempt holds the reservation. Otherwise, create worktrees, copy Git-ignored local files, start services when needed, and return <code>sandbox_context</code>. Roll back on failure.</td>
     </tr>
     <tr>
       <td>2b</td>
       <th scope="row">Tear down</th>
-      <td>Verify ownership, remove the recorded worktrees and any Docker sandbox, and return the result. Keep the context if teardown fails so you can retry.</td>
+      <td>Verify ownership for this allocation, remove its worktrees and any Docker sandbox, and release the directory. Keep the context for retry if teardown fails.</td>
     </tr>
   </tbody>
 </table>
+
+## Recover an interrupted operation
+
+Use the original sandbox context to retry a reported teardown failure. After a
+forced termination, first stop polling and confirm no preparation or teardown
+process is still using the reservation. If the sandbox directory contains
+`.sandbox-owner.json`, use that record as the sandbox context. Before retrying,
+remove the empty sibling claim directory `.<id>.sandbox-operation` if it remains,
+using the allocation `id` from the record. If the ticket directory is empty and
+no worktree or Docker sandbox refers to it, remove the empty directory with
+`rmdir` to release the reservation.

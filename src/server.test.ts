@@ -55,6 +55,45 @@ test('Kestra routes invalid selection responses and waits after failed attempts'
   assert.match(flow, /\n      - id: sleep\s+type: io\.kestra\.plugin\.core\.flow\.Sleep/);
 });
 
+test('Kestra sandbox routes an active reservation past delivery and ticket notification', () => {
+  const sandboxFlow = readFileSync(new URL('../orchestration/sandbox.yaml', import.meta.url), 'utf8');
+  const classifier = sandboxFlow.slice(sandboxFlow.indexOf('- id: classify-sandbox'), sandboxFlow.indexOf('- id: sandbox-error'));
+  const routeFilter = classifier.match(/jq\('([\s\S]*?)'\)/)?.[1];
+  assert.ok(routeFilter);
+  const completed = (text: unknown) => JSON.stringify({ status: 'completed', text: JSON.stringify(text) });
+  for (const [body, expected] of [
+    [completed({ status: 'prepared', sandbox_context: {} }), 'prepared'],
+    [completed({ status: 'already_active' }), 'already_active'],
+    [completed({ status: 'already_active', sandbox_context: {} }), 'error'],
+    [completed({ status: 'prepared' }), 'error'],
+    [completed({ status: 'failed' }), 'error'],
+    [completed('invalid'), 'error'],
+    [JSON.stringify({ status: 'failed', text: '{"status":"already_active"}' }), 'error'],
+    ['', 'error'],
+  ]) {
+    assert.equal(execFileSync('jq', ['-r', routeFilter], {
+      input: JSON.stringify(body), encoding: 'utf8',
+    }).trim(), expected);
+  }
+
+  for (const task of ['work', 'is-success', 'notify']) {
+    const start = sandboxFlow.indexOf(`- id: ${task}\n`);
+    const content = sandboxFlow.slice(start + 1).split(/\n +- id: /)[0];
+    const gate = task === 'notify' ? "!= 'already_active'" : "== 'prepared'";
+    assert.ok(content?.includes(gate) && content.includes('classify-sandbox'), task);
+  }
+
+  const notificationFilter = sandboxFlow.match(/def scriptResult:([\s\S]*?)'\)/)?.[1];
+  assert.ok(notificationFilter);
+  const message = (route: string, preparation: string) => execFileSync('jq', ['-r', 'def scriptResult:' + notificationFilter], {
+    input: JSON.stringify({ route, preparation, delivery: JSON.stringify({ text: 'Work from a previous cycle' }), project: '' }),
+    encoding: 'utf8',
+  }).trim();
+  assert.equal(message('prepared', completed({ status: 'prepared' })), 'Work from a previous cycle');
+  assert.equal(message('error', completed({ status: 'failed', stage: 'preflight', reason: 'failed validation' })),
+    'Sandbox preparation failed at preflight: failed validation');
+});
+
 test('Kestra preserves result logging, publication, and delay for all work outcomes', () => {
   const resultSwitch = flow.slice(flow.indexOf('                      - id: is-success'),
     flow.indexOf('                    no-project:'));
