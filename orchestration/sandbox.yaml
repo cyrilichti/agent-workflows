@@ -142,31 +142,27 @@ tasks:
                           timeout:
                             connectTimeout: PT5S
                             readIdleTimeout: PT61M
-                      - id: classify-sandbox
-                        type: io.kestra.plugin.core.output.OutputValues
-                        description: |
-                          Route a completed preparation response to delivery, a duplicate skip, or an error.
-                        values:
-                          result: >-
-                            {{ (outputs.sandbox.body ?? "") | toJson | jq('
-                              (try (
-                                fromjson
-                                | select(.status == "completed")
-                                | .text | fromjson
-                              ) catch null) // null
-                              | if . == {"status":"already_active"} then "already_active"
-                                elif type == "object" and .status == "prepared" and (.sandbox_context | type) == "object" then "prepared"
-                                else "error"
-                                end
-                            ') | first }}
                       - id: sandbox-error
                         type: io.kestra.plugin.core.execution.Fail
                         description: Stop delivery when preparation fails or returns an invalid result.
-                        runIf: "{{ outputs['classify-sandbox'].values.result == 'error' }}"
+                        runIf: >-
+                          {{ (outputs.sandbox.body ?? "") | toJson | jq('
+                            try (
+                              fromjson | .status == "completed" and (
+                                .text | fromjson
+                                | . == {"status":"already_active"}
+                                  or (type == "object" and .status == "prepared" and (.sandbox_context | type) == "object")
+                              )
+                            ) catch false | not
+                          ') | first }}
                         errorMessage: Sandbox preparation did not return a prepared sandbox.
                       - id: work
                         type: io.kestra.plugin.core.http.Request
-                        runIf: "{{ outputs['classify-sandbox'].values.result == 'prepared' }}"
+                        runIf: >-
+                          {{ (outputs.sandbox.body ?? "") | toJson | jq('
+                            try (fromjson | .status == "completed" and (.text | fromjson) == {"status":"already_active"})
+                            catch false | not
+                          ') | first }}
                         description: |
                           Deliver the ticket from the worktree returned by `/sandbox` through
                           `/ready` and `/inspect`. Carry the original sandbox
@@ -207,7 +203,11 @@ tasks:
                             readIdleTimeout: PT61M
                       - id: is-success
                         type: io.kestra.plugin.core.flow.Switch
-                        runIf: "{{ outputs['classify-sandbox'].values.result == 'prepared' }}"
+                        runIf: >-
+                          {{ (outputs.sandbox.body ?? "") | toJson | jq('
+                            try (fromjson | .status == "completed" and (.text | fromjson) == {"status":"already_active"})
+                            catch false | not
+                          ') | first }}
                         description: |
                           This switch classifies the bridge response from stable
                           inspection and label statuses, tolerating Markdown
@@ -319,7 +319,11 @@ tasks:
           selection, the publisher skips the comment. If notification fails,
           the loop still proceeds to `sleep`.
         allowFailure: true
-        runIf: "{{ (outputs['classify-sandbox'].values.result ?? '') != 'already_active' }}"
+        runIf: >-
+          {{ (outputs.sandbox.body ?? "") | toJson | jq('
+            try (fromjson | .status == "completed" and (.text | fromjson) == {"status":"already_active"})
+            catch false | not
+          ') | first }}
         uri: '{{ envs.bridge_url }}/scripts'
         method: POST
         contentType: application/json
@@ -334,15 +338,17 @@ tasks:
           ') | first) %}
           {% set notification = ({
             "delivery": outputs.work.body ?? "",
-            "route": outputs['classify-sandbox'].values.result ?? "",
             "preparation": outputs.sandbox.body ?? "",
             "project": outputs.project.body ?? ""
           } | toJson | jq('
             def scriptResult: try (fromjson | .stdout | fromjson) catch null;
             (try (.delivery | fromjson | .text) catch null) as $delivery
-            | (try (.preparation | fromjson | .text | fromjson) catch null) as $preparation
+            | ((try (.preparation | fromjson | objects) catch null) // {}) as $response
+            | ((try ($response.text | fromjson | objects) catch null) // {}) as $preparation
             | (.project | scriptResult) as $project
-            | if .route == "prepared" and ($delivery | type) == "string" and ($delivery | length) > 0 then $delivery
+            | if $response.status == "completed" and $preparation.status == "prepared"
+                and ($preparation.sandbox_context | type) == "object"
+                and ($delivery | type) == "string" and ($delivery | length) > 0 then $delivery
               elif $preparation.status == "failed" then
                 "Sandbox preparation failed at " + $preparation.stage + ": " + $preparation.reason
               elif $preparation.status == "prepared" then
