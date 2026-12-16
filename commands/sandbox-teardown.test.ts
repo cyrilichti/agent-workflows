@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import type { SandboxContext } from './sandbox-teardown.ts';
-import { recordOwnership } from './sandbox-create.ts';
-import { commandFailure, run, teardown, type Run } from './sandbox-teardown.ts';
+import { createSandbox } from './sandbox-create.ts';
+import { commandFailure, recordOwnership, run, teardown, type Run } from './sandbox-teardown.ts';
 
 test('command runner returns output and includes sbx failure diagnostics', () => {
   const success = run(process.execPath, ['-e', 'process.stdout.write("ok"); process.stderr.write("warning")']);
@@ -118,4 +118,44 @@ test('teardown removes recorded partial worktree files even without Git registra
     assert.equal(teardown({ sandbox_context: f.context }).status, 'completed');
     assert.ok(existsSync(join(f.source, '.git')));
   } finally { f.cleanup(); }
+});
+
+test('a concurrent teardown and stale replays cannot remove a new reservation', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'sandbox-teardown-race-'));
+  const f = fixture();
+  try {
+    const input = { item_id: 'ticket', project_directory: f.source, dependency_directories: [], is_docker_enabled: false };
+    const first = createSandbox(input, undefined, parent);
+    assert.equal(first.status, 'prepared');
+    const old = first.sandbox_context;
+    old.docker = { name: old.id };
+    recordOwnership(old);
+
+    const failRemoval: Run = () => { throw new Error('sbx unavailable'); };
+    const failed = teardown({ sandbox_context: old }, failRemoval);
+    assert.equal(failed.status, 'failed');
+    assert.deepEqual(failed.sandbox_context, old);
+    assert.equal(createSandbox(input, undefined, parent).status, 'already_active');
+
+    const runner: Run = () => {
+      const concurrent = teardown({ sandbox_context: old }, () => assert.fail('Concurrent teardown reached sbx'));
+      assert.equal(concurrent.status, 'failed');
+      assert.match(concurrent.reason, /operation is in progress/);
+      assert.equal(createSandbox(input, undefined, parent).status, 'already_active');
+      return { stdout: '[]', stderr: '' };
+    };
+    assert.equal(teardown({ sandbox_context: old }, runner).status, 'completed');
+    assert.equal(teardown({ sandbox_context: old }, () => assert.fail('Absent reservation reached sbx')).status, 'completed');
+
+    const replacement = createSandbox(input, undefined, parent);
+    assert.equal(replacement.status, 'prepared');
+    assert.equal(replacement.sandbox_context.root, old.root);
+    assert.notEqual(replacement.sandbox_context.id, old.id);
+    assert.equal(teardown({ sandbox_context: old }, () => assert.fail('Stale teardown reached sbx')).status, 'failed');
+    assert.ok(existsSync(replacement.sandbox_context.repositories[0]!.worktree));
+    assert.equal(teardown({ sandbox_context: replacement.sandbox_context }).status, 'completed');
+  } finally {
+    f.cleanup();
+    rmSync(parent, { recursive: true, force: true });
+  }
 });

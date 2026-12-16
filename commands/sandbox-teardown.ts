@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -36,6 +36,35 @@ export type SandboxResult =
 
 export const ownerMarker = '.sandbox-owner.json';
 
+export function recordOwnership(context: SandboxContext): void {
+  const marker = join(context.root, ownerMarker);
+  const temporary = `${marker}.${context.id}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(context), { mode: 0o600 });
+    renameSync(temporary, marker);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+// The claim belongs to a single allocation and lives outside the reusable
+// root, so it remains held through the last filesystem operation on that root.
+export function claimSandbox(context: SandboxContext): () => void {
+  const claim = join(dirname(context.root), `.${context.id}.sandbox-operation`);
+  try {
+    mkdirSync(claim, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('Another sandbox operation is in progress.');
+    throw error;
+  }
+  return () => rmdirSync(claim);
+}
+
+function hasReusableRoot(context: SandboxContext): boolean {
+  return /^aw-sandbox-ticket-[a-f0-9]{64}$/.test(basename(context.root));
+}
+
 function makeRemovable(path: string): void {
   const stat = lstatSync(path);
   if (stat.isSymbolicLink()) return;
@@ -56,20 +85,54 @@ export function validateContext(value: any): SandboxContext {
     }
     paths.add(entry.worktree);
   }
-  if (existsSync(value.root)) {
-    if (lstatSync(value.root).isSymbolicLink() || realpathSync(value.root) !== value.root ||
-        lstatSync(join(value.root, ownerMarker)).isSymbolicLink()) throw new Error('Invalid sandbox root.');
-    const owner = JSON.parse(readFileSync(join(value.root, ownerMarker), 'utf8'));
-    if (owner.id !== value.id || owner.root !== value.root || owner.item_id !== value.item_id ||
-        JSON.stringify(owner.repositories) !== JSON.stringify(value.repositories) ||
-        JSON.stringify(owner.docker) !== JSON.stringify(value.docker)) throw new Error('Sandbox ownership mismatch.');
-  }
+  verifyOwnership(value);
   return value;
+}
+
+function verifyOwnership(context: SandboxContext): boolean {
+  const root = lstatSync(context.root, { throwIfNoEntry: false });
+  if (!root) return false;
+  const marker = join(context.root, ownerMarker);
+  if (!root.isDirectory() || realpathSync(context.root) !== context.root ||
+      !lstatSync(marker).isFile()) throw new Error('Invalid sandbox root.');
+  const owner = JSON.parse(readFileSync(marker, 'utf8'));
+  if (owner.id !== context.id || owner.root !== context.root || owner.item_id !== context.item_id ||
+      JSON.stringify(owner.repositories) !== JSON.stringify(context.repositories) ||
+      JSON.stringify(owner.docker) !== JSON.stringify(context.docker)) throw new Error('Sandbox ownership mismatch.');
+  return true;
 }
 
 /** Shared by preparation rollback and explicit teardown. Keep identities on failure. */
 export function removeResources(context: SandboxContext, execute: Run = run): void {
   validateContext(context);
+  if (!hasReusableRoot(context)) {
+    removeOwnedResources(context, execute);
+    if (existsSync(context.root)) rmSync(context.root, { recursive: true });
+    return;
+  }
+  if (!existsSync(context.root)) return;
+
+  const release = claimSandbox(context);
+  try {
+    if (!verifyOwnership(context)) return;
+    removeOwnedResources(context, execute);
+    // Keep ownership readable if removing other files fails and cleanup is retried.
+    for (const name of readdirSync(context.root)) {
+      if (name !== ownerMarker) rmSync(join(context.root, name), { recursive: true });
+    }
+    rmSync(join(context.root, ownerMarker));
+    try {
+      rmdirSync(context.root);
+    } catch (error) {
+      recordOwnership(context);
+      throw error;
+    }
+  } finally {
+    release();
+  }
+}
+
+function removeOwnedResources(context: SandboxContext, execute: Run): void {
   if (context.docker) {
     const sandboxes = JSON.parse(execute('sbx', ['ls', '--format', 'json', '--no-input']).stdout);
     if (!Array.isArray(sandboxes)) throw new Error('Invalid sbx inventory.');
@@ -93,7 +156,6 @@ export function removeResources(context: SandboxContext, execute: Run = run): vo
       rmSync(repository.worktree, { recursive: true });
     }
   }
-  if (existsSync(context.root)) rmSync(context.root, { recursive: true });
 }
 
 export function teardown(value: any, execute: Run = run): SandboxResult {

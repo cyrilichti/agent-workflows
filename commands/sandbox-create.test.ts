@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import test, { after } from 'node:test';
 import { parseCreationInput, validateRepositories, createSandbox as create } from './sandbox-create.ts';
 import { removeResources } from './sandbox-teardown.ts';
+import { cleanSandboxes } from './cleanup-sandbox.ts';
 import type { Run } from './sandbox-teardown.ts';
 
 const sandboxDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-test-roots-')));
@@ -42,16 +43,21 @@ test('preparation CLI returns readable, parseable sandbox context', () => {
   let context: ReturnType<typeof createSandbox>['sandbox_context'];
   try {
     const app = repository(join(root, 'app'));
-    const result = spawnSync(process.execPath, [resolve('commands/sandbox-create.ts')], {
+    const options = {
       input: JSON.stringify({ item_id: 'item', project_directory: app, dependency_directories: [], is_docker_enabled: false }),
-      encoding: 'utf8',
-    });
+      encoding: 'utf8' as const,
+      env: { ...process.env, HOME: root },
+    };
+    const result = spawnSync(process.execPath, [resolve('commands/sandbox-create.ts')], options);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /\n  "sandbox_context": \{\n    "version": 1,/);
     const output = JSON.parse(result.stdout);
     assert.equal(output.status, 'prepared');
     assert.equal(output.sandbox_context.repositories[0].source, app);
     context = output.sandbox_context;
+    const duplicate = spawnSync(process.execPath, [resolve('commands/sandbox-create.ts')], options);
+    assert.equal(duplicate.status, 0, duplicate.stderr);
+    assert.deepEqual(JSON.parse(duplicate.stdout), { status: 'already_active' });
   } finally {
     if (context) removeResources(context);
     rmSync(root, { recursive: true, force: true });
@@ -81,6 +87,31 @@ test('concurrent processes reserve one sandbox per ticket before preflight', asy
     assert.equal(readdirSync(directory).length, 2);
     assert.deepEqual(create({ ...input, project_directory: join(root, 'missing'), is_docker_enabled: true },
       () => assert.fail('Duplicate reached Docker'), directory), { status: 'already_active' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('scheduled cleanup leaves a preparing sandbox reserved and preflight failure releases it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sandbox-clean-during-preflight-'));
+  try {
+    const directory = join(root, 'sandboxes');
+    const app = repository(join(root, 'app'));
+    writeFileSync(join(app, 'compose.yaml'), 'services: {}');
+    const input = { item_id: 'ticket', project_directory: app, dependency_directories: [], is_docker_enabled: true };
+    const failed = create(input, () => {
+      const results = cleanSandboxes(() => true, directory);
+      assert.equal(results.length, 1);
+      assert.match(results[0]!.reason ?? '', /operation is in progress/);
+      assert.equal(create(input, undefined, directory).status, 'already_active');
+      throw new Error('Preflight stopped');
+    }, directory);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.reason, 'Preflight stopped');
+    assert.deepEqual(readdirSync(directory), []);
+    const retry = create({ ...input, is_docker_enabled: false }, undefined, directory);
+    assert.equal(retry.status, 'prepared');
+    removeResources(retry.sandbox_context);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

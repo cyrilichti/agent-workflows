@@ -1,14 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { ownerMarker, run, teardown, type Run, type SandboxContext, type SandboxResult } from './sandbox-teardown.ts';
-
-export function recordOwnership(context: SandboxContext): void {
-  writeFileSync(join(context.root, ownerMarker), JSON.stringify(context), { mode: 0o600 });
-}
+import { claimSandbox, recordOwnership, run, teardown, type Run, type SandboxContext, type SandboxResult } from './sandbox-teardown.ts';
 
 export interface CreationInput { item_id: string; project_directory: string; dependency_directories: string[]; is_docker_enabled: boolean }
 export type Compose = Record<string, any>;
@@ -175,72 +171,79 @@ export function createSandbox(value: unknown, execute: Run = run, sandboxDirecto
       throw error;
     }
     const reserved: SandboxContext = { version: 1, id, item_id: input.item_id, root, repositories: [], docker: null, ports: [] };
+    let release: (() => void) | undefined;
     try {
+      release = claimSandbox(reserved);
       recordOwnership(reserved);
-    } catch (error) {
-      rmdirSync(root);
-      throw error;
-    }
-    context = reserved;
-    stage = 'preflight';
-    const { repositories, models } = preflight(input, execute);
-    stage = 'worktrees';
-    for (const source of repositories) {
-      const base = sandboxBase(source);
-      const worktree = join(context.root, basename(source));
-      context.repositories.push({ source, worktree });
-      recordOwnership(context);
-      git(source, 'worktree', 'add', '--detach', worktree, base);
-      copyIgnoredFiles(source, worktree);
-    }
-    if (models.length) {
-      stage = 'docker';
-      const startup = [...models].reverse().map((entry, index) => {
-        const worktree = context!.repositories.find(repository => repository.source === entry.source)!.worktree;
-        return { file: entry.file, worktree, project: `${id}-${index}`, source: entry.source };
-      });
-      context.docker = { name: id };
-      recordOwnership(context);
-      // Source: https://docs.docker.com/reference/cli/sbx/run/
-      execute('sbx', ['run', '--detach', '--name', id, '--no-input', '--no-progress', 'shell', context.root]);
-      for (const entry of startup) {
-        const compose = ['docker', 'compose', ...(entry.file ? ['-f', entry.file] : []), '-p', entry.project];
-        execute('sbx', ['exec', '--workdir', entry.worktree, id, ...compose, 'up', '--detach', '--wait', '--wait-timeout', '120']);
-        // Source: https://docs.docker.com/reference/cli/docker/compose/ps/
-        const output = execute('sbx', ['exec', '--workdir', entry.worktree, id, ...compose, 'ps', '--format', 'json']).stdout.trim();
-        for (const line of output ? output.split('\n') : []) {
-          const service = JSON.parse(line);
-          for (const port of service.Publishers ?? []) {
-            if (port.URL !== '0.0.0.0') continue;
-            const target = Number(port.TargetPort);
-            const sandbox = Number(port.PublishedPort);
-            const protocol = port.Protocol;
-            if (!Number.isInteger(target) || target < 1 || !Number.isInteger(sandbox) || sandbox < 1 || !['tcp', 'udp'].includes(protocol)) throw new Error('Invalid Compose port inventory.');
-            if (!context.ports.some(existing => existing.sandbox === sandbox && existing.protocol === protocol)) {
-              context.ports.push({ service: `${basename(entry.source)}/${service.Service}`, target, sandbox, host: 0, protocol });
+      context = reserved;
+      stage = 'preflight';
+      const { repositories, models } = preflight(input, execute);
+      stage = 'worktrees';
+      for (const source of repositories) {
+        const base = sandboxBase(source);
+        const worktree = join(context.root, basename(source));
+        const repositories = [...context.repositories, { source, worktree }];
+        recordOwnership({ ...context, repositories });
+        context.repositories = repositories;
+        git(source, 'worktree', 'add', '--detach', worktree, base);
+        copyIgnoredFiles(source, worktree);
+      }
+      if (models.length) {
+        stage = 'docker';
+        const startup = [...models].reverse().map((entry, index) => {
+          const worktree = context!.repositories.find(repository => repository.source === entry.source)!.worktree;
+          return { file: entry.file, worktree, project: `${id}-${index}`, source: entry.source };
+        });
+        const docker = { name: id };
+        recordOwnership({ ...context, docker });
+        context.docker = docker;
+        // Source: https://docs.docker.com/reference/cli/sbx/run/
+        execute('sbx', ['run', '--detach', '--name', id, '--no-input', '--no-progress', 'shell', context.root]);
+        for (const entry of startup) {
+          const compose = ['docker', 'compose', ...(entry.file ? ['-f', entry.file] : []), '-p', entry.project];
+          execute('sbx', ['exec', '--workdir', entry.worktree, id, ...compose, 'up', '--detach', '--wait', '--wait-timeout', '120']);
+          // Source: https://docs.docker.com/reference/cli/docker/compose/ps/
+          const output = execute('sbx', ['exec', '--workdir', entry.worktree, id, ...compose, 'ps', '--format', 'json']).stdout.trim();
+          for (const line of output ? output.split('\n') : []) {
+            const service = JSON.parse(line);
+            for (const port of service.Publishers ?? []) {
+              if (port.URL !== '0.0.0.0') continue;
+              const target = Number(port.TargetPort);
+              const sandbox = Number(port.PublishedPort);
+              const protocol = port.Protocol;
+              if (!Number.isInteger(target) || target < 1 || !Number.isInteger(sandbox) || sandbox < 1 || !['tcp', 'udp'].includes(protocol)) throw new Error('Invalid Compose port inventory.');
+              if (!context.ports.some(existing => existing.sandbox === sandbox && existing.protocol === protocol)) {
+                context.ports.push({ service: `${basename(entry.source)}/${service.Service}`, target, sandbox, host: 0, protocol });
+              }
             }
           }
         }
-      }
-      stage = 'ports';
-      for (const port of context.ports) {
-        // sbx allocates and holds the host binding atomically; no probe/release race.
-        // Sources: https://docs.docker.com/reference/cli/sbx/ports/
-        // https://docs.docker.com/ai/sandboxes/workflows/automation/#parse-command-output
-        execute('sbx', ['ports', id, '--publish', `${port.sandbox}/${port.protocol}4`, '--no-input']);
-      }
-      if (context.ports.length) {
-        const bindings = JSON.parse(execute('sbx', ['ports', id, '--format', 'json', '--no-input']).stdout);
-        if (!Array.isArray(bindings)) throw new Error('Invalid port inventory.');
+        stage = 'ports';
         for (const port of context.ports) {
-          const binding = bindings.find(entry => Number(entry.sandbox_port) === port.sandbox && entry.protocol.replace(/4$/, '') === port.protocol);
-          if (!binding || !Number.isInteger(Number(binding.host_port)) || Number(binding.host_port) < 1) throw new Error('Published host port unavailable.');
-          port.host = Number(binding.host_port);
+          // sbx allocates and holds the host binding atomically; no probe/release race.
+          // Sources: https://docs.docker.com/reference/cli/sbx/ports/
+          // https://docs.docker.com/ai/sandboxes/workflows/automation/#parse-command-output
+          execute('sbx', ['ports', id, '--publish', `${port.sandbox}/${port.protocol}4`, '--no-input']);
+        }
+        if (context.ports.length) {
+          const bindings = JSON.parse(execute('sbx', ['ports', id, '--format', 'json', '--no-input']).stdout);
+          if (!Array.isArray(bindings)) throw new Error('Invalid port inventory.');
+          for (const port of context.ports) {
+            const binding = bindings.find(entry => Number(entry.sandbox_port) === port.sandbox && entry.protocol.replace(/4$/, '') === port.protocol);
+            if (!binding || !Number.isInteger(Number(binding.host_port)) || Number(binding.host_port) < 1) throw new Error('Published host port unavailable.');
+            port.host = Number(binding.host_port);
+          }
         }
       }
+      recordOwnership(context);
+      return { status: 'prepared', sandbox_context: context };
+    } finally {
+      try {
+        if (!context) rmdirSync(root);
+      } finally {
+        release?.();
+      }
     }
-    recordOwnership(context);
-    return { status: 'prepared', sandbox_context: context };
   } catch (error) {
     let reason = error instanceof Error ? error.message : String(error);
     if (context) {
