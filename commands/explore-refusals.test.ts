@@ -43,15 +43,16 @@ function fixture() {
   return { item, events, operations };
 }
 
-test('acceptance preserves unrelated labels and retries only a failed removal', () => {
+test('acceptance preserves agent-shaped and unrelated labels and retries only a failed removal', () => {
   const { item, events, operations } = fixture();
+  item.labels.push('agent-shaped');
   const input = { reference: 'ITEM-1', decision: 'accept' as const };
   assert.throws(() => applyFeedback('linear', '', input, operations), /Acceptance recorded/);
   assert.equal(applyFeedback('linear', '', input, operations).status, 'accepted');
   assert.equal(applyFeedback('linear', '', input, operations).status, 'accepted');
   assert.deepEqual(events, ['comment', 'remove', 'remove']);
   assert.equal(item.closed, false);
-  assert.deepEqual(item.labels, ['reports']);
+  assert.deepEqual(item.labels, ['reports', 'agent-shaped']);
 });
 
 test('refusal keeps the proposal tag and retries indexing without closing twice', t => {
