@@ -104,14 +104,3 @@ sbx
     </tr>
   </tbody>
 </table>
-
-## Recover an interrupted operation
-
-Use the original sandbox context to retry a reported teardown failure. After a
-forced termination, first stop polling and confirm no preparation or teardown
-process is still using the reservation. If the sandbox directory contains
-`.sandbox-owner.json`, use that record as the sandbox context. Before retrying,
-remove the empty sibling claim directory `.<id>.sandbox-operation` if it remains,
-using the allocation `id` from the record. If the ticket directory is empty and
-no worktree or Docker sandbox refers to it, remove the empty directory with
-`rmdir` to release the reservation.
