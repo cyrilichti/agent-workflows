@@ -31,6 +31,7 @@ export interface SandboxContext {
 
 export type SandboxResult =
   | { status: 'prepared' | 'completed'; sandbox_context: SandboxContext }
+  | { status: 'already_active'; sandbox_context?: never }
   | { status: 'failed'; stage: string; reason: string; sandbox_context?: SandboxContext };
 
 export const ownerMarker = '.sandbox-owner.json';

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, realpathSync, readdirSync, chmodSync, statSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -53,6 +54,34 @@ test('preparation CLI returns readable, parseable sandbox context', () => {
     context = output.sandbox_context;
   } finally {
     if (context) removeResources(context);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('concurrent processes reserve one sandbox per ticket before preflight', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'sandbox-concurrent-'));
+  const directory = join(root, 'sandboxes');
+  const app = repository(join(root, 'app'));
+  const input = { item_id: 'ticket/one', project_directory: app, dependency_directories: [], is_docker_enabled: false };
+  const exec = promisify(execFile);
+  const worker = `
+    import { createSandbox } from ${JSON.stringify(new URL('./sandbox-create.ts', import.meta.url).href)};
+    console.log(JSON.stringify(createSandbox(JSON.parse(process.env.TEST_SANDBOX_INPUT), undefined, process.env.TEST_SANDBOX_ROOT)));
+  `;
+  const start = async (item_id: string): Promise<ReturnType<typeof createSandbox>> => {
+    const { stdout } = await exec(process.execPath, ['--input-type=module', '-e', worker], {
+      env: { ...process.env, TEST_SANDBOX_INPUT: JSON.stringify({ ...input, item_id }), TEST_SANDBOX_ROOT: directory },
+    });
+    return JSON.parse(stdout);
+  };
+  try {
+    const [first, second, other] = await Promise.all([start(input.item_id), start(input.item_id), start('ticket/two')]);
+    assert.deepEqual([first.status, second.status].sort(), ['already_active', 'prepared']);
+    assert.equal(other.status, 'prepared');
+    assert.equal(readdirSync(directory).length, 2);
+    assert.deepEqual(create({ ...input, project_directory: join(root, 'missing'), is_docker_enabled: true },
+      () => assert.fail('Duplicate reached Docker'), directory), { status: 'already_active' });
+  } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -157,7 +186,7 @@ test('separate preparations use committed files and copy ignored files without D
     chmodSync(join(app, 'nested'), 0o500);
     const noContainerRunner: Run = () => { throw new Error('Unexpected container command.'); };
     for (let index = 0; index < 5; index++) {
-      const result = createSandbox({ item_id: 'item', project_directory: app, dependency_directories: [], is_docker_enabled: false }, noContainerRunner);
+      const result = createSandbox({ item_id: `item-${index}`, project_directory: app, dependency_directories: [], is_docker_enabled: false }, noContainerRunner);
       assert.equal(result.status, 'prepared', JSON.stringify(result));
       if (!result.sandbox_context) throw new Error('Missing context');
       contexts.push(result.sandbox_context);

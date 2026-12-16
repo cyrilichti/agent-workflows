@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { ownerMarker, run, teardown, type Run, type SandboxContext, type SandboxResult } from './sandbox-teardown.ts';
 
@@ -162,14 +162,29 @@ export function createSandbox(value: unknown, execute: Run = run, sandboxDirecto
   let context: SandboxContext | undefined;
   try {
     const input = parseCreationInput(value);
+    stage = 'reserve';
+    const id = `aw-${randomUUID()}`;
+    mkdirSync(sandboxDirectory, { recursive: true, mode: 0o700 });
+    if (!lstatSync(sandboxDirectory).isDirectory()) throw new Error('Invalid sandbox directory.');
+    const ticketKey = createHash('sha256').update(input.item_id).digest('hex');
+    const root = join(realpathSync(sandboxDirectory), `aw-sandbox-ticket-${ticketKey}`);
+    try {
+      mkdirSync(root, { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return { status: 'already_active' };
+      throw error;
+    }
+    const reserved: SandboxContext = { version: 1, id, item_id: input.item_id, root, repositories: [], docker: null, ports: [] };
+    try {
+      recordOwnership(reserved);
+    } catch (error) {
+      rmdirSync(root);
+      throw error;
+    }
+    context = reserved;
     stage = 'preflight';
     const { repositories, models } = preflight(input, execute);
     stage = 'worktrees';
-    const id = `aw-${randomUUID()}`;
-    mkdirSync(sandboxDirectory, { recursive: true, mode: 0o700 });
-    if (lstatSync(sandboxDirectory).isSymbolicLink() || !lstatSync(sandboxDirectory).isDirectory()) throw new Error('Invalid sandbox directory.');
-    context = { version: 1, id, item_id: input.item_id, root: realpathSync(mkdtempSync(join(sandboxDirectory, 'aw-sandbox-'))), repositories: [], docker: null, ports: [] };
-    recordOwnership(context);
     for (const source of repositories) {
       const base = sandboxBase(source);
       const worktree = join(context.root, basename(source));
@@ -231,6 +246,7 @@ export function createSandbox(value: unknown, execute: Run = run, sandboxDirecto
     if (context) {
       const cleanup = teardown({ sandbox_context: context }, execute);
       if (cleanup.status === 'failed') reason += ` Rollback incomplete: ${cleanup.reason}`;
+      else if (stage === 'preflight') context = undefined;
     }
     return { status: 'failed', stage, reason, ...(context ? { sandbox_context: context } : {}) };
   }
