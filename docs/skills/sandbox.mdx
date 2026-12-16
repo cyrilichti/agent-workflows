@@ -105,13 +105,15 @@ sbx
   </tbody>
 </table>
 
-## Recover an interrupted operation
+## If a stopped process leaves a ticket reserved
 
-Use the original sandbox context to retry a reported teardown failure. After a
-forced termination, first stop polling and confirm no preparation or teardown
-process is still using the reservation. If the sandbox directory contains
-`.sandbox-owner.json`, use that record as the sandbox context. Before retrying,
-remove the empty sibling claim directory `.<id>.sandbox-operation` if it remains,
-using the allocation `id` from the record. If the ticket directory is empty and
-no worktree or Docker sandbox refers to it, remove the empty directory with
-`rmdir` to release the reservation.
+A process killed during preparation or teardown can leave the ticket directory
+behind. As long as that directory exists, preparation returns
+`already_active` for the ticket.
+
+Pause polling and confirm that no sandbox process is still using the reservation.
+If the directory contains `.sandbox-owner.json`, use it as the sandbox context
+to retry teardown. Before retrying, remove the empty sibling directory
+`.<id>.sandbox-operation` if it remains, using the `id` from the ownership record.
+If the ticket directory is empty and no Git worktree or Docker sandbox refers to
+it, release the reservation with `rmdir`.
