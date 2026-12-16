@@ -8,12 +8,6 @@ local repository, and runs its approved plan in an isolated worktree through
 implementation and inspection. Start it in Kestra and stop the execution to end
 the loop. Start multiple Kestra executions to run deliveries in parallel.
 
-Before upgrading to per-ticket directories, stop Sandbox polling and let active
-deliveries finish or tear them down with their original contexts. If
-`agent-workflows.work-sandboxes` is installed, disable it in Kestra. The
-installer retains that flow record. Run `docker compose run --rm workflow-init`
-from the updated checkout to import the flow, then start the updated Sandbox flow.
-
 ## How Sandbox runs
 
 <div class="write-flow" role="group" aria-label="Sandbox cycle and decision paths">
