@@ -1,6 +1,6 @@
 ---
 name: feedback
-description: Record feedback about agent workflows or turn selected feedback into an improvement ticket.
+description: Record workflow problems reported by the user or observed by the agent. Browse feedback and turn selected entries into an improvement ticket.
 ---
 
 # Feedback

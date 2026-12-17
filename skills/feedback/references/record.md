@@ -1,15 +1,15 @@
 # Record Feedback
 
-Use the supplied observation and context to record one entry that meets the
-[feedback rule](../../../rules/feedback.md). Include only the details needed
-to understand the problem.
+Record one entry from the supplied observation and context. Include only the
+details needed to understand the problem.
 
 ## Format
 
 - `title` and `summary` are one line each. The index contains the linked title
   and short summary, following the guidelines and ADR indexes.
-- The linked Markdown file contains a title, the `user` or `agent` source,
-  the workflow when known, a Context section and a Problem section.
+- Use `source: "user"` for a user report and `source: "agent"` for an agent
+  observation. The linked Markdown file contains a title, the source, the
+  workflow when known, a Context section and a Problem section.
 
 ## Save
 
