@@ -52,7 +52,8 @@ Repeat until no new names remain. Skip the command when there are none. If any
 name returns `not found`, `ambiguous`, or `search incomplete`, or the command
 fails, report the issue and stop.
 
-Set `disk_size` to the supplied positive integer, or `10` if absent.
+Use the supplied `disk_size` for the first attempt, or `10` if absent. Keep
+track of whether the caller supplied a size.
 
 ```sh
 DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../../../commands/sandbox-create.ts <<'JSON'
@@ -60,6 +61,28 @@ DOCKER_SANDBOXES_DOCKER_SIZE="<disk_size>g" node ../../../commands/sandbox-creat
 JSON
 ```
 
-Read the command's JSON result. Return `{"status":"already_active"}` unchanged
-when the ticket directory is already reserved. On failure, report its `stage`
-and `reason`. Return the result unchanged and end this workflow.
+Read the command's JSON result. If it reports `status: failed`, retry only when
+all of these conditions hold:
+
+- The caller omitted `disk_size`, and Docker is enabled.
+- The result has `stage: docker` and its reason identifies a full Docker data
+  disk inside the sandbox. For example, an image layer extraction fails with
+  `no space left on device` while writing to Docker's containerd snapshot
+  storage. A bare out-of-space message or a host disk error is insufficient.
+- The creation command completed its rollback, as indicated by its Docker
+  failure result without a `Rollback incomplete:` diagnostic.
+
+For that failure, run the same command once more with `20g` and identical JSON
+input, in the same invocation of this procedure.
+
+```sh
+DOCKER_SANDBOXES_DOCKER_SIZE=20g node ../../../commands/sandbox-create.ts <<'JSON'
+{"item_id":"<resolved item ID>","project_directory":"<current project's absolute repository root>","dependency_directories":<dependency_directories>,"is_docker_enabled":<is_docker_enabled>}
+JSON
+```
+
+Return a `prepared` or `already_active` result unchanged from either attempt.
+For a failure without a retry, return the original result. If the retry
+fails, retain its `stage` and any `sandbox_context` and prefix its `reason`
+with `Docker data disk sizes attempted: 10 GB, 20 GB. Final failure: `.
+Return the final JSON result and end this workflow.
