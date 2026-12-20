@@ -12,7 +12,7 @@ export type ConversationEvent = MessageReference & ThreadKey & { text: string };
 export type QueuedMessage = {
   sequence: number;
   event: ConversationEvent;
-  answer?: string | null;
+  answer?: string;
   attempted?: boolean;
   replyIndex?: number;
   next?: Continuation;
@@ -185,10 +185,10 @@ export async function finishConversationMessage(
   root: string,
   reference: MessageReference,
   attempt: string,
-  answer: string | null | undefined,
+  answer: string | undefined,
   publish: (message: QueuedMessage, path: string) => Promise<void>,
   next?: Continuation,
-): Promise<{ status: 'skipped' | 'retry' } | { status: 'continued' | 'published' | 'suppressed'; thread: ThreadKey }> {
+): Promise<{ status: 'skipped' | 'retry' } | { status: 'continued' | 'published'; thread: ThreadKey }> {
   const thread = readPendingMessage(root, reference)?.message.event;
   if (!thread) return { status: 'skipped' };
   const directory = pendingUserDirectory(root, reference);
@@ -198,9 +198,9 @@ export async function finishConversationMessage(
     const pending = readPendingMessage(root, reference);
     if (!pending || pending.message.claim?.attempt !== attempt) return { status: 'skipped' };
     const { message, path } = pending;
-    const reply = answer === null && !message.resume && !next ? null : answer?.trim();
-    if (message.answer === undefined && (reply === null || reply || message.resume?.started)) {
-      message.answer = reply === null ? null : reply || message.resume!.failureReply;
+    const reply = answer?.trim();
+    if (message.answer === undefined && (reply || message.resume?.started)) {
+      message.answer = reply || message.resume!.failureReply;
       if (reply && next) message.next = next;
       writeAtomic(path, JSON.stringify(message));
     }
@@ -229,7 +229,7 @@ export async function finishConversationMessage(
     }
     unlinkSync(path);
     syncDirectory(directory);
-    return { status: message.answer === null ? 'suppressed' : 'published', thread };
+    return { status: 'published', thread };
   } finally {
     release();
   }

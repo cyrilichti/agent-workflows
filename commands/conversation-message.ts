@@ -33,7 +33,7 @@ export function readConversationWork(input: unknown, provider: string) {
   return { reference, attempt: identifier(attempt), answer: answer ?? undefined };
 }
 
-export function readConversationReply(answer: string | undefined): { reply?: string | null; next?: Continuation } {
+export function readConversationReply(answer: string | undefined): { reply?: string; next?: Continuation } {
   if (!answer?.trim()) return {};
   let value: unknown;
   try { value = JSON.parse(answer); } catch { return { reply: answer }; }
@@ -41,7 +41,6 @@ export function readConversationReply(answer: string | undefined): { reply?: str
     return { reply: answer };
   }
   const { reply, continuation, context, failure_reply } = record(value);
-  if (reply === null && continuation === null) return { reply: null };
   if (typeof reply !== 'string' || !reply.trim()) return {};
   if (continuation === null) return { reply };
   if (typeof continuation !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(continuation) ||
