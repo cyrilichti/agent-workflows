@@ -11,7 +11,7 @@ From this file's directory, read only the files below that are not already
 active. Omit active paths from the `cat` command and skip it when none remain:
 
 ```sh
-cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules/user-facing-output.md ../../rules/conversation-follow-ups.md
+cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules/user-facing-output.md ../../rules/follow-ups.md
 ```
 
 ## Input
