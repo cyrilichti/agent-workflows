@@ -10,7 +10,7 @@ description: |
   | `start-message` · webhook | Receive a single stored message reference and start its processing execution. |
   | `begin-inference` · script | Confirm the message claim, extend it for inference, and return a saved continuation when present. |
   | `process-message` · inference | Call the model directly via `POST /` with the `conversation` skill and the message reference. The skill reads the current message and its thread from disk. |
-  | `publish-reply` · script | Save and publish the reply. Wake the same message if it has a continuation, or wake the next queued message for that user and thread. |
+  | `publish-reply` · script | Publish the reply or record that none is needed. Wake the same message if it has a continuation, or wake the next queued message for that user and thread. |
   | `resume-message` · schedule | Start recovery every minute. |
   | `resume-pending` · script | Run `resume-conversation-messages.ts` via `POST /scripts`. Claim the oldest pending message for each user and thread when available and send its reference to `start-message`. |
 triggers:
@@ -124,9 +124,9 @@ tasks:
     type: io.kestra.plugin.core.http.Request
     description: |
       Run `conversation-message.ts publish` through `POST /scripts` with the
-      reference, claim, and any new answer. Publish in the original thread
-      before waking the same message with its saved continuation or waking
-      the next message for that user and thread.
+      reference, claim, and any new answer. Publish in the original thread or
+      complete a redundant follow-up silently, then wake the saved continuation
+      or the next message for that user and thread.
     runIf: >-
       {{ trigger._context.id == 'start-message'
          and (trigger.body.needs_inference == false
