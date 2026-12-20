@@ -16,8 +16,3 @@ interruption separate them from the current message.
   context of the earlier answer.
 - If the available history contains no published answer to the request, answer
   it directly, including when processing resumes after an interruption.
-
-For example, after “Il est 22 h 08 à Paris”, a first repetition can get
-“Huit minutes après 22 heures” if the time is still the same. If the user
-asks again and the time is now 22 h 09, reply “Je viens de te donner l’heure.
-Il est maintenant 22 h 09.”
