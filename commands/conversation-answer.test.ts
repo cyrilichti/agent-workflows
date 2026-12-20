@@ -6,6 +6,7 @@ import test from 'node:test';
 import { publishConversationReply } from '../providers/rocketchat/conversation.ts';
 import { publishStoredReply } from './conversation-answer.ts';
 import { historyPath, pathKey, pendingFiles, writeAtomic } from './conversation-files.ts';
+import { readConversationReply } from './conversation-message.ts';
 import {
   admitMessage, beginConversationInference, claimNextConversationMessage, finishConversationMessage, messageReference,
   pendingUserDirectory,
@@ -131,6 +132,46 @@ test('publishes the acknowledgment before waking the same message and records bo
   assert.deepEqual(await beginConversationInference(queue, later, execution.attempt), { continuation: 'execute' });
   assert.equal((await finishConversationMessage(queue, later, execution.attempt, 'Ready for review', publish)).status, 'published');
   assert.deepEqual([...replies.values()], ['Acknowledged', 'Which project?', 'Work is in progress', 'Ready for review']);
+});
+
+test('completes redundant follow-ups without posting and allows the next updated answer', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'conversation-followups-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const queue = join(root, 'queue');
+  const first = { platform: 'rocketchat', conversation_id: 'Room', thread_id: 'Thread',
+    user_id: 'Alice', event_id: 'First', text: 'Le rapport est-il prêt ?' };
+  const [repeat, reformulated, later] = [
+    { ...first, event_id: 'Repeat' },
+    { ...first, event_id: 'Reformulated', text: 'Le rapport est terminé ?' },
+    { ...first, event_id: 'Later' },
+  ] as const;
+  for (const event of [first, repeat, reformulated, later]) await admitMessage(queue, root, event);
+
+  const posts: string[] = [];
+  const config = { historyDirectory: root, providerUrl: 'https://chat.test', botUserId: 'Agent', botToken: 'test' };
+  const publish = (record: Parameters<typeof publishStoredReply>[0], path: string) =>
+    publishStoredReply(record, path, config, async (_event, answer) => { posts.push(answer); });
+  const claim = claimNextConversationMessage(queue, first)!;
+  const firstAnswer = 'Le rapport est encore en cours.';
+  assert.equal((await finishConversationMessage(queue, first, claim.attempt, firstAnswer, publish)).status, 'published');
+
+  const silent = readConversationReply('{"reply":null,"continuation":null}');
+  assert.deepEqual(silent, { reply: null });
+  for (const event of [repeat, reformulated]) {
+    const claim = claimNextConversationMessage(queue, event)!;
+    assert.deepEqual(claim.event, event);
+    const context = readConversation(queue, root, messageReference(event));
+    assert.equal(context.status, 'ready');
+    assert.ok(context.history.includes(`### Agent\n\n${firstAnswer}`));
+    assert.equal((await finishConversationMessage(queue, event, claim.attempt, silent.reply, publish)).status, 'suppressed');
+    assert.equal(await admitMessage(queue, root, event), 'completed');
+  }
+
+  const update = claimNextConversationMessage(queue, later)!;
+  assert.deepEqual(update.event, later);
+  const updatedAnswer = 'Le rapport est maintenant prêt.';
+  assert.equal((await finishConversationMessage(queue, later, update.attempt, updatedAnswer, publish)).status, 'published');
+  assert.deepEqual(posts, [firstAnswer, updatedAnswer]);
 });
 
 test('answers separate threads independently and makes each reply available to its own follow-up', { timeout: 5000 }, async t => {

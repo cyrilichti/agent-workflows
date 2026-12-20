@@ -1,18 +1,16 @@
 # Follow-ups
 
-Reply to every follow-up, including exact repetitions. Read the relevant
-previous answers in the available thread history, even when other turns or an
-interruption separate them from the current message.
+Use the available thread history to decide what the latest message needs. Look
+for relevant published answers even when other turns or an interruption
+separate them from the current message.
 
-- If the user repeats or rephrases a question you have already answered, give the
-  essential point in different words in case the original wording was unclear.
-  If you have already restated the answer and the user asks again, refer to
-  the earlier answer and briefly confirm the relevant point.
-- If the user asks for clarification or adds a detail, explain the relevant
-  point differently or build on the earlier answer to address the new detail.
+- If an earlier reply fully addresses the latest message and another reply
+  would only repeat it, complete the message without posting a reply. This
+  applies to repetitions and equivalent rephrasings.
+- If the user asks for clarification or confirmation, adds a detail, or raises
+  an unanswered point, reply to that need using the earlier exchange.
 - If the information may have changed, check the current state at the source
-  and give the result. When the result is the same, use the earlier replies to
-  choose how to confirm it. When it changes, give the updated value in the
-  context of the earlier answer.
+  before deciding. If it has changed, give the updated result in context. If
+  the check fails, report the lookup failure.
 - If the available history contains no published answer to the request, answer
   it directly, including when processing resumes after an interruption.
