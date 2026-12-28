@@ -24,12 +24,12 @@ export function previewDirectory(root: string, sha: string, item: string, contex
   return { owner, directory, repository, environment: context ? 'sandbox-isolated' : 'global-isolated', sandbox_context: context };
 }
 export async function availablePort(port = 0): Promise<number> {
-  const server = createServer();
+  const portProbe = createServer();
   return await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
-      const address = server.address() as { port: number };
-      server.close(error => error ? reject(error) : resolve(address.port));
+    portProbe.once('error', reject);
+    portProbe.listen(port, '127.0.0.1', () => {
+      const address = portProbe.address() as { port: number };
+      portProbe.close(error => error ? reject(error) : resolve(address.port));
     });
   });
 }

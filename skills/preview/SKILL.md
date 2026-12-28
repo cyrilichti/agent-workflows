@@ -61,15 +61,16 @@ sandbox.
 
 Start from this file's directory in a background terminal session. Resolve the
 launcher path there, then run it with the project root as its working
-directory. Replace the example `command` and `path` with the documented values.
-Use `{port}` if the command takes a port argument. The service can also read
-`PORT` from its environment.
+directory. Set `command` to the project's documented startup executable
+followed by its arguments, and set `path` to the documented readiness path.
+Use `{port}` in a port argument or use the project's configuration for reading
+`PORT` from the environment.
 
 ```sh
 preview_command="$PWD/../../commands/start-preview.ts"
 (
   cd "<project root>" && node "$preview_command" <<'JSON'
-{"item_id":"<resolved item ID>","sha":"<resolved full SHA>","command":["npm","run","dev","--","--host","0.0.0.0","--port","{port}"],"path":"/"}
+{"item_id":"<resolved item ID>","sha":"<resolved full SHA>","command":["<startup executable>","<arguments as separate entries>"],"path":"<readiness path>"}
 JSON
 )
 ```
