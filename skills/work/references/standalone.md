@@ -9,22 +9,12 @@
 
 ## Steps
 
-### 1. Select the Working Checkout
+Use the caller's current checkout for standalone work. If `sandbox_context` is
+supplied, use its worktree for the project. If the caller requests isolation
+without a context, prepare it with [Sandbox](../../sandbox/SKILL.md) and use
+the returned worktree and context.
 
-Use the caller's current checkout for standalone work, including when it is
-clean and on another branch. Run the existing new or resumed branch transition
-in that checkout; do not create a worktree to avoid switching its branch.
-Preserve the commands' existing checks for local changes.
-
-When `sandbox_context` is supplied, use its repository `worktree` mapping as
-the working checkout and carry the context unchanged. When the caller explicitly
-requests isolation without a context, prepare it with `../../sandbox/SKILL.md`
-and use the returned checkout and context. Otherwise, keep the current checkout.
-
-Run the following preparation and the Execute procedure using the commands
-installed in the selected checkout.
-
-### 2. Prepare the Context
+### 1. Prepare the Context
 
 Run from this file's directory. For an ID or native URL:
 
@@ -41,7 +31,7 @@ node ../../../commands/prepare-delivery-context.ts --query "<item>"
 On success, attach the exact `sandbox_context` to `delivery_context` when it
 was supplied.
 
-### 3. Execute the Plan
+### 2. Execute the Plan
 
 On success, follow `[Execute](execute.md)` with:
 
