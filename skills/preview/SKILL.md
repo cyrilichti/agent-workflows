@@ -22,7 +22,6 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | `item` | Required item ID, native URL, title, or search phrase. |
 
 Ask for an item ID, native URL, title, or search phrase if it is missing.
-Preview runs on demand and leaves delivery state and remote branches unchanged.
 
 ## Steps
 
@@ -48,15 +47,8 @@ node ../../commands/resolve-preview.ts <<'JSON'
 JSON
 ```
 
-On `choice_required`, ask the user to select an open request. Rerun with the
-same `item` and the selected `request_id`. On `failed`, report `stage` and
-`reason`, then stop.
-
-The resolver accepts open drafts and fetches from the request's verified
-source repository. It selects the latest commit automatically, using the
-published branch tip if local and remote histories diverge. Use the resolved
-`item.id` and `sha` for the preview.
-The pinned checkout excludes uncommitted changes.
+On `failed`, report `stage` and `reason`, then stop. On `resolved`, pass
+`item.id` and `sha` to the launch command.
 
 ### 2. Start the Preview
 
@@ -64,17 +56,14 @@ Read the project's startup documentation at the resolved SHA. Use its
 documented service, setup commands, configuration, and readiness path. Report
 any missing setup or runtime dependency and stop.
 
-The launcher looks up the active sandbox by item ID. It creates a detached
-preview worktree from that sandbox, or from the project checkout when there
-is no active sandbox. In a Docker sandbox, the service runs through `sbx exec`
-and must bind to `0.0.0.0`. The launcher uses Python 3 to supervise the service
-and publishes a preview-specific port to the host. Outside Docker, the service
-runs on the host.
+Use a service command that binds to `0.0.0.0` when running in a Docker
+sandbox.
 
 Start from this file's directory in a background terminal session. Resolve the
 launcher path there, then run it with the project root as its working
 directory. Replace the example `command` and `path` with the documented values.
-The launcher substitutes `{port}` and exports `PORT`.
+Use `{port}` if the command takes a port argument. The service can also read
+`PORT` from its environment.
 
 ```sh
 preview_service="$PWD/../../commands/preview-service.ts"
@@ -91,5 +80,4 @@ On `failed`, report `stage` and `reason`. On `running`, return the verified
 `url`, `sha`, `environment`, `directory`, and exact `stop` command.
 
 Keep the supervisor alive until the user invokes the returned stop command.
-It removes the preview's process group, port mapping, and worktree. Leave the
-sandbox and its existing services running.
+Leave the sandbox and its existing services running.

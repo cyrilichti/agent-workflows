@@ -37,15 +37,10 @@ export function resolveBranch(root: string, source: string, branch: string) {
   if (remote) git(root, 'fetch', '--no-tags', '--no-write-fetch-head', '--', source, remote);
   return { ...selectCommit(root, local, remote), local_sha: local, remote_sha: remote };
 }
-export function previewRequests(item: WorkItem, candidates: { request_id: number; state: string }[], requestId?: number) {
+export function linkedOpenRequest<T extends { state: string }>(itemId: string, candidates: T[]): T {
   const open = candidates.filter(request => request.state === 'open');
-  if (requestId !== undefined) {
-    const selected = open.find(request => request.request_id === requestId);
-    if (!selected) throw new Error('Selected request is not an open request linked to this item.');
-    return selected;
-  }
-  if (!open.length) throw new Error(`Item ${item.id} has no linked open request.`);
-  if (open.length > 1) return { status: 'choice_required' as const, options: open };
+  if (!open.length) throw new Error(`Item ${itemId} has no linked open request.`);
+  if (open.length > 1) throw new Error(`Item ${itemId} has multiple linked open requests.`);
   return open[0]!;
 }
 export function requirePreviewStatus(item: Pick<WorkItem, 'closed'>, status: {category: string; name: string}) {
@@ -53,7 +48,7 @@ export function requirePreviewStatus(item: Pick<WorkItem, 'closed'>, status: {ca
     throw new Error('Preview requires an in-progress or in-review item.');
   }
 }
-export async function resolvePreview(root: string, input: { item: string; request_id?: number }) {
+export async function resolvePreview(root: string, input: { item: string }) {
   const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
   if (provider !== 'linear' && provider !== 'clickup') throw new Error('Unsupported item provider.');
   const item = readItem(provider, resolveExistingItem(provider, input.item));
@@ -67,9 +62,7 @@ export async function resolvePreview(root: string, input: { item: string; reques
     if (id !== undefined) ids.add(id);
   }
   const requests = [...ids].map(id => readVersionRequest(version, repository, id, 'preview'));
-  const selection = previewRequests(item, requests, input.request_id);
-  if ('status' in selection) return selection;
-  const request = requests.find(request => request.request_id === selection.request_id)!;
+  const request = linkedOpenRequest(item.id, requests);
   const source = 'source_repository_url' in request ? request.source_repository_url : undefined;
   if (typeof source !== 'string') throw new Error('Source repository unavailable.');
   const result = resolveBranch(root, source, request.source_branch);

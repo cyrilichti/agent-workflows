@@ -7,7 +7,7 @@ description: Run a ticket's latest available source commit before merge.
 
 ```mermaid
 flowchart LR
-  Item[Ticket] --> Request[Choose linked open request]
+  Item[Ticket] --> Request[Follow the request backlink]
   Request --> Fetch[Fetch verified source branch]
   Fetch --> Commit[Select latest source commit]
   Commit --> Worktree[Isolated preview worktree]
@@ -17,7 +17,7 @@ flowchart LR
 
 | Step | Execution |
 | --- | --- |
-| Resolve | Resolve the ticket by ID, native URL, title, or search phrase and read its linked requests. Ask which request when several are open; stop for missing links or unsupported status. |
+| Resolve | Resolve the ticket by ID, native URL, title, or search phrase and follow the backlink to its open request. Stop if the ticket does not have exactly one linked open request or its status is unsupported. |
 | Select | Fetch from the request's source repository without moving local branches. Use the latest commit by ancestry or the sole available branch tip. If the histories diverge, use the published branch tip. Uncommitted files stay outside the preview. |
 | Isolate | Discover and verify the ticket sandbox or use the global checkout as source. Create a detached worktree to preserve existing files and processes. |
 | Start | Read the selected commit's startup documentation. Run in the verified Docker sandbox when present, otherwise on the host. Docker execution requires Python 3 for process supervision and publishes a fresh sandbox port to an allocated host port. Existing Compose services are never presented as the selected build. |

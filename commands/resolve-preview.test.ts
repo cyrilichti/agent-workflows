@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { git, resolveBranch, selectCommit, previewRequests, requirePreviewStatus } from './resolve-preview.ts';
+import { git, resolveBranch, selectCommit, linkedOpenRequest, requirePreviewStatus } from './resolve-preview.ts';
 
 test('selects by ancestry, handles missing refs and prefers the published tip on divergence', () => {
   const root = mkdtempSync(join(tmpdir(), 'preview-git-'));
@@ -24,14 +24,16 @@ test('selects by ancestry, handles missing refs and prefers the published tip on
     assert.equal(git(root, 'rev-parse', 'main'), ahead);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-test('only permits a linked open request and requires ambiguity resolution', () => {
-  const item = { id: 'ticket' } as any;
-  assert.throws(() => previewRequests(item, []));
-  assert.throws(() => previewRequests(item, [{request_id: 1, state:'closed'}]));
-  const requests = [{request_id: 1, state:'open'}, {request_id: 2, state:'open'}];
-  assert.equal((previewRequests(item, requests) as any).status, 'choice_required');
-  assert.equal((previewRequests(item, requests, 2) as any).request_id, 2);
-  assert.throws(() => previewRequests(item, requests, 3));
+test('uses the single open backlink and reports missing or conflicting links', () => {
+  const closed = { request_id: 1, state: 'closed' };
+  const open = { request_id: 2, state: 'open' };
+  assert.equal(linkedOpenRequest('ticket', [closed, open]), open);
+  assert.throws(() => linkedOpenRequest('ticket', []), /no linked open request/);
+  assert.throws(() => linkedOpenRequest('ticket', [closed]), /no linked open request/);
+  assert.throws(
+    () => linkedOpenRequest('ticket', [open, { request_id: 3, state: 'open' }]),
+    /multiple linked open requests/,
+  );
 });
 
 test('supports active and review statuses, rejects closed and backlog items', () => {
