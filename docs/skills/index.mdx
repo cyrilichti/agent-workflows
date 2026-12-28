@@ -60,12 +60,6 @@ import { Badge, CardGrid, LinkCard } from '@astrojs/starlight/components'
   />
 </CardGrid>
 
-## Preview on demand
-
-<CardGrid>
-  <LinkCard title="/preview" href="/agent-workflows/skills/preview/" description="Open a verified host preview of a ticket's latest available source commit before merge." />
-</CardGrid>
-
 ## Deliver and review
 
 <CardGrid>
@@ -86,9 +80,14 @@ import { Badge, CardGrid, LinkCard } from '@astrojs/starlight/components'
   />
 </CardGrid>
 
-## Merge by decision
+## Preview and merge
 
 <CardGrid>
+  <LinkCard
+    title={'<span class="workflow-card-title"><span class="workflow-card-command">/preview</span><span class="workflow-card-mode">Open a local preview</span></span>'}
+    href="/agent-workflows/skills/preview/"
+    description="Run the latest version of a ticket before merge and open its verified local URL."
+  />
   <LinkCard
     title={'<span class="workflow-card-title"><span class="workflow-card-command">/done</span><span class="workflow-card-mode">Merge and close the item</span></span>'}
     href="/agent-workflows/skills/done/"
