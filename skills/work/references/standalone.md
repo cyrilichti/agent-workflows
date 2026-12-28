@@ -11,7 +11,8 @@
 
 ### 1. Prepare the Context
 
-Run from this file's directory. For an ID or native URL:
+Run from the `skills/work/references` directory containing this `standalone.md`
+file (under `.agents/` when installed). For an ID or native URL:
 
 ```sh
 node ../../../commands/prepare-delivery-context.ts "<item>"
