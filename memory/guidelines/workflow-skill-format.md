@@ -11,6 +11,13 @@ skills:
 - Use `Steps` for a sequential workflow or `Branch Routing` for workflows
   that select a procedure.
 
+For skills that let the caller identify an existing ticket, use `item` as the
+input name and accept an item ID, native URL, title, or search phrase. Resolve
+title and search inputs with
+[`resolve-existing-item.ts`](../../commands/resolve-existing-item.ts) using
+`--query`. If several tickets match, let the caller select the ticket and
+continue with its ID.
+
 Write command paths relative to the file containing the instructions. When a
 command needs a different working directory, resolve its path from the
 instruction file's directory and specify where to run it. Follow the

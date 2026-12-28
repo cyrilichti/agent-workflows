@@ -19,16 +19,28 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 
 | Input | Description |
 | --- | --- |
-| `item` | Required item ID or native URL. |
+| `item` | Required item ID, native URL, title, or search phrase. |
 
-Ask for the item ID or URL if it is missing. Preview runs on demand and leaves
-delivery state and remote branches unchanged.
+Ask for an item ID, native URL, title, or search phrase if it is missing.
+Preview runs on demand and leaves delivery state and remote branches unchanged.
 
 ## Steps
 
 ### 1. Resolve the Preview Commit
 
-Run from this file's directory:
+For a title or search phrase, run from this file's directory:
+
+```sh
+node ../../commands/resolve-existing-item.ts --query "<item>"
+```
+
+On `not_found`, ask for a better reference or search phrase and repeat. On
+`ambiguous`, ask with [Select option](../../templates/select-option.md) using
+each candidate's title, status, and destination as its label and `item_id` as
+its value. On `failed`, report `stage` and `reason`, then stop.
+
+From this file's directory, pass the supplied ID or native URL, the resolved
+`item.id`, or the selected candidate's `item_id`:
 
 ```sh
 node ../../commands/resolve-preview.ts <<'JSON'
@@ -36,12 +48,14 @@ node ../../commands/resolve-preview.ts <<'JSON'
 JSON
 ```
 
-On `choice_required`, ask the user to select a request or one of the returned
-commit SHAs. Rerun with the original `item` and the selected `request_id` or
-`commit`. On `failed`, report `stage` and `reason`, then stop.
+On `choice_required`, ask the user to select an open request. Rerun with the
+same `item` and the selected `request_id`. On `failed`, report `stage` and
+`reason`, then stop.
 
 The resolver accepts open drafts and fetches from the request's verified
-source repository. Use the resolved `item.id` and `sha` for the preview.
+source repository. It selects the latest commit automatically, using the
+published branch tip if local and remote histories diverge. Use the resolved
+`item.id` and `sha` for the preview.
 The pinned checkout excludes uncommitted changes.
 
 ### 2. Start the Preview

@@ -15,7 +15,7 @@ function ref(root: string, name: string): string | undefined {
   const result = spawnSync('git', ['rev-parse', '--verify', `${name}^{commit}`], { cwd: root, encoding: 'utf8' });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
-export function selectCommit(root: string, local?: string, remote?: string, choice?: string) {
+export function selectCommit(root: string, local?: string, remote?: string) {
   if (!local && !remote) throw new Error('Neither source branch reference is available.');
   if (!local || !remote || local === remote) return { status: 'resolved' as const, sha: local ?? remote! };
   const ancestor = (a: string, b: string) => {
@@ -23,12 +23,10 @@ export function selectCommit(root: string, local?: string, remote?: string, choi
     if (result.status !== 0 && result.status !== 1) throw new Error('Cannot compare source history.');
     return result.status === 0;
   };
-  if (ancestor(local, remote)) return { status: 'resolved' as const, sha: remote };
-  if (ancestor(remote, local)) return { status: 'resolved' as const, sha: local };
-  if (choice === local || choice === remote) return { status: 'resolved' as const, sha: choice };
-  return { status: 'choice_required' as const, reason: 'Source branch histories diverge.', options: [local, remote] };
+  // The published tip is authoritative when the histories diverge.
+  return { status: 'resolved' as const, sha: ancestor(remote, local) ? local : remote };
 }
-export function resolveBranch(root: string, source: string, branch: string, choice?: string) {
+export function resolveBranch(root: string, source: string, branch: string) {
   git(root, 'check-ref-format', `refs/heads/${branch}`);
   if (!source || source.startsWith('-')) throw new Error('Source repository unavailable.');
   const local = ref(root, `refs/heads/${branch}`);
@@ -37,7 +35,7 @@ export function resolveBranch(root: string, source: string, branch: string, choi
   const advertised = git(root, 'ls-remote', '--heads', '--', source, `refs/heads/${branch}`);
   const remote = advertised.split('\n').find(line => line.endsWith(`\trefs/heads/${branch}`))?.split('\t')[0];
   if (remote) git(root, 'fetch', '--no-tags', '--no-write-fetch-head', '--', source, remote);
-  return { ...selectCommit(root, local, remote, choice), local_sha: local, remote_sha: remote };
+  return { ...selectCommit(root, local, remote), local_sha: local, remote_sha: remote };
 }
 export function previewRequests(item: WorkItem, candidates: { request_id: number; state: string }[], requestId?: number) {
   const open = candidates.filter(request => request.state === 'open');
@@ -55,7 +53,7 @@ export function requirePreviewStatus(item: Pick<WorkItem, 'closed'>, status: {ca
     throw new Error('Preview requires an in-progress or in-review item.');
   }
 }
-export async function resolvePreview(root: string, input: { item: string; request_id?: number; commit?: string }) {
+export async function resolvePreview(root: string, input: { item: string; request_id?: number }) {
   const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
   if (provider !== 'linear' && provider !== 'clickup') throw new Error('Unsupported item provider.');
   const item = readItem(provider, resolveExistingItem(provider, input.item));
@@ -74,7 +72,7 @@ export async function resolvePreview(root: string, input: { item: string; reques
   const request = requests.find(request => request.request_id === selection.request_id)!;
   const source = 'source_repository_url' in request ? request.source_repository_url : undefined;
   if (typeof source !== 'string') throw new Error('Source repository unavailable.');
-  const result = resolveBranch(root, source, request.source_branch, input.commit);
+  const result = resolveBranch(root, source, request.source_branch);
   return { ...result, item, request };
 }
 if (import.meta.main) {

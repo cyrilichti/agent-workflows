@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { git, resolveBranch, selectCommit, previewRequests, requirePreviewStatus } from './resolve-preview.ts';
 
-test('selects by ancestry, handles missing refs and explicitly resolves divergence', () => {
+test('selects by ancestry, handles missing refs and prefers the published tip on divergence', () => {
   const root = mkdtempSync(join(tmpdir(), 'preview-git-'));
   try {
     git(root, 'init', '-b', 'main');
@@ -17,8 +17,7 @@ test('selects by ancestry, handles missing refs and explicitly resolves divergen
     }
     git(root, 'checkout', '--detach', base); writeFileSync(join(root, 'other'), 'other'); git(root, 'add', '.'); git(root, 'commit', '-m', 'diverge');
     const other = git(root, 'rev-parse', 'HEAD');
-    assert.equal(selectCommit(root, ahead, other).status, 'choice_required');
-    assert.equal(selectCommit(root, ahead, other, other).sha, other);
+    assert.deepEqual(selectCommit(root, ahead, other), { status: 'resolved', sha: other });
     assert.equal(resolveBranch(root, root, 'main').sha, ahead);
     assert.throws(() => resolveBranch(root, join(root, 'missing'), 'main'));
     assert.equal(git(root, 'rev-parse', 'HEAD'), other);
