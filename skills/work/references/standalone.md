@@ -9,10 +9,7 @@
 
 ## Steps
 
-Use the caller's current checkout for standalone work. If `sandbox_context` is
-supplied, use its worktree for the project. If the caller requests isolation
-without a context, prepare it with [Sandbox](../../sandbox/SKILL.md) and use
-the returned worktree and context.
+When no `sandbox_context` is supplied, use the caller's current checkout.
 
 ### 1. Prepare the Context
 
