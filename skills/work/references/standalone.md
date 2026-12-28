@@ -9,6 +9,8 @@
 
 ## Steps
 
+When no `sandbox_context` is supplied, use the caller's current checkout.
+
 ### 1. Prepare the Context
 
 Run from the directory containing `standalone.md`. For an ID or native URL:
