@@ -1,25 +1,58 @@
 ---
 title: /preview
-description: Run a ticket's latest available source commit before merge.
+description: Run the latest version of a ticket before merge.
 ---
 
-`/preview <ticket>` returns a verified host URL for an in-progress or in-review ticket's linked open request, including drafts.
+`/preview` opens a local URL for an in-progress or in-review ticket with one
+linked open pull or merge request. Run `/preview <ticket>` with the ticket's
+ID, URL, title, or a search phrase.
 
-```mermaid
-flowchart LR
-  Item[Ticket] --> Request[Follow the request backlink]
-  Request --> Fetch[Fetch verified source branch]
-  Fetch --> Commit[Select latest source commit]
-  Commit --> Worktree[Isolated preview worktree]
-  Worktree --> Service[Documented runtime startup]
-  Service --> URL[Verify URL and return SHA and stop action]
-```
+## How `/preview` starts a preview
 
-| Step | Execution |
-| --- | --- |
-| Resolve | Resolve the ticket by ID, native URL, title, or search phrase and follow the backlink to its open request. Stop if the ticket does not have exactly one linked open request or its status is unsupported. |
-| Select | Fetch from the request's source repository without moving local branches. Use the latest commit by ancestry or the sole available branch tip. If the histories diverge, use the published branch tip. Uncommitted files stay outside the preview. |
-| Isolate | Discover and verify the ticket sandbox or use the global checkout as source. Create a detached worktree to preserve existing files and processes. |
-| Start | Read the selected commit's startup documentation. Run in the verified Docker sandbox when present, otherwise on the host. Docker execution requires Python 3 for process supervision and publishes a fresh sandbox port to an allocated host port. Existing Compose services are never presented as the selected build. |
-| Verify | Check the preview-specific host URL. Return the URL, SHA, environment, directory, and exact stop command. Startup failures include their stage and reason and clean up owned resources. |
-| Stop | Keep the service alive until the returned stop command is used. It stops the owned process group and removes its detached worktree and owned port mapping. Ticket, request, remote branch, and preexisting processes remain unchanged. |
+<div className="write-flow" role="img" aria-label="Preview follows the ticket backlink, starts the project's documented service in an isolated checkout, and returns a verified URL and a stop command.">
+  <div className="write-flow__step write-flow__step--assisted">
+    <strong>Find the linked request</strong>
+    <span>Follow the backlink and select the latest available commit.</span>
+  </div>
+
+  <span className="write-flow__connector" aria-hidden="true">↓</span>
+
+  <div className="write-flow__step write-flow__step--focus">
+    <strong>Start the project</strong>
+    <span>Run the documented startup command in an isolated checkout.</span>
+  </div>
+
+  <span className="write-flow__connector" aria-hidden="true">↓</span>
+
+  <div className="write-flow__step write-flow__step--human">
+    <strong>Open the preview</strong>
+    <span>Use the verified local URL and keep the stop command handy.</span>
+  </div>
+</div>
+
+## What `/preview` does
+
+<table className="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Resolve</th>
+      <td>Follow the ticket backlink to its open request. Drafts are supported. Select the latest available commit and use the published branch tip if the local and remote histories diverge.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Start</th>
+      <td>Create an isolated checkout and run the project's documented startup command. Use the ticket's Docker sandbox when available, or run on the host.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Verify</th>
+      <td>Check that the preview responds. Return the local URL, commit, environment, checkout path, and stop command. If startup fails, report the failed step and its reason.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Stop</th>
+      <td>Run the returned stop command to end the preview and release its checkout and port mapping.</td>
+    </tr>
+  </tbody>
+</table>
