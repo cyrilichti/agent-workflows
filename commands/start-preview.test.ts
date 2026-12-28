@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { git } from './resolve-preview.ts';
 import { recordOwnership, run } from './sandbox-teardown.ts';
-import { servePreview } from './preview-service.ts';
+import { servePreview } from './start-preview.ts';
 
 test('starts pinned build in isolation, verifies host URL and preserves dirty checkout', async () => {
   const root = mkdtempSync(join(tmpdir(), 'preview-fixture-'));

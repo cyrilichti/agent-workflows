@@ -66,9 +66,9 @@ Use `{port}` if the command takes a port argument. The service can also read
 `PORT` from its environment.
 
 ```sh
-preview_service="$PWD/../../commands/preview-service.ts"
+preview_command="$PWD/../../commands/start-preview.ts"
 (
-  cd "<project root>" && node "$preview_service" <<'JSON'
+  cd "<project root>" && node "$preview_command" <<'JSON'
 {"item_id":"<resolved item ID>","sha":"<resolved full SHA>","command":["npm","run","dev","--","--host","0.0.0.0","--port","{port}"],"path":"/"}
 JSON
 )
