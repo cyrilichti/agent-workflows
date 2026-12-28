@@ -6,61 +6,77 @@ disable-model-invocation: true
 
 # Preview
 
-Accept an item ID or URL with `/preview <ticket>`. This workflow is on demand;
-it never advances delivery, changes ticket or request state, or pushes a branch.
+## Required Context
 
-## Resolve
-
-From the consuming project root, run the installed command (use `commands/`
-in this repository):
+From this file's directory, read only the files below that are not already
+active. Omit active paths from the `cat` command and skip it when none remain:
 
 ```sh
-node .agents/commands/resolve-preview.ts <<'JSON'
-{"item":"<ticket>"}
+cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules/user-facing-output.md
+```
+
+## Input
+
+| Input | Description |
+| --- | --- |
+| `item` | Required item ID or native URL. |
+| `sandbox_context` | Optional exact context returned by sandbox preparation for this item. |
+
+Ask for the item ID or URL if it is missing. Preview runs on demand and leaves
+delivery state and remote branches unchanged.
+
+## Steps
+
+### 1. Resolve the Preview Commit
+
+Run from this file's directory:
+
+```sh
+node ../../commands/resolve-preview.ts <<'JSON'
+{"item":"<item>"}
 JSON
 ```
 
-On `choice_required`, ask the user to select a request or one of the exact
-commit SHAs. Rerun with `request_id` or `commit` respectively. Do not select on
-the user's behalf. Open drafts are accepted. Missing open links, unsupported
-item status, unavailable source repositories, and failed fetches are blockers.
-The resolver reads the request's verified source repository, fetches without
-moving branches, and picks the descendant of local and remote refs or the sole
-available commit. Uncommitted files are excluded.
+On `choice_required`, ask the user to select a request or one of the returned
+commit SHAs. Rerun with the original `item` and the selected `request_id` or
+`commit`. On `failed`, report `stage` and `reason`, then stop.
 
-## Start
+The resolver accepts open drafts and fetches from the request's verified
+source repository. Use the resolved `item.id` and `sha` for the preview.
+The pinned checkout excludes uncommitted changes.
 
-Read the project's startup documentation at the selected SHA and select its
-preview service, setup commands, and readiness path. Use the existing service
-configuration mechanism. Do not invent a startup command. If required setup or
-runtime dependencies are unavailable, report that concrete blocker.
+### 2. Start the Preview
 
-The launcher discovers the ticket's active sandbox ownership record, or accepts
-its exact `sandbox_context`. It uses that worktree as the source, otherwise the
-global checkout. It conservatively treats existing checkouts as occupied and
-creates a detached preview worktree. In a Docker sandbox, startup runs inside
-the allocation through `sbx exec`, with a preview-specific sandbox port published
-to an allocated host port. Python 3 is required there to supervise the owned
-process group. The service must bind `0.0.0.0` inside the sandbox. Without Docker,
-the launcher runs on the host. Missing runtime dependencies are concrete startup
-blockers. Stop removes the owned port mapping, process group, and worktree;
-it leaves the active sandbox and its existing services intact.
+Read the project's startup documentation at the resolved SHA. Use its
+documented service, setup commands, configuration, and readiness path. Report
+any missing setup or runtime dependency and stop.
 
-Run from the consuming project root, keeping the process alive in a background
-terminal session. Replace the argument array with the documented command. Each
-`{port}` placeholder is replaced and `PORT` is exported. Dependency installation
-may be part of a documented startup script in the pinned checkout.
+The launcher creates a detached preview worktree from the item's active
+sandbox or the project checkout. Pass `sandbox_context` when supplied so the
+launcher uses that exact sandbox. In a Docker sandbox, the service runs through
+`sbx exec` and must bind to `0.0.0.0`. The launcher uses Python 3 to supervise
+the service and publishes a preview-specific port to the host. Outside Docker,
+the service runs on the host.
+
+Start from this file's directory in a background terminal session. Resolve the
+launcher path there, then run it with the project root as its working
+directory. Replace the example `command` and `path` with the documented values.
+The launcher substitutes `{port}` and exports `PORT`.
 
 ```sh
-node .agents/commands/preview-service.ts <<'JSON'
+preview_service="$PWD/../../commands/preview-service.ts"
+(
+  cd "<project root>" && node "$preview_service" <<'JSON'
 {"item_id":"<resolved item ID>","sha":"<resolved full SHA>","command":["npm","run","dev","--","--host","0.0.0.0","--port","{port}"],"path":"/"}
 JSON
+)
 ```
 
-Report a startup failure's stage and reason. On success, return `url`, `sha`,
-`environment`, `directory`, and the exact `stop` command. The URL has been checked
-from the host on a preview-specific port. Keep the supervisor alive until the
-user invokes that stop action. It terminates the owned process group and removes
-only the preview worktree. Do not call sandbox teardown for an active preview.
-Existing processes, files, ticket and request state, and remote branches remain
-unchanged.
+### 3. Report the Result
+
+On `failed`, report `stage` and `reason`. On `running`, return the verified
+`url`, `sha`, `environment`, `directory`, and exact `stop` command.
+
+Keep the supervisor alive until the user invokes the returned stop command.
+It removes the preview's process group, port mapping, and worktree. Leave the
+sandbox and its existing services running.
