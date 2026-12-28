@@ -20,7 +20,6 @@ cat ../../rules/default-language.md ../../rules/git-authorization.md ../../rules
 | Input | Description |
 | --- | --- |
 | `item` | Required item ID or native URL. |
-| `sandbox_context` | Optional exact context returned by sandbox preparation for this item. |
 
 Ask for the item ID or URL if it is missing. Preview runs on demand and leaves
 delivery state and remote branches unchanged.
@@ -51,12 +50,12 @@ Read the project's startup documentation at the resolved SHA. Use its
 documented service, setup commands, configuration, and readiness path. Report
 any missing setup or runtime dependency and stop.
 
-The launcher creates a detached preview worktree from the item's active
-sandbox or the project checkout. Pass `sandbox_context` when supplied so the
-launcher uses that exact sandbox. In a Docker sandbox, the service runs through
-`sbx exec` and must bind to `0.0.0.0`. The launcher uses Python 3 to supervise
-the service and publishes a preview-specific port to the host. Outside Docker,
-the service runs on the host.
+The launcher looks up the active sandbox by item ID. It creates a detached
+preview worktree from that sandbox, or from the project checkout when there
+is no active sandbox. In a Docker sandbox, the service runs through `sbx exec`
+and must bind to `0.0.0.0`. The launcher uses Python 3 to supervise the service
+and publishes a preview-specific port to the host. Outside Docker, the service
+runs on the host.
 
 Start from this file's directory in a background terminal session. Resolve the
 launcher path there, then run it with the project root as its working
