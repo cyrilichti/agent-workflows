@@ -9,7 +9,7 @@ type Pull = {
   state: string;
   merged: boolean;
   draft: boolean;
-  head: { ref: string; sha: string };
+  head: { ref: string; sha: string; repo?: { clone_url: string } };
   base: { ref: string; sha?: string };
   body: string | null;
   html_url: string;
@@ -51,6 +51,10 @@ export function readRequest(repository: GitHubRepository, requestId: number, fie
     body: pull.body ?? '',
     url: pull.html_url,
   };
+  if (fields === 'preview') {
+    if (!pull.head.repo?.clone_url) throw new Error('Source repository unavailable.');
+    return { ...request, source_repository_url: pull.head.repo.clone_url };
+  }
   if (!fields) return request;
   if (fields === 'delivery_state') {
     return { ...request, delivery_state: {

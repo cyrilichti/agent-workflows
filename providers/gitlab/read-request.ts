@@ -4,6 +4,7 @@ import type { ReadFields } from '../../commands/resolve-request.ts';
 
 type MergeRequest = {
   iid: number;
+  source_project_id?: number;
   title: string;
   state: string;
   draft?: boolean;
@@ -53,6 +54,12 @@ export function readRequest(repository: GitLabRepository, requestId: number, fie
     body: request.description ?? '',
     url: request.web_url,
   };
+  if (fields === 'preview') {
+    if (!request.source_project_id) throw new Error('Source repository unavailable.');
+    const source = api(repository, `projects/${request.source_project_id}`) as { http_url_to_repo?: string };
+    if (!source.http_url_to_repo) throw new Error('Source repository unavailable.');
+    return { ...result, source_repository_url: source.http_url_to_repo };
+  }
   if (!fields) return result;
   if (fields === 'delivery_state') {
     return { ...result, delivery_state: {
