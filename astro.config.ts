@@ -62,6 +62,7 @@ export default defineConfig({
             { label: '/work', slug: 'skills/work' },
             { label: '/ready', slug: 'skills/ready' },
             { label: '/inspect', slug: 'skills/inspect' },
+            { label: '/preview', slug: 'skills/preview' },
             { label: '/done', slug: 'skills/done' },
             { label: '/conversation', slug: 'skills/conversation' },
           ],

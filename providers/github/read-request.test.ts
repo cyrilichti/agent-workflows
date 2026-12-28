@@ -17,7 +17,7 @@ if (process.argv.at(-1).includes('/issues/7/comments?')) {
 }
 process.stdout.write(JSON.stringify({
   number: 7, title: 'Fix CTA', state: 'open', merged: false, draft: true,
-  head: { ref: 'fix/cta', sha: 'abc' }, base: { ref: 'main' }, body: null,
+  head: { ref: 'fix/cta', sha: 'abc', repo: { clone_url: 'https://github.com/fork/repo.git' } }, base: { ref: 'main' }, body: null,
   html_url: 'https://github.com/acme/repo/pull/7',
 }));
 `, { mode: 0o755 });
@@ -27,6 +27,8 @@ process.stdout.write(JSON.stringify({
   assert.equal(result.body, '');
   assert.equal(result.source_branch, 'fix/cta');
   assert.equal(result.draft, true);
+  const preview = readRequest({ host: 'github.com', owner: 'acme', repo: 'repo' }, 7, 'preview');
+  assert.equal((preview as any).source_repository_url, 'https://github.com/fork/repo.git');
   const withComments = readRequest({ host: 'github.com', owner: 'acme', repo: 'repo' }, 7,
     'plan_comments');
   assert.ok('plan_comments' in withComments);

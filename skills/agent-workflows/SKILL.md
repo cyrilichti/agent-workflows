@@ -139,6 +139,7 @@ producing the current equivalent of:
 !.agents/skills/propose/
 !.agents/skills/hotfix/
 !.agents/skills/refine/
+!.agents/skills/preview/
 !.agents/skills/work/
 !.agents/skills/ready/
 !.agents/skills/inspect/

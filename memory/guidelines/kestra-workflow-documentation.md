@@ -7,8 +7,17 @@ Every skill page in `docs/skills/` and every workflow page in
 2. A diagram that shows how it works.
 3. A step-by-step table that explains what happens at each step.
 
-Put implementation details in the diagram and table. See [Pick](../../docs/skills/pick.mdx)
-for a skill page and [Clean](../../docs/orchestration/cleanup.mdx) for a workflow page.
+On skill pages, use the site's shared `write-flow` diagram and
+`workflow-steps` detail table. Give them headings matching neighboring pages,
+such as “How `/pick` routes the item” and “What `/pick` does.”
+If the workflow calls external skills, include a linked “Skills used under
+the hood” recap between the diagram and the table. Include each skill's role
+and use the singular heading for one skill.
+
+Keep the introduction brief and put execution details in the diagram and
+table. See [Pick](../../docs/skills/pick.mdx) for the page structure,
+[Inspect](../../docs/skills/inspect.mdx) for an external skill recap, and
+[Clean](../../docs/orchestration/cleanup.mdx) for a workflow page.
 
 Document every Kestra flow in its YAML and in the Orchestration section of the documentation site.
 
@@ -17,3 +26,6 @@ Document every Kestra flow in its YAML and in the Orchestration section of the d
 - Update both descriptions when the flow changes and verify them against the implemented behavior.
 
 Source: project conventions stated by the user on 2026-11-29 and 2026-11-30, with the site-wide page format clarified on 2026-12-06.
+
+The user clarified the shared skill page layout and the external skill recap
+in the review of [PR #323](https://github.com/cyrilichti/agent-workflows/pull/323).

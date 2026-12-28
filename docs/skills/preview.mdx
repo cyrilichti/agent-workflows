@@ -1,0 +1,58 @@
+---
+title: /preview
+description: Run the latest version of a ticket before merge.
+---
+
+`/preview` opens a local URL for an in-progress or in-review ticket with one
+linked open pull or merge request. Run `/preview <ticket>` with the ticket's
+ID, URL, title, or a search phrase.
+
+## How `/preview` starts a preview
+
+<div className="write-flow" role="img" aria-label="Preview follows the ticket backlink, starts the project's documented service in an isolated checkout, and returns a verified URL and a stop command.">
+  <div className="write-flow__step write-flow__step--assisted">
+    <strong>Find the linked request</strong>
+    <span>Follow the backlink and select the latest available commit.</span>
+  </div>
+
+  <span className="write-flow__connector" aria-hidden="true">↓</span>
+
+  <div className="write-flow__step write-flow__step--focus">
+    <strong>Start the project</strong>
+    <span>Run the documented startup command in an isolated checkout.</span>
+  </div>
+
+  <span className="write-flow__connector" aria-hidden="true">↓</span>
+
+  <div className="write-flow__step write-flow__step--human">
+    <strong>Open the preview</strong>
+    <span>Use the verified local URL and keep the stop command handy.</span>
+  </div>
+</div>
+
+## What `/preview` does
+
+<table className="workflow-steps">
+  <tbody>
+    <tr>
+      <td>1</td>
+      <th scope="row">Resolve</th>
+      <td>Follow the ticket backlink to its open request. Drafts are supported. Select the latest available commit and use the published branch tip if the local and remote histories diverge.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <th scope="row">Start</th>
+      <td>Create an isolated checkout and run the project's documented startup command. Use the ticket's Docker sandbox when available, or run on the host.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <th scope="row">Verify</th>
+      <td>Check that the preview responds. Return the local URL, commit, environment, checkout path, and stop command. If startup fails, report the failed step and its reason.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <th scope="row">Stop</th>
+      <td>Run the returned stop command to end the preview and release its checkout and port mapping.</td>
+    </tr>
+  </tbody>
+</table>

@@ -19,6 +19,7 @@ Read these files before routing the request.
    | Select an item, plan it, and start its implementation (`/pick` or `$pick`) | `skills/pick/SKILL.md` |
    | Create an implementation plan (`/plan` or `$plan`) | `skills/plan/SKILL.md` |
    | Decompose one oversized item into child items (`/refine` or `$refine`) | `skills/refine/SKILL.md` |
+   | Open a running preview of a ticket, or invoke `/preview` or `$preview` | `skills/preview/SKILL.md` |
    | Take a ticket and execute its approved plan (`/work` or `$work`) | `skills/work/SKILL.md` |
    | Prepare work for review (`/ready` or `$ready`) | `skills/ready/SKILL.md` |
    | Review a pull or merge request (`/inspect` or `$inspect`) | `skills/inspect/SKILL.md` |

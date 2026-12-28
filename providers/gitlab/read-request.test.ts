@@ -10,12 +10,13 @@ test('GitLab reader normalizes one merge request snapshot', (t) => {
   const oldPath = process.env.PATH;
   t.after(() => { process.env.PATH = oldPath; rmSync(bin, { recursive: true, force: true }); });
   writeFileSync(join(bin, 'glab'), `#!/usr/bin/env node
+if (process.argv.at(-1) === 'projects/99') { console.log(JSON.stringify({http_url_to_repo:'https://gitlab.example/fork/repo.git'})); process.exit(0); }
 if (process.argv.at(-1).includes('/notes?sort=desc&order_by=created_at')) {
   process.stdout.write(JSON.stringify([{body: 'System note', system: true}, {body: 'Published plan'}]));
   process.exit(0);
 }
 process.stdout.write(JSON.stringify({
-  iid: 8, title: 'Fix CTA', state: 'opened', work_in_progress: true,
+  iid: 8, title: 'Fix CTA', state: 'opened', work_in_progress: true, source_project_id:99,
   source_branch: 'fix/cta', sha: 'def', target_branch: 'main',
   web_url: 'https://gitlab.example/acme/repo/-/merge_requests/8',
 }));
@@ -27,6 +28,8 @@ process.stdout.write(JSON.stringify({
   assert.equal(result.state, 'open');
   assert.equal(result.body, '');
   assert.equal(result.draft, true);
+  const preview = readRequest({host:'gitlab.example', path:'acme/repo', url:'https://gitlab.example/acme/repo'}, 8, 'preview');
+  assert.equal((preview as any).source_repository_url, 'https://gitlab.example/fork/repo.git');
   const withComments = readRequest({ host: 'gitlab.example', path: 'acme/repo',
     url: 'https://gitlab.example/acme/repo' }, 8, 'plan_comments');
   assert.ok('plan_comments' in withComments);

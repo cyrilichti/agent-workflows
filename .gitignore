@@ -14,6 +14,7 @@ skills/*
 !skills/propose/
 !skills/hotfix/
 !skills/refine/
+!skills/preview/
 !skills/work/
 !skills/ready/
 !skills/inspect/

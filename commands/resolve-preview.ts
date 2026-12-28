@@ -1,0 +1,80 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { resolveItemProvider } from './resolve-item-provider.ts';
+import { readItem, type WorkItem } from './read-item.ts';
+import { resolveExistingItem } from './resolve-existing-item.ts';
+import { requestRepositoryForProject, readVersionRequest } from './resolve-request.ts';
+import * as github from '../providers/github/read-request.ts';
+import * as gitlab from '../providers/gitlab/read-request.ts';
+
+export function git(root: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+function ref(root: string, name: string): string | undefined {
+  const result = spawnSync('git', ['rev-parse', '--verify', `${name}^{commit}`], { cwd: root, encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() : undefined;
+}
+export function selectCommit(root: string, local?: string, remote?: string) {
+  if (!local && !remote) throw new Error('Neither source branch reference is available.');
+  if (!local || !remote || local === remote) return { status: 'resolved' as const, sha: local ?? remote! };
+  const ancestor = (a: string, b: string) => {
+    const result = spawnSync('git', ['merge-base', '--is-ancestor', a, b], { cwd: root });
+    if (result.status !== 0 && result.status !== 1) throw new Error('Cannot compare source history.');
+    return result.status === 0;
+  };
+  // The published tip is authoritative when the histories diverge.
+  return { status: 'resolved' as const, sha: ancestor(remote, local) ? local : remote };
+}
+export function resolveBranch(root: string, source: string, branch: string) {
+  git(root, 'check-ref-format', `refs/heads/${branch}`);
+  if (!source || source.startsWith('-')) throw new Error('Source repository unavailable.');
+  const local = ref(root, `refs/heads/${branch}`);
+  // ls-remote distinguishes a missing branch from an unavailable source. Fetch
+  // the advertised object without touching FETCH_HEAD or any branch reference.
+  const advertised = git(root, 'ls-remote', '--heads', '--', source, `refs/heads/${branch}`);
+  const remote = advertised.split('\n').find(line => line.endsWith(`\trefs/heads/${branch}`))?.split('\t')[0];
+  if (remote) git(root, 'fetch', '--no-tags', '--no-write-fetch-head', '--', source, remote);
+  return { ...selectCommit(root, local, remote), local_sha: local, remote_sha: remote };
+}
+export function linkedOpenRequest<T extends { state: string }>(itemId: string, candidates: T[]): T {
+  const open = candidates.filter(request => request.state === 'open');
+  if (!open.length) throw new Error(`Item ${itemId} has no linked open request.`);
+  if (open.length > 1) throw new Error(`Item ${itemId} has multiple linked open requests.`);
+  return open[0]!;
+}
+export function requirePreviewStatus(item: Pick<WorkItem, 'closed'>, status: {category: string; name: string}) {
+  if (item.closed !== false || !(status.category === 'active' || status.category === 'review' || /\b(review|revue|examen)\b/i.test(status.name))) {
+    throw new Error('Preview requires an in-progress or in-review item.');
+  }
+}
+export async function resolvePreview(root: string, input: { item: string }) {
+  const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
+  if (provider !== 'linear' && provider !== 'clickup') throw new Error('Unsupported item provider.');
+  const item = readItem(provider, resolveExistingItem(provider, input.item));
+  const adapter = await import(`../providers/${provider}/transition-item-status.ts`);
+  const { current_status: status } = adapter.readStatuses(item.id, item);
+  requirePreviewStatus(item, status);
+  const { provider: version, repository } = requestRepositoryForProject(root);
+  const ids = new Set<number>();
+  for (const link of item.request_backlinks) {
+    const id = version === 'github' ? github.backlinkRequestId(link, repository as any) : gitlab.backlinkRequestId(link, repository as any);
+    if (id !== undefined) ids.add(id);
+  }
+  const requests = [...ids].map(id => readVersionRequest(version, repository, id, 'preview'));
+  const request = linkedOpenRequest(item.id, requests);
+  const source = 'source_repository_url' in request ? request.source_repository_url : undefined;
+  if (typeof source !== 'string') throw new Error('Source repository unavailable.');
+  const result = resolveBranch(root, source, request.source_branch);
+  return { ...result, item, request };
+}
+if (import.meta.main) {
+  try {
+    const parent = dirname(import.meta.dirname);
+    const root = basename(parent) === '.agents' ? dirname(parent) : parent;
+    console.log(JSON.stringify(await resolvePreview(root, JSON.parse(readFileSync(0, 'utf8')))));
+  } catch (error) {
+    console.log(JSON.stringify({ status: 'failed', stage: 'resolve_preview', reason: (error as Error).message }));
+    process.exitCode = 1;
+  }
+}
