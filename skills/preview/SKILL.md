@@ -38,10 +38,13 @@ runtime dependencies are unavailable, report that concrete blocker.
 The launcher discovers the ticket's active sandbox ownership record, or accepts
 its exact `sandbox_context`. It uses that worktree as the source, otherwise the
 global checkout. It conservatively treats existing checkouts as occupied and
-creates a detached preview worktree. This process launcher runs the documented
-service on the host from that isolated checkout, with a fresh host port; it does
-not reuse a running Compose service. For services that require Docker-only
-startup, report the unsupported runtime rather than returning an unrelated URL.
+creates a detached preview worktree. In a Docker sandbox, startup runs inside
+the allocation through `sbx exec`, with a preview-specific sandbox port published
+to an allocated host port. Python 3 is required there to supervise the owned
+process group. The service must bind `0.0.0.0` inside the sandbox. Without Docker,
+the launcher runs on the host. Missing runtime dependencies are concrete startup
+blockers. Stop removes the owned port mapping, process group, and worktree;
+it leaves the active sandbox and its existing services intact.
 
 Run from the consuming project root, keeping the process alive in a background
 terminal session. Replace the argument array with the documented command. Each
@@ -50,7 +53,7 @@ may be part of a documented startup script in the pinned checkout.
 
 ```sh
 node .agents/commands/preview-service.ts <<'JSON'
-{"item_id":"<resolved item ID>","sha":"<resolved full SHA>","command":["npm","run","dev","--","--host","127.0.0.1","--port","{port}"],"path":"/"}
+{"item_id":"<resolved item ID>","sha":"<resolved full SHA>","command":["npm","run","dev","--","--host","0.0.0.0","--port","{port}"],"path":"/"}
 JSON
 ```
 

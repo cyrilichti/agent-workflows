@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { git } from './resolve-preview.ts';
-import { validateContext, type SandboxContext } from './sandbox-teardown.ts';
+import { run, validateContext, type SandboxContext } from './sandbox-teardown.ts';
 
 export function activeSandbox(item: string, base = join(homedir(), 'sandboxes')): SandboxContext | undefined {
   const key = createHash('sha256').update(item).digest('hex');
@@ -17,7 +17,7 @@ export function previewDirectory(root: string, sha: string, item: string, contex
   if (!/^[a-f0-9]{40,64}$/.test(sha)) throw new Error('Require a full commit SHA.');
   if (context && (validateContext(context).item_id !== item || !context.repositories.some(repo => repo.source === root || repo.worktree === root))) throw new Error('Sandbox does not belong to this ticket and repository.');
   const repository = context?.repositories.find(repo => repo.source === root || repo.worktree === root)?.worktree ?? root;
-  const owner = mkdtempSync(join(tmpdir(), 'aw-preview-'));
+  const owner = mkdtempSync(join(context?.docker ? context.root : tmpdir(), 'aw-preview-'));
   const directory = join(owner, 'checkout');
   try { git(repository, 'worktree', 'add', '--detach', directory, sha); }
   catch (error) { rmSync(owner, { recursive: true, force: true }); throw error; }
@@ -39,7 +39,36 @@ export async function servePreview(root: string, input: ServiceInput, signal?: A
   let allocation: ReturnType<typeof previewDirectory> | undefined;
   let child: ChildProcess | undefined;
   let failure: Error | undefined;
+  let binding: { name: string; host: number; sandbox: number } | undefined;
+  let remoteToken: string | undefined;
+  const remote = (name: string, ...args: string[]) => run('sbx', ['exec', name, ...args]).stdout.trim();
   const cleanup = async () => {
+    if (binding && allocation && remoteToken) {
+      remote(binding.name, 'python3', '-c', `import os,signal,sys,time
+p=sys.argv[1]
+if os.path.exists(p):
+ pid=int(open(p).read())
+ try:
+  env=open('/proc/%s/environ'%pid,'rb').read().split(b'\\0')
+  if ('PREVIEW_TOKEN='+sys.argv[2]).encode() not in env: raise RuntimeError('Preview process ownership mismatch')
+  os.kill(pid,signal.SIGTERM)
+  for _ in range(40):
+   try:
+    if open('/proc/%s/stat'%pid).read().split()[2]=='Z': break
+   except FileNotFoundError: break
+   time.sleep(.1)
+  else: raise RuntimeError('Preview process did not stop')
+ except FileNotFoundError: pass
+`, join(allocation.owner, 'remote.pid'), remoteToken);
+    }
+    if (binding) {
+      if (!binding.host) {
+        const ports = JSON.parse(run('sbx', ['ports', binding.name, '--format', 'json', '--no-input']).stdout);
+        binding.host = Number(ports.find((entry: any) => Number(entry.sandbox_port) === binding!.sandbox)?.host_port ?? 0);
+      }
+      if (binding.host) run('sbx', ['ports', binding.name, '--unpublish', `${binding.host}:${binding.sandbox}/tcp4`, '--no-input']);
+      binding = undefined;
+    }
     if (child?.pid) {
       try { process.kill(-child.pid, 'SIGTERM'); } catch {}
       await new Promise(resolve => setTimeout(resolve, 200));
@@ -54,15 +83,47 @@ export async function servePreview(root: string, input: ServiceInput, signal?: A
     if (!input.command?.length || input.command.some(arg => typeof arg !== 'string')) throw new Error('Supply the documented startup command as an argument array.');
     allocation = previewDirectory(root, input.sha, input.item_id, input.sandbox_context);
     stage = 'reserve_port';
-    const port = await availablePort(input.port);
-    const url = new URL(input.path ?? '/', `http://127.0.0.1:${port}`);
-    if (url.origin !== `http://127.0.0.1:${port}`) throw new Error('Readiness path must stay on the preview host port.');
+    const docker = allocation.sandbox_context?.docker;
+    let port: number;
+    let host: number;
+    if (docker) {
+      port = Number(remote(docker.name, 'python3', '-c', 'import socket; s=socket.socket(); s.bind(("0.0.0.0",0)); print(s.getsockname()[1]); s.close()'));
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid sandbox port.');
+      const existing = JSON.parse(run('sbx', ['ports', docker.name, '--format', 'json', '--no-input']).stdout);
+      if (existing.some((entry: any) => Number(entry.sandbox_port) === port)) throw new Error('Sandbox port is already published.');
+      binding = { name: docker.name, host: 0, sandbox: port };
+      run('sbx', ['ports', docker.name, '--publish', `${port}/tcp4`, '--no-input']);
+      const ports = JSON.parse(run('sbx', ['ports', docker.name, '--format', 'json', '--no-input']).stdout);
+      const published = ports.find((entry: any) => Number(entry.sandbox_port) === port && entry.protocol.replace(/4$/, '') === 'tcp');
+      host = Number(published?.host_port);
+      if (!Number.isInteger(host) || host < 1) throw new Error('Published host port unavailable.');
+      binding = { name: docker.name, host, sandbox: port };
+    } else { port = await availablePort(input.port); host = port; }
+    const url = new URL(input.path ?? '/', `http://127.0.0.1:${host}`);
+    if (url.origin !== `http://127.0.0.1:${host}`) throw new Error('Readiness path must stay on the preview host port.');
     stage = 'start_service';
     const args = input.command.map(arg => arg.replaceAll('{port}', String(port)));
     const log = join(allocation.owner, 'service.log');
     const { openSync, closeSync } = await import('node:fs');
     const fd = openSync(log, 'a', 0o600);
-    child = spawn(args[0]!, args.slice(1), { cwd: allocation.directory, detached: true, env: { ...process.env, PORT: String(port), PREVIEW_SHA: input.sha }, stdio: ['ignore', fd, fd] });
+    const command = docker ? ['sbx', 'exec', '--workdir', allocation.directory, '-e', `PREVIEW_TOKEN=${remoteToken = allocation.owner}`, docker.name,
+      'python3', '-u', '-c', `import os,signal,subprocess,sys
+os.environ['PORT']=sys.argv[1]
+os.environ['PREVIEW_SHA']=sys.argv[2]
+p=subprocess.Popen(sys.argv[4:],start_new_session=True)
+def stop(*args):
+ try: os.killpg(p.pid,signal.SIGTERM)
+ except ProcessLookupError: pass
+ try: p.wait(timeout=2)
+ except subprocess.TimeoutExpired:
+  try: os.killpg(p.pid,signal.SIGKILL)
+  except ProcessLookupError: pass
+signal.signal(signal.SIGTERM,lambda *args: (stop(),sys.exit(0)))
+open(sys.argv[3],'w').write(str(os.getpid()))
+try: sys.exit(p.wait())
+finally: stop()
+`, String(port), input.sha, join(allocation.owner, 'remote.pid'), ...args] : args;
+    child = spawn(command[0]!, command.slice(1), { cwd: allocation.directory, detached: true, env: { ...process.env, PORT: String(port), PREVIEW_SHA: input.sha }, stdio: ['ignore', fd, fd] });
     closeSync(fd);
     child.on('error', error => { failure = error; });
     stage = 'verify_host_url';
@@ -87,7 +148,7 @@ export async function servePreview(root: string, input: ServiceInput, signal?: A
     const diagnostic = log && existsSync(log) ? readFileSync(log, 'utf8').slice(-4096) : '';
     let cleanupError: string | undefined;
     try { await cleanup(); } catch (error) { cleanupError = (error as Error).message; }
-    return { status: 'failed' as const, stage, reason: (error as Error).message + (diagnostic ? `: ${diagnostic}` : ''), cleanup_error: cleanupError, sandbox_context: input.sandbox_context };
+    return { status: 'failed' as const, stage, reason: (error as Error).message + (diagnostic ? `: ${diagnostic}` : ''), cleanup_error: cleanupError, sandbox_context: allocation?.sandbox_context ?? input.sandbox_context };
   }
 }
 if (import.meta.main) {

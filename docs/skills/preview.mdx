@@ -11,7 +11,7 @@ flowchart LR
   Request --> Fetch[Fetch verified source branch]
   Fetch --> Commit[Select descendant or ask on divergence]
   Commit --> Worktree[Isolated preview worktree]
-  Worktree --> Service[Documented host startup]
+  Worktree --> Service[Documented runtime startup]
   Service --> URL[Verify URL and return SHA and stop action]
 ```
 
@@ -20,6 +20,6 @@ flowchart LR
 | Resolve | Read the official ticket and linked requests. Ask which request when several are open; stop for missing links or unsupported status. |
 | Select | Fetch from the request's source repository without moving local branches. Select the descendant or sole available reference; ask for an exact SHA on divergence. Uncommitted files stay outside the preview. |
 | Isolate | Discover and verify the ticket sandbox or use the global checkout as source. Create a detached worktree to preserve existing files and processes. |
-| Start | Read the selected commit's startup documentation. Run the host service with a fresh port. Docker-only startup is reported as an unsupported runtime. Existing Compose services are never presented as the selected build. |
+| Start | Read the selected commit's startup documentation. Run in the verified Docker sandbox when present, otherwise on the host. Docker execution requires Python 3 for process supervision and publishes a fresh sandbox port to an allocated host port. Existing Compose services are never presented as the selected build. |
 | Verify | Check the preview-specific host URL. Return the URL, SHA, environment, directory, and exact stop command. Startup failures include their stage and reason and clean up owned resources. |
-| Stop | Keep the service alive until the returned stop command is used. It stops the owned process group and removes its detached worktree. Ticket, request, remote branch, and preexisting processes remain unchanged. |
+| Stop | Keep the service alive until the returned stop command is used. It stops the owned process group and removes its detached worktree and owned port mapping. Ticket, request, remote branch, and preexisting processes remain unchanged. |

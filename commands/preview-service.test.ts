@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync, existsSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, existsSync, realpathSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { git } from './resolve-preview.ts';
-import { recordOwnership } from './sandbox-teardown.ts';
+import { recordOwnership, run } from './sandbox-teardown.ts';
 import { servePreview } from './preview-service.ts';
 
 test('starts pinned build in isolation, verifies host URL and preserves dirty checkout', async () => {
@@ -42,4 +42,21 @@ test('starts pinned build in isolation, verifies host URL and preserves dirty ch
     assert.equal(failed.status, 'failed');
     assert.equal(git(root, 'worktree', 'list', '--porcelain').match(/worktree /g)?.length, 1);
   } finally { rmSync(root, { recursive:true, force:true }); }
+});
+
+test('Docker sandbox preview uses its host binding and restores the original port inventory', {skip:!process.env.SANDBOX_PREVIEW_CONTEXT}, async () => {
+  const {sandbox_context} = JSON.parse(readFileSync(process.env.SANDBOX_PREVIEW_CONTEXT!, 'utf8'));
+  const root = process.cwd();
+  const ports = () => JSON.parse(run('sbx', ['ports', sandbox_context.docker.name, '--format', 'json', '--no-input']).stdout);
+  const before = ports();
+  const result = await servePreview(root, {item_id:sandbox_context.item_id, sha:git(root,'rev-parse','HEAD'), sandbox_context,
+    command:['python3','-u','-c', `import os,http.server
+class H(http.server.BaseHTTPRequestHandler):
+ def do_GET(self):
+  self.send_response(200); self.end_headers(); self.wfile.write(os.environ['PREVIEW_SHA'].encode())
+http.server.HTTPServer(('0.0.0.0',int(os.environ['PORT'])),H).serve_forever()`]});
+  assert.equal(result.status, 'running');
+  try { assert.equal(await (await fetch(result.url)).text(), result.sha); assert.equal(ports().length, before.length+1); }
+  finally { await result.cleanup(); }
+  assert.deepEqual(ports(), before);
 });
