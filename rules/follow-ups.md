@@ -9,6 +9,11 @@ separate them from the current message.
   applies to repetitions and equivalent rephrasings.
 - If the user asks for clarification or confirmation, adds a detail, or raises
   an unanswered point, reply to that need using the earlier exchange.
+- If a new research clue makes a public lookup possible or more precise,
+  continue the research with targeted checks of relevant public sources.
+  Report verified findings with citations and identify specific remaining
+  gaps, including inaccessible or inconclusive records, before proposing an
+  administrative follow-up.
 - If the information may have changed, check the current state at the source
   before deciding. If it has changed, give the updated result in context. If
   the check fails, report the lookup failure.
