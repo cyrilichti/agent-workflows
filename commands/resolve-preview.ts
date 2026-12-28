@@ -50,15 +50,18 @@ export function previewRequests(item: WorkItem, candidates: { request_id: number
   if (open.length > 1) return { status: 'choice_required' as const, options: open };
   return open[0]!;
 }
+export function requirePreviewStatus(item: Pick<WorkItem, 'closed'>, status: {category: string; name: string}) {
+  if (item.closed !== false || !(status.category === 'active' || status.category === 'review' || /\b(review|revue|examen)\b/i.test(status.name))) {
+    throw new Error('Preview requires an in-progress or in-review item.');
+  }
+}
 export async function resolvePreview(root: string, input: { item: string; request_id?: number; commit?: string }) {
   const provider = resolveItemProvider(join(root, 'agent-workflows.yaml'));
   if (provider !== 'linear' && provider !== 'clickup') throw new Error('Unsupported item provider.');
   const item = readItem(provider, resolveExistingItem(provider, input.item));
   const adapter = await import(`../providers/${provider}/transition-item-status.ts`);
   const { current_status: status } = adapter.readStatuses(item.id, item);
-  if (item.closed !== false || !(status.category === 'active' || status.category === 'review' || /\b(review|revue|examen)\b/i.test(status.name))) {
-    throw new Error('Preview requires an in-progress or in-review item.');
-  }
+  requirePreviewStatus(item, status);
   const { provider: version, repository } = requestRepositoryForProject(root);
   const ids = new Set<number>();
   for (const link of item.request_backlinks) {

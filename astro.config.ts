@@ -59,6 +59,7 @@ export default defineConfig({
             { label: '/sandbox', slug: 'skills/sandbox' },
             { label: '/guidelines', slug: 'skills/guidelines' },
             { label: '/feedback', slug: 'skills/feedback' },
+            { label: '/preview', slug: 'skills/preview' },
             { label: '/work', slug: 'skills/work' },
             { label: '/ready', slug: 'skills/ready' },
             { label: '/inspect', slug: 'skills/inspect' },

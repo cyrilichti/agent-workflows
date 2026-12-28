@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { git } from './resolve-preview.ts';
@@ -40,7 +40,7 @@ export async function servePreview(root: string, input: ServiceInput, signal?: A
   let child: ChildProcess | undefined;
   let failure: Error | undefined;
   const cleanup = async () => {
-    if (child?.pid && child.exitCode === null && child.signalCode === null) {
+    if (child?.pid) {
       try { process.kill(-child.pid, 'SIGTERM'); } catch {}
       await new Promise(resolve => setTimeout(resolve, 200));
       try { process.kill(-child.pid, 'SIGKILL'); } catch {}
@@ -81,11 +81,13 @@ export async function servePreview(root: string, input: ServiceInput, signal?: A
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!ready) throw new Error(`Preview URL did not respond; see ${log}`);
-    return { status: 'running', url: url.href, sha: input.sha, environment: allocation.environment, directory: allocation.directory, log, sandbox_context: allocation.sandbox_context, cleanup };
+    return { status: 'running' as const, url: url.href, sha: input.sha, environment: allocation.environment, directory: allocation.directory, log, sandbox_context: allocation.sandbox_context, cleanup };
   } catch (error) {
+    const log = allocation && join(allocation.owner, 'service.log');
+    const diagnostic = log && existsSync(log) ? readFileSync(log, 'utf8').slice(-4096) : '';
     let cleanupError: string | undefined;
     try { await cleanup(); } catch (error) { cleanupError = (error as Error).message; }
-    return { status: 'failed', stage, reason: (error as Error).message, cleanup_error: cleanupError, sandbox_context: input.sandbox_context };
+    return { status: 'failed' as const, stage, reason: (error as Error).message + (diagnostic ? `: ${diagnostic}` : ''), cleanup_error: cleanupError, sandbox_context: input.sandbox_context };
   }
 }
 if (import.meta.main) {

@@ -62,6 +62,7 @@ Then invoke `/agent-workflows` in your coding agent to install or update the del
 
 - Shape the work with [`/write`](https://cyrilichti.github.io/agent-workflows/skills/write/) to draft or revise a ticket, [`/refine`](https://cyrilichti.github.io/agent-workflows/skills/refine/) to split a large ticket, and [`/plan`](https://cyrilichti.github.io/agent-workflows/skills/plan/) to prepare a plan for approval.
 - Start delivery with [`/pick`](https://cyrilichti.github.io/agent-workflows/skills/pick/) to select, plan, and start a ticket, [`/hotfix`](https://cyrilichti.github.io/agent-workflows/skills/hotfix/) to report and start an urgent fix, or [`/sandbox`][sandbox] to set up or remove an isolated environment.
+- Preview on demand with [`/preview`](https://cyrilichti.github.io/agent-workflows/skills/preview/) to open a ticket’s latest available source commit before merge.
 - Implement and review with [`/work`](https://cyrilichti.github.io/agent-workflows/skills/work/) to execute the approved plan, [`/ready`](https://cyrilichti.github.io/agent-workflows/skills/ready/) to prepare the changes for review, [`/inspect`](https://cyrilichti.github.io/agent-workflows/skills/inspect/) to review the request, and [`/done`](https://cyrilichti.github.io/agent-workflows/skills/done/) to merge and close the ticket.
 
 - Maintain project conventions with [`/guidelines`](https://cyrilichti.github.io/agent-workflows/skills/guidelines/) to find, record, or organize them.

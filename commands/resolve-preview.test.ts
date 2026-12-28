@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { git, resolveBranch, selectCommit, previewRequests } from './resolve-preview.ts';
+import { git, resolveBranch, selectCommit, previewRequests, requirePreviewStatus } from './resolve-preview.ts';
 
 test('selects by ancestry, handles missing refs and explicitly resolves divergence', () => {
   const root = mkdtempSync(join(tmpdir(), 'preview-git-'));
@@ -33,4 +33,10 @@ test('only permits a linked open request and requires ambiguity resolution', () 
   assert.equal((previewRequests(item, requests) as any).status, 'choice_required');
   assert.equal((previewRequests(item, requests, 2) as any).request_id, 2);
   assert.throws(() => previewRequests(item, requests, 3));
+});
+
+test('supports active and review statuses, rejects closed and backlog items', () => {
+  for (const category of ['active', 'review']) requirePreviewStatus({closed:false}, {category, name:category});
+  assert.throws(() => requirePreviewStatus({closed:false}, {category:'other', name:'Backlog'}));
+  assert.throws(() => requirePreviewStatus({closed:true}, {category:'review', name:'Review'}));
 });
