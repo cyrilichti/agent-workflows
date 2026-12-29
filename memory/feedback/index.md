@@ -1,1 +1,3 @@
 # Workflow feedback
+
+- [Keep previews on the latest pull request head](aw-feedback-00ku1b.md) — Refresh a running ticket preview at the same URL when its pull request head changes.
