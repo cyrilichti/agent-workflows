@@ -9,4 +9,4 @@ In Import Export, the preview for ICY-307 opened on the head of PR #13. A follow
 
 ## Problem
 
-A running preview stays pinned to its initial commit, so reloading after a follow-up push still shows stale content. Start previews at the latest pull request head and keep the open preview current at the same URL as new commits reach that head.
+A running preview stays pinned to its initial commit, so reloading after a follow-up push still shows stale content. Start previews at the latest pull request head and refresh the running preview in its existing environment and at its existing URL as new commits reach that head. Each update should reuse that environment and address.
